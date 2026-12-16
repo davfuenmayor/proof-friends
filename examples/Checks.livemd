@@ -1,0 +1,54 @@
+# Remote proof checks
+
+The `pf` command sends a copy of each selected file to its prover. Your
+project, notebook and saved check records stay on your Sprite.
+
+## Show configured engines
+
+```elixir
+System.cmd("pf", ["status"])
+```
+
+## Check two proofs
+
+The Isabelle example simplifies a natural-number equation. The Lean example
+uses the prime-number definitions in Mathlib to show that seven is prime.
+
+```elixir
+project = "/workspace/projects/examples"
+
+check = fn engine, file ->
+  path = Path.join([project, engine, file])
+  {output, exit_code} = System.cmd("pf", [engine, "check", path, "--json"])
+  %{exit_code: exit_code, report: JSON.decode!(output)}
+end
+
+%{
+  isabelle: check.("isabelle", "Example.thy"),
+  lean: check.("lean", "Example.lean")
+}
+```
+
+## Inspect a proof error
+
+The next files ask the provers to check false statements. Look at
+`report["diagnostics"]` for the messages and their source positions.
+
+```elixir
+%{
+  isabelle: check.("isabelle", "Broken.thy"),
+  lean: check.("lean", "Broken.lean")
+}
+```
+
+## Find a proof hole
+
+These files use `sorry`, so the CLI reports them as incomplete.
+
+```elixir
+%{
+  isabelle: check.("isabelle", "Incomplete.thy"),
+  lean: check.("lean", "Incomplete.lean")
+}
+```
+

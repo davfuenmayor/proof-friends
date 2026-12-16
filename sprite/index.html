@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProofFriends</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#111719;color:#183b38;font:16px/1.5 system-ui,sans-serif}
+header,nav{display:flex;align-items:center;gap:1rem}header{justify-content:space-between;background:#faf9f2;padding:.65rem 1rem;flex-wrap:wrap}
+strong{font: bold 1.4rem Georgia,serif}nav{font-size:.9rem;flex-wrap:wrap}a,button{color:#165b55;font:inherit}button{cursor:pointer;background:none;border:1px solid #9cadab;border-radius:.5rem;padding:.3rem .65rem}
+aside{background:#e2f2eb;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
+</style>
+<header><strong>ProofFriends</strong><nav>
+<button id="help" aria-controls="guide">Getting started</button>
+<button id="retry">Reconnect</button>
+<a href="/livebook/" target="_blank" rel="noopener">Livebook ↗</a>
+<a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+</nav></header>
+<aside id="guide">
+<p>ProofFriends will show what’s set up. You can also jump straight to a question or name a project folder. If prompted for a key, press Enter and paste it only at the hidden prompt.</p>
+<details><summary>Using ChatGPT instead?</summary>At the sign-in choice, type 2 and press Enter. <a href="https://auth.openai.com/codex/device" target="_blank" rel="noopener">Sign in with ChatGPT</a> in a new tab and enter the displayed code.</details>
+<p>Try asking <em>“Can two primes add up to an odd number? Explain why, then check an example with my available prover and show me the result.”</em></p>
+<button id="copy">Copy prompt</button> <button id="hide">Hide tips</button>
+</aside>
+<iframe title="ProofFriends chat" src="/chat/" allow="clipboard-read; clipboard-write"></iframe>
+<script>
+const byId=id=>document.getElementById(id);
+function tips(show){
+  byId('guide').hidden=!show;
+  byId('help').setAttribute('aria-expanded',show);
+  localStorage.setItem('tips',show);
+}
+tips(localStorage.getItem('tips')!=='false');
+byId('help').onclick=()=>tips(byId('guide').hidden);
+byId('hide').onclick=()=>tips(false);
+byId('retry').onclick=()=>document.querySelector('iframe').src='/chat/';
+byId('copy').onclick=async()=>{
+  const text=document.querySelector('em').textContent.slice(1,-1);
+  try{await navigator.clipboard.writeText(text);byId('copy').textContent='Copied. Click in chat and paste';}
+  catch{window.prompt('Copy this prompt',text)}
+};
+</script>
+</html>

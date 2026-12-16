@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Called over stdin by the provisioner or the first sign-in prompt.
+set -euo pipefail
+config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
+mkdir -p "$config"
+token=$(tr -d '\r\n')
+if [[ ! $token =~ ^sk-or-[a-zA-Z0-9_-]+$ ]]; then
+  echo "Expected an OpenRouter key starting with sk-or-." >&2
+  exit 1
+fi
+if ! curl -fsS --max-time 15 -H @- -o /dev/null https://openrouter.ai/api/v1/key <<< "Authorization: Bearer $token"; then
+  echo "OpenRouter could not verify this key. Check your connection and key." >&2
+  exit 1
+fi
+tmp=$(mktemp "$config/.key.XXXXXXXX")
+printf '%s\n' "$token" > "$tmp"
+mv "$tmp" "$config/openrouter.key"

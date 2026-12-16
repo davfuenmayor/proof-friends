@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# == 2 ]] || { echo "Usage: $0 ORGANIZATION WORKSTATION" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+target=(-o "$1" -s "$2")
+# shellcheck disable=SC2016
+# Ship only application sources and the public starter project.
+tar -czf - bin/pf-{chat,key} lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock \
+  examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png} \
+  examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy \
+  sprite/{bootstrap,service,index.html,forward,personalize,Caddyfile,chat.md} |
+  fly sprites exec "${target[@]}" --no-port-forward --stdin -- bash -euc '
+    staging=$(mktemp -d)
+    trap "rm -r -- \"$staging\"" EXIT
+    cd "$staging"
+    tar -xzf -
+    bash sprite/bootstrap
+  '

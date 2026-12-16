@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Install the standalone BYOM client for a friend's own account.
+set -euo pipefail
+[[ $# == 4 && $4 =~ ^(fly|hetzner|hpc)$ && ( $3 == lean || $3 == isabelle ) ]] || {
+  echo "Usage: $0 ORG SPRITE lean|isabelle fly|hetzner|hpc" >&2; exit 2; }
+cd "$(dirname "$0")/../../$3-byom"
+provider="providers/$4"
+files=(byom providers/common.sh "$provider"/*.sh "$provider"/*.md)
+case $4 in
+  fly) files+=("$provider"/{fly.toml,machine.json}) ;;
+  hetzner) files+=("$provider"/{Caddyfile,firewall.json}) ;;
+esac
+if [[ $3 == isabelle ]]; then files+=(server/credentials.sh server/status.sh); fi
+# shellcheck disable=SC2016
+tar -czf - "${files[@]}" | fly sprites exec -o "$1" -s "$2" --no-port-forward --stdin -- bash -euc '
+  lib="$HOME/.local/lib/proof-friends/$1-byom"
+  mkdir -p "$lib"
+  tar -xzf - -C "$lib"
+  sudo apt-get install -y --no-install-recommends jq openssh-client
+  if [[ $2 == hetzner ]]; then command -v hcloud || { echo "Install hcloud on the Sprite." >&2; exit 1; }; fi
+  if [[ $2 == fly ]]; then command -v fly || { echo "Install flyctl on the Sprite." >&2; exit 1; }; fi
+  if [[ $2 == hpc && $1 == isabelle ]] && ! command -v websocat >/dev/null; then
+    [[ $(uname -m) == x86_64 ]]
+    file=$(mktemp)
+    trap '\''rm -f "$file"'\'' EXIT
+    curl -fsSL https://github.com/vi/websocat/releases/download/v1.14.2/websocat.x86_64-unknown-linux-musl -o "$file"
+    echo "cd26f92cb507f620e2d54fe6e126f4dc191f3eee90f2b53bccf07eac0645ec84  $file" | sha256sum -c -
+    sudo install -m755 "$file" /usr/local/bin/websocat
+  fi
+' bash "$3" "$4"

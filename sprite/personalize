@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Receive a provisioner-supplied destination list over stdin. Check it before replacing live settings.
+set -euo pipefail
+config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
+lib="$HOME/.local/lib/proof-friends"
+mkdir -p "$config"
+staged=$(mktemp "$config/.endpoints.XXXXXXXX")
+trap 'rm -f -- "$staged"' EXIT
+cat > "$staged"
+jq -e 'type == "array"' "$staged" >/dev/null
+if [[ $(jq length "$staged") == 0 ]]; then
+  [[ -x $lib/lean-byom/byom || -x $lib/isabelle-byom/byom ]] ||
+    { echo "Supply endpoints or install a personal BYOM client first." >&2; exit 1; }
+  if [[ -s $config/destinations.json ]] && jq -e 'length > 0' "$config/destinations.json" >/dev/null; then
+    echo "Supply the complete list of existing destinations." >&2
+    exit 1
+  fi
+  echo "Personal setup pending. No proof checked yet."
+fi
+cd "$lib"
+while read -r engine label; do
+  echo "Checking $engine on $label"
+  if [[ $engine == lean ]]; then file=lean/Example.lean; else file=isabelle/Example.thy; fi
+  PF_DESTINATIONS="$staged" pf --via "$label" "$engine" check "$file"
+done < <(jq -r '.[] | [.engine,.name] | @tsv' "$staged")
+mv "$staged" "$config/destinations.json"
+if [[ ! -s "$config/browser-password" ]]; then
+  install -m 600 /dev/null "$config/browser-password"
+  openssl rand -hex 18 > "$config/browser-password"
+fi
+hash=$(caddy hash-password < "$config/browser-password")
+sed "s|BROWSER_PASSWORD_HASH|$hash|" "$lib/Caddyfile" > "$config/Caddyfile"
+caddy validate --config "$config/Caddyfile" --adapter caddyfile

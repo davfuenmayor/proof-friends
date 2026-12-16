@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run on a fresh, private Sprites 2 workstation.
+set -euo pipefail
+for tool in codex elixir mix git curl openssl; do
+  command -v "$tool" >/dev/null || { echo "Install $tool on the workstation first." >&2; exit 1; }
+done
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends ttyd tmux caddy bubblewrap jq
+sudo systemctl disable --now caddy ttyd
+mix local.hex --if-missing --force
+mix local.rebar --force
+mix escript.install hex livebook 0.19.11 --force
+escripts=$(mix run --no-mix-exs -e 'IO.puts(Mix.path_for(:escripts))')
+sudo install -m755 "$escripts/livebook" /usr/local/bin/livebook
+export MIX_ENV=prod
+mix deps.get --only prod --check-locked
+mix escript.build
+sudo install -m755 pf bin/pf-chat bin/pf-key /usr/local/bin/
+sudo install -m755 sprite/forward /usr/local/bin/pf-forward
+sudo install -m755 sprite/service /usr/local/bin/pf-service
+sudo install -d -o "$(id -un)" /workspace /workspace/projects
+cp -r examples /workspace/projects/
+cp sprite/chat.md /workspace/projects/AGENTS.md
+install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
+for proof in lean/Example.lean isabelle/Example.thy; do
+  install -Dm644 "examples/$proof" "$HOME/.local/lib/proof-friends/$proof"
+done
+sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
+cp sprite/Caddyfile "$HOME/.local/lib/proof-friends/Caddyfile"
+pf status

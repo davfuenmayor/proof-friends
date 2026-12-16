@@ -1,0 +1,49 @@
+# Mix, escript and local tooling
+/_build/
+/deps/
+/cover/
+/doc/
+/pf
+/tmp/
+.elixir_ls/
+.lexical/
+erl_crash.dump
+*.ez
+*.beam
+*.log
+
+# Worker endpoints, local profiles and credentials
+*.env
+*.env.*
+!*.env.example
+*.token
+*.key
+*.pem
+*.p12
+id_ed25519*
+id_rsa*
+.ssh/
+.fly/
+.hcloud/
+.codex/
+browser-password
+destinations.json
+lean.json
+isabelle.json
+hpc*.conf
+/lean.conf
+/isabelle.conf
+*.known_hosts
+byom-*-byom*
+.pf-ssh.*/
+
+# Proof records, notebook exports and workspace backups
+.pf/
+/examples/reports/
+/projects*.tar.gz
+
+# Editor and OS files
+.DS_Store
+._*
+*.swp
+*~

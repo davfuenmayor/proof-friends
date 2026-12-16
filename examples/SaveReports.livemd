@@ -1,0 +1,22 @@
+# Save proof reports
+
+Run this notebook on a provisioned Sprite. It checks the starter proofs and
+writes the latest JSON reports under `/workspace/projects/examples/reports`.
+Each report includes the digest of the source file that produced it. Reuse
+this pattern in your own project by changing the project path and file names.
+
+```elixir
+project = "/workspace/projects/examples"
+reports = Path.join(project, "reports")
+File.mkdir_p!(reports)
+
+for {engine, file} <- [{"isabelle", "Example.thy"}, {"lean", "Example.lean"}] do
+  source = Path.join([project, engine, file])
+  {json, exit_code} = System.cmd("pf", [engine, "check", source, "--json"])
+  report = JSON.decode!(json)
+  path = Path.join(reports, "#{engine}.json")
+  File.write!(path, json)
+  %{report: path, exit_code: exit_code, outcome: report["outcome"]}
+end
+```
+

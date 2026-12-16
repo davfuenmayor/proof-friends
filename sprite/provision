@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# < 2 )); then
+  echo "Usage: $0 ORGANIZATION WORKSTATION [ENGINE.env ...]" >&2
+  exit 2
+fi
+target=(-o "$1" -s "$2")
+remote() { fly sprites exec "${target[@]}" --no-port-forward "$@"; }
+shift 2
+bundle=$(mktemp)
+trap 'rm -f -- "$bundle"' EXIT
+"$(dirname "$0")/destinations" "$@" > "$bundle"
+# shellcheck disable=SC2016
+remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize"' < "$bundle"
+if [[ -n ${OPENROUTER_KEY_FILE:-} ]]; then
+  remote --stdin -- /usr/local/bin/pf-key < "$OPENROUTER_KEY_FILE"
+fi
+if [[ ${REFRESH_ONLY:-} == 1 ]]; then exit 0; fi
+
+# Re-registering a name replaces only that service, so setup can be rerun.
+register() { fly sprites services register "${target[@]}" "$@" >/dev/null; }
+fly sprites config update "${target[@]}" --url-auth sprite >/dev/null
+register pf-chat --restart always -- /usr/local/bin/pf-service chat
+register pf-terminal --restart always -- /usr/local/bin/pf-service terminal
+register pf-livebook --restart always -- /usr/local/bin/pf-service livebook
+register http --port 8080 --needs pf-chat,pf-terminal,pf-livebook --restart always -- /usr/local/bin/pf-service http
+# shellcheck disable=SC2016
+password=$(remote --no-stdin -- bash -c 'cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password"')
+[[ -n "$password" ]]
+url=$(fly sprites url "${target[@]}" --json | jq -er '.url | select(startswith("https://"))')
+url=${url%/}
+# Wait for the password challenge before exposing the service.
+# shellcheck disable=SC2016
+remote --no-stdin -- bash -c '
+  for i in {1..30}; do
+    if [[ $(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/) == 401 ]]; then exit 0; fi
+    sleep 1
+  done
+  exit 1'
+fly sprites config update "${target[@]}" --url-auth public >/dev/null
+verify() {
+  local path
+  [[ $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/") == 401 ]] || return 1
+  for path in / /chat/ /terminal/ /livebook/; do
+    curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "friend:$password" -o /dev/null "$url$path" || return 1
+  done
+}
+if ! verify; then
+  fly sprites config update "${target[@]}" --url-auth sprite
+  echo "Browser check failed. Check the http service and Caddy logs." >&2
+  exit 1
+fi
+printf '\nProofFriends chat: %s\nUsername: friend\nPassword: %s\n' "$url" "$password"
