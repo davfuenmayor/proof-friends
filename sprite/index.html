@@ -10,33 +10,105 @@ strong{font: bold 1.4rem Georgia,serif}nav{font-size:.9rem;flex-wrap:wrap}a,butt
 aside{background:#e2f2eb;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
 </style>
 <header><strong>ProofFriends</strong><nav>
+<input id="files" type="file" multiple hidden>
+<button id="upload">Upload files</button>
 <button id="help" aria-controls="guide">Getting started</button>
 <button id="retry">Reconnect</button>
 <a href="/livebook/" target="_blank" rel="noopener">Livebook ↗</a>
 <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
 </nav></header>
-<aside id="guide">
-<p>ProofFriends will show what’s set up. You can also jump straight to a question or name a project folder. If prompted for a key, press Enter and paste it only at the hidden prompt.</p>
-<details><summary>Using ChatGPT instead?</summary>At the sign-in choice, type 2 and press Enter. <a href="https://auth.openai.com/codex/device" target="_blank" rel="noopener">Sign in with ChatGPT</a> in a new tab and enter the displayed code.</details>
-<p>Try asking <em>“Can two primes add up to an odd number? Explain why, then check an example with my available prover and show me the result.”</em></p>
-<button id="copy">Copy prompt</button> <button id="hide">Hide tips</button>
+<aside id="result" role="status" hidden></aside>
+<aside id="guide" hidden>Tell me what you’d like to work on. Use Upload files to save a project here. Your invitation password opens this workspace. OpenRouter pays for chat using the configured key.</aside>
+<aside id="signin" hidden>
+<form id="keyForm">
+<p>To start chatting, connect your OpenRouter account. This workspace will save your key and use its credit.</p>
+<label>OpenRouter key <input id="key" type="password" autocomplete="off" required></label>
+<button>Connect</button>
+<span id="feedback" role="status"></span>
+</form>
 </aside>
-<iframe title="ProofFriends chat" src="/chat/" allow="clipboard-read; clipboard-write"></iframe>
+<iframe title="ProofFriends chat" allow="clipboard-read; clipboard-write"></iframe>
 <script>
 const byId=id=>document.getElementById(id);
-function tips(show){
-  byId('guide').hidden=!show;
-  byId('help').setAttribute('aria-expanded',show);
-  localStorage.setItem('tips',show);
-}
-tips(localStorage.getItem('tips')!=='false');
-byId('help').onclick=()=>tips(byId('guide').hidden);
-byId('hide').onclick=()=>tips(false);
-byId('retry').onclick=()=>document.querySelector('iframe').src='/chat/';
-byId('copy').onclick=async()=>{
-  const text=document.querySelector('em').textContent.slice(1,-1);
-  try{await navigator.clipboard.writeText(text);byId('copy').textContent='Copied. Click in chat and paste';}
-  catch{window.prompt('Copy this prompt',text)}
+const files=byId('files'), upload=byId('upload'), result=byId('result');
+upload.onclick=()=>files.click();
+files.onchange=async()=>{
+  const batch=crypto.randomUUID().replaceAll('-','');
+  upload.disabled=true;
+  result.hidden=false;
+  const saved=[], failed=[];
+  for(const file of files.files){
+    result.textContent='Uploading '+file.name+'…';
+    if(file.size>50*1024*1024){failed.push(file.name+' (over 50 MiB)');continue;}
+    try{
+      const response=await fetch('/upload',{method:'POST',body:file,
+        headers:{'X-PF-Batch':batch,'X-PF-Name':encodeURIComponent(file.name)}});
+      if(!response.ok) throw Error();
+      saved.push(file.name);
+    }catch{failed.push(file.name);}
+  }
+  result.textContent=[
+    saved.length?'Uploaded '+saved.join(', ')+'. Tell your assistant what to do with your latest upload.':'',
+    failed.length?'Couldn’t upload '+failed.join(', ')+'.':''
+  ].join(' ');
+  upload.disabled=false;
+  files.value='';
 };
+byId('help').onclick=()=>byId('guide').hidden=!byId('guide').hidden;
+async function api(path, body, method='POST', retries=12){
+  const res=await fetch(path,body && {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  // On wake Caddy can answer before OpenCode is listening. Retry only reads.
+  if(!body && retries && [502,503,504].includes(res.status)){
+    await new Promise(resolve=>setTimeout(resolve,1000));
+    return api(path,body,method,retries-1);
+  }
+  if(!res.ok) throw Error();
+  return res.json();
+}
+byId('keyForm').onsubmit=async event=>{
+  event.preventDefault();
+  const key=byId('key').value.trim(), feedback=byId('feedback');
+  const submit=event.target.querySelector('button');
+  submit.disabled=true;
+  feedback.textContent='Checking your key…';
+  try{
+    const check=await fetch('https://openrouter.ai/api/v1/key',{headers:{Authorization:'Bearer '+key}});
+    if(!check.ok){
+      feedback.textContent='OpenRouter could not verify this key. Check it and try again.';
+      return;
+    }
+    await api('/auth/openrouter',{type:'api',key},'PUT');
+    await api('/instance/dispose',{});
+    byId('key').value='';
+    await connect();
+  }catch{
+    feedback.textContent='Could not connect. Try again in a moment.';
+  }finally{submit.disabled=false;}
+};
+async function connect(){
+  byId('retry').disabled=true;
+  result.textContent='Opening your project…';
+  result.hidden=false;
+  try{
+    const [{directory},providers]=await Promise.all([api('/path'),api('/provider')]);
+    byId('signin').hidden=providers.all.some(p=>p.id==='openrouter' && p.key);
+    if(!byId('signin').hidden){
+      result.hidden=true;
+      return;
+    }
+    const path='/session?directory='+encodeURIComponent(directory);
+    const sessions=await api(path+'&roots=true');
+    const current=sessions.filter(s=>s.directory===directory && !s.parentID && !s.time.archived)
+      .sort((a,b)=>b.time.updated-a.time.updated)[0] || await api(path,{title:'ProofFriends'});
+    result.hidden=true;
+    document.querySelector('iframe').src='/'+btoa(directory).replace(/=+$/,'')+'/session/'+current.id;
+  }catch{
+    result.textContent='Chat is still starting or could not connect. Try Reconnect in a moment.';
+  }finally{
+    byId('retry').disabled=false;
+  }
+}
+byId('retry').onclick=connect;
+connect();
 </script>
 </html>

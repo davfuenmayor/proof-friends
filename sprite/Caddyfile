@@ -5,7 +5,7 @@
 
 :8080 {
   basicauth {
-    friend BROWSER_PASSWORD_HASH
+    BROWSER_USERNAME BROWSER_PASSWORD_HASH
   }
 
   redir /livebook /livebook/
@@ -24,14 +24,18 @@
     }
   }
 
-  handle /chat/* {
-    reverse_proxy 127.0.0.1:7681 {
+  handle /upload {
+    reverse_proxy 127.0.0.1:8091 {
       header_up -Authorization
     }
   }
 
-  handle {
+  handle / {
     root * /usr/local/share/proof-friends
     file_server
+  }
+
+  handle {
+    reverse_proxy 127.0.0.1:4096
   }
 }

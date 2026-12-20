@@ -12,7 +12,7 @@ Ask for the exact statement and any assumptions the corrected proof uses.
 Each check saves the submitted text and result under `.pf/checks/` beside
 the file. The examples below use both engines. Skip any you haven’t configured.
 
-For a notebook view, open [Remote proof checks](Checks.livemd) in
+If Livebook is enabled, open [Remote proof checks](Checks.livemd) in
 Livebook from `/workspace/projects/examples`. It runs both engines and
 shows how their reports distinguish an accepted proof, a failed proof, and
 an admitted proof. Open [Save proof reports](SaveReports.livemd) to write
@@ -39,7 +39,7 @@ pf isabelle check isabelle/Broken.thy
 pf lean check lean/Broken.lean --json
 ```
 
-Try asking Codex to explain the diagnostic from `lean/Broken.lean`, suggest
+Try asking the assistant to explain the diagnostic from `lean/Broken.lean`, suggest
 a correction, and rerun the check on a copy.
 
 The next two examples use `sorry`. The CLI marks each as incomplete and
@@ -53,7 +53,7 @@ pf lean check lean/Incomplete.lean
 
 ## Save a report
 
-Redirect JSON output into the project. You can give the report to Codex
+Redirect JSON output into the project. You can give the report to the assistant
 alongside the source file or commit it with your notes.
 
 ```sh

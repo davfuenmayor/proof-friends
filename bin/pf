@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Provision one friend's workstation. Provider operations belong to BYOM."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+
+ROOT = Path(__file__).resolve().parents[1]
+SPRITE = ROOT / "sprite"
+HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
+ENGINES = ("lean", "isabelle")
+PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}, "hpc": {"config"}}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def validate(plan):
+    require(isinstance(plan, dict), "Expected a JSON setup object")
+    require(set(plan) <= {"org", "workers", "endpoints", "clients", "openrouter_key", "livebook"}, "Unknown setup field")
+    require(isinstance(plan.get("livebook", False), bool), "livebook must be true or false")
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", plan["org"]), "Invalid organization")
+    require(any(plan.get(k) for k in ("workers", "endpoints", "clients")), "Choose a worker, endpoint or personal client")
+    require(isinstance(plan.get("endpoints", []), list), "Endpoints must be a list")
+    require(all(isinstance(plan.get(k, {}), dict) for k in ("workers", "clients")), "Workers and clients must be objects")
+    apps = set()
+    for engine, w in plan.get("workers", {}).items():
+        require(engine in ENGINES and set(w) == PROVIDERS[w["provider"]] | {"provider"},
+                "Invalid worker configuration")
+        if "app" in w:
+            require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", w["app"]), "Invalid Fly app")
+            apps.add(w["app"])
+        if "image" in w:
+            require(re.fullmatch(r"[\w./:-]+@sha256:[a-f0-9]{64}", w["image"]), "Pin the worker image by digest")
+        require(Path(w.get("config") or w["token"]).is_absolute(), "Use absolute credential and profile paths")
+    require(len(apps) <= 1, "Use one Fly app per friend")
+    for engine, provider in plan.get("clients", {}).items():
+        require(engine in ENGINES and provider in PROVIDERS, "Invalid personal client")
+    for entry in plan.get("endpoints", []):
+        require(Path(entry.split("=", 1)[-1]).is_absolute(), "Use absolute endpoint paths")
+    if "openrouter_key" in plan:
+        require(Path(plan["openrouter_key"]).is_absolute(), "Supply the OpenRouter key file path")
+
+
+def run(*args, env=None, capture=False):
+    return subprocess.run(args, check=True, text=True, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE if capture else subprocess.DEVNULL).stdout
+
+
+def save(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+        f.write(text)
+    os.replace(f.name, path)
+
+
+def username(name):
+    parts = name.split()
+    require(parts, "Supply a name or username")
+    forename = unicodedata.normalize("NFKD", parts[0].casefold())
+    login = re.sub(r"['’]|[\u0300-\u036f]", "", forename)
+    if len(parts) > 1:
+        surname = unicodedata.normalize("NFKD", parts[-1].casefold())
+        login += surname[0]
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", login),
+            "Supply a username using letters a-z, digits and hyphens")
+    return login
+
+
+class Workspace:
+    def __init__(self, directory, full_name, plan=None):
+        self.dir = directory
+        self.name = directory.name
+        self.path = directory / "manifest.json"
+        if self.path.exists():
+            data = json.loads(self.path.read_text())
+            require(full_name == self.name or full_name.casefold() == data["full_name"].casefold(),
+                    f"Username {self.name} is taken. Choose a different username.")
+            require(data["phase"] in ("new", "created", "started", "stopped", "retiring", "destroyed"),
+                    "Invalid workspace phase")
+            require(data["friend"] == self.name and re.fullmatch("pf-[0-9a-f]{24}", data["owner"]),
+                    "Inconsistent manifest")
+            require(plan is None or plan == data["plan"], "Setup differs from the recorded plan")
+            self.data = data
+            self.plan = data["plan"]
+            validate(self.plan)
+            require(set(data["workers"]) == set(self.plan.get("workers", {})), "Inconsistent worker list")
+        else:
+            require(plan is not None, "Missing manifest. First run create with --config FILE.")
+            validate(plan)
+            self.plan = plan
+            self.data = dict(friend=self.name, full_name=full_name, owner="pf-" + secrets.token_hex(12), plan=plan,
+                             workers={e: {"state": "new"} for e in plan.get("workers", {})},
+                             sprite={"state": "new"}, phase="new")
+            self.save()
+        self.owner = self.data["owner"]
+        self.livebook = "1" if self.plan.get("livebook") else "0"
+        self.target = [self.plan["org"], self.name]
+        self.sprite = self.data["sprite"]
+        require(self.sprite["state"] in ("new", "creating", "installed", "destroyed"), "Invalid Sprite record")
+        require(self.sprite["state"] != "installed" or self.sprite.get("id"), "Missing Sprite ID")
+        for record in self.data["workers"].values():
+            require(record["state"] in ("new", "creating", "created", "destroyed"), "Invalid worker record")
+            require(record["state"] != "created" or record.get("id"), "Missing worker ID")
+
+    def save(self):
+        save(self.path, json.dumps(self.data, indent=2) + "\n")
+
+    def fly(self, command, *args, capture=False):
+        return run("fly", "sprites", command, "-o", self.plan["org"], *args, capture=capture)
+
+    def inspect_sprite(self):
+        result = json.loads(self.fly("list", "--json", capture=True))
+        require(result["org"]["name"] == self.plan["org"], "Wrong Sprites organization")
+        require(isinstance(result["sprites"], list), "Invalid Sprite inventory")
+        row = next((r for r in result["sprites"] if r["name"] == self.name), None)
+        if not row:
+            return "destroyed"
+        if not self.sprite.get("id") and self.sprite["state"] == "creating":
+            info = json.loads(self.fly("info", "-s", self.name, "--json", capture=True))
+            require(self.owner in info.get("labels", []) and row["id"] == info["id"], "Unconfirmed Sprite owner")
+            self.sprite["id"] = row["id"]
+            self.save()
+        require(row["id"] and row["id"] == self.sprite.get("id"), "Sprite ownership mismatch")
+        return row["status"]
+
+    def create_sprite(self):
+        state = self.inspect_sprite()
+        if state == "destroyed":
+            require(not self.sprite.get("id"), "Recorded Sprite missing. Restore or retire the workspace first.")
+            self.sprite["state"] = "creating"
+            self.save()
+            self.fly("create", self.name, "--label", self.owner, "--json", "--skip-console")
+            require(self.inspect_sprite() != "destroyed", "Sprite creation not yet visible")
+        if self.sprite["state"] != "installed":
+            run(SPRITE / "install", *self.target, env=dict(os.environ, PF_LIVEBOOK=self.livebook))
+            if any(w["provider"] == "hpc" for w in self.plan.get("workers", {}).values()):
+                self.fly("exec", "-s", self.name, "--no-port-forward", "--no-stdin", "--",
+                         "bash", "-ec", "sudo apt-get install -y --no-install-recommends openssh-server && sudo systemctl disable --now ssh.socket ssh.service")
+            for engine, provider in self.plan.get("clients", {}).items():
+                run(SPRITE / "client", *self.target, engine, provider)
+            self.sprite["state"] = "installed"
+            self.save()
+
+    def workers(self):
+        for engine, record in self.data["workers"].items():
+            if record["state"] != "destroyed":
+                yield Worker(self, engine, record)
+
+    def create(self):
+        if self.sprite["state"] != "installed":
+            for worker in self.workers():
+                require(worker.cli.is_file(), f"Missing {worker.cli}")
+                if worker.provider == "hpc":
+                    require(shutil.which("tmux"), "Install tmux on the runner before creating a Slurm bridge")
+                worker.inspect()
+            if "openrouter_key" in self.plan:
+                require(Path(self.plan["openrouter_key"]).is_file(), "Missing OpenRouter key file")
+            if self.plan.get("endpoints"):
+                run(SPRITE / "destinations", *self.plan["endpoints"])
+        self.create_sprite()
+        for worker in self.workers():
+            worker.create()
+        if self.data["phase"] == "new":
+            self.data["phase"] = "created"
+            self.save()
+
+    def status(self):
+        print(f"{self.name}: {self.data['phase']}, Sprite {self.inspect_sprite()}")
+        for worker in self.workers():
+            state = worker.inspect()
+            note = {"hetzner": " (billed until destroyed)", "hpc": " (allocation)", "fly": ""}[worker.provider]
+            if state == "destroyed" or (worker.provider == "hpc" and state != "started"):
+                note = ""
+            if worker.provider == "hpc" and state == "started" and not worker.bridge():
+                note += " — bridge disconnected"
+            print(f"{worker.engine} on {worker.provider}: {state}{note}")
+        for item in self.plan.get("endpoints", []):
+            print("Borrowed endpoint:", item.split("=")[0], "(not probed)")
+
+    def start(self, refresh):
+        self.create()
+        changed = refresh
+        for worker in self.workers():
+            changed |= worker.start(refresh)
+        self.publish(changed)
+        print("Login details:", self.dir / "login")
+
+    def publish(self, refresh):
+        endpoints = [str(w.endpoint) for w in self.workers()] + self.plan.get("endpoints", [])
+        # Compare with the last successful handover even after an interrupted refresh.
+        bundle = run(SPRITE / "destinations", *endpoints, capture=True)
+        digest = hashlib.sha256(bundle.encode()).hexdigest()
+        initial = self.data["phase"] != "started" or not (self.dir / "login").is_file()
+        if not (initial or refresh or self.data.get("pending_refresh") or self.data.get("published") != digest):
+            return
+        env = dict(os.environ, PF_LIVEBOOK=self.livebook, OPENROUTER_KEY_FILE=self.plan.get("openrouter_key", "") if initial or refresh else "",
+                   REFRESH_ONLY="" if initial else "1", PF_CLEAR="1" if not endpoints else "")
+        output = run(SPRITE / "provision", *self.target, *endpoints, env=env, capture=True)
+        if initial:
+            require(f"Username: {self.name}\nPassword: " in output, "Missing or inconsistent login details")
+            save(self.dir / "login", output[output.rindex("ProofFriends chat:"):])
+        self.data.update(phase="started", published=digest)
+        self.data.pop("pending_refresh", None)
+        self.save()
+
+    def retire(self, destroy, selected):
+        state = self.inspect_sprite()
+        if selected:
+            require(selected in self.data["workers"], "No managed worker for that engine")
+            if self.data["workers"][selected]["state"] != "destroyed" and self.data["phase"] == "started" and state != "destroyed":
+                self.data["pending_refresh"] = True
+                self.save()
+        if not selected and destroy:
+            self.data["phase"] = "retiring"
+            self.save()
+        for worker in self.workers():
+            if not selected or worker.engine == selected:
+                worker.retire(destroy)
+        if selected:
+            if self.data.get("pending_refresh") and state != "destroyed":
+                self.publish(False)
+            return
+        # Worker teardown can take long enough for an idle Sprite to suspend.
+        state = self.inspect_sprite()
+        settled = {"destroyed"} if destroy else {"cold", "warm", "stopped", "suspended", "destroyed"}
+        if state not in settled:
+            if destroy:
+                self.fly("destroy", "-s", self.name, "--yes")
+            elif state not in ("stopping", "suspending"):
+                try:
+                    self.fly("stop", "-s", self.name)
+                except subprocess.CalledProcessError:
+                    if self.inspect_sprite() not in settled | {"stopping", "suspending"}:
+                        raise
+            for _ in range(30):
+                if self.inspect_sprite() in settled:
+                    break
+                time.sleep(1)
+            else:
+                raise ValueError("Sprite removal pending" if destroy else "Sprite stop pending")
+        if destroy:
+            self.sprite["state"] = "destroyed"
+            (self.dir / "login").unlink(missing_ok=True)
+        self.data["phase"] = "destroyed" if destroy else "stopped"
+        self.save()
+        print("Workspace", self.data["phase"])
+        if not destroy:
+            print("Requests can wake the Sprite. Stopped Hetzner VMs remain billable.")
+        print("Existing provider accounts, apps, projects and supplied credentials retained.")
+
+
+class Worker:
+    def __init__(self, workspace, engine, record):
+        self.ws, self.engine, self.record = workspace, engine, record
+        self.spec = workspace.plan["workers"][engine]
+        self.provider = self.spec["provider"]
+        self.cli = ROOT.parent / f"{engine}-byom" / "byom"
+        self.endpoint = workspace.dir / f"managed-{engine}.env"
+        self.session = f"{workspace.owner}-{engine}"
+        self.env = dict(os.environ, BYOM_OWNER=workspace.owner, IMAGE=self.spec.get("image", ""))
+        self.env.pop("BYOM_HPC_LOGIN", None)
+        self.env.pop("BYOM_HPC_IMAGE", None)
+        if self.provider == "hetzner":
+            self.env["PF_INSTANCE"] = self.session
+
+    def request(self, action):
+        spec = self.spec
+        args = [self.cli, self.provider]
+        if self.provider == "hpc":
+            args.extend(["--config", spec["config"], action])
+        else:
+            args.append(action)
+            if action == "create":
+                args.append(spec["image"])
+                if self.provider == "hetzner":
+                    args.append("--sslip")
+            args.extend(["--token", spec["token"]])
+            if self.provider == "fly":
+                args.extend(["--app", spec["app"]])
+                if self.record.get("id"):
+                    args.extend(["--instance", self.record["id"]])
+            else:
+                args.extend(["--name", self.session])
+        args.append("--inventory" if action == "status" else "--json")
+        return json.loads(run(*args, capture=True, env=self.env))
+
+    def inspect(self):
+        row = self.request("status")
+        state = row["state"]
+        require(bool(row["id"]) == (state != "destroyed"), "Unconfirmed worker inventory")
+        if state != "destroyed":
+            require(self.record["state"] != "new" and self.record.get("id", row["id"]) == row["id"],
+                    f"{self.engine} identity mismatch")
+        return row.get("activity") or state
+
+    def create(self):
+        state = self.inspect()
+        if self.record["state"] == "created":
+            require(state not in ("destroyed", "incomplete"), f"Missing or incomplete {self.engine} deployment")
+            return
+        self.record["state"] = "creating"
+        self.ws.save()
+        self.request("create")
+        row = self.request("status")
+        require(row["id"] and row["state"] not in ("destroyed", "incomplete"), "Worker creation pending")
+        self.record.update(state="created", id=row["id"])
+        self.ws.save()
+
+    def bridge(self):
+        return subprocess.run(["tmux", "-L", self.session, "has-session", "-t", "=" + self.session],
+                              stderr=subprocess.DEVNULL).returncode == 0
+
+    def start(self, refresh):
+        state = self.inspect()
+        args = [SPRITE / "worker", self.engine, self.endpoint, self.provider]
+        if self.provider == "hpc":
+            if self.bridge():
+                require(state == "started" and self.endpoint.exists(), "Bridge starting or reconnecting. Retry start when ready.")
+                return False
+            self.endpoint.unlink(missing_ok=True)
+            args.extend([self.spec["config"], *self.ws.target])
+            log = self.ws.dir / f"{self.engine}.log"
+            save(log, "")
+            command = shlex.join([str(x) for x in args])
+            run("tmux", "-L", self.session, "new-session", "-d", "-s", self.session, "-e", "BYOM_OWNER=" + self.ws.owner,
+                f"exec {command} > {shlex.quote(str(log))} 2>&1")
+            for _ in range(600):
+                require(self.bridge(), f"Bridge exited. Check {log}")
+                if self.endpoint.exists():
+                    return True
+                time.sleep(1)
+            raise ValueError(f"Still waiting for Slurm. Check {log} and retry start.")
+        if (state in ("awake", "started", "asleep") and self.endpoint.exists()
+                and not refresh and self.ws.data["phase"] == "started"):
+            return False
+        if self.provider == "fly":
+            args.append(self.spec["app"])
+            self.env["PF_INSTANCE"] = self.record["id"]
+        before = self.endpoint.read_bytes() if self.endpoint.exists() else None
+        run(*args, self.spec["token"], env=self.env)
+        return state not in ("awake", "started") or before != self.endpoint.read_bytes()
+
+    def retire(self, destroy):
+        if self.record["state"] == "new":
+            if destroy:
+                self.record["state"] = "destroyed"
+                self.ws.save()
+            return
+        state = self.inspect()
+        if self.provider == "hpc" and self.bridge():
+            run("tmux", "-L", self.session, "kill-session", "-t", "=" + self.session)
+        if state not in ("stopped", "destroyed", "incomplete"):
+            self.request("stop")
+            require(self.inspect() in ("stopped", "destroyed"), f"{self.engine} stop pending")
+        if destroy:
+            self.request("destroy")
+            require(self.inspect() == "destroyed", f"{self.engine} removal pending")
+            self.endpoint.unlink(missing_ok=True)
+            if self.provider == "hpc":
+                (self.ws.dir / f"{self.engine}.log").unlink(missing_ok=True)
+            self.record["state"] = "destroyed"
+            self.ws.save()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["create", "status", "start", "stop", "destroy"])
+    parser.add_argument("friend", help="friend’s name in quotes or username")
+    parser.add_argument("--config", type=Path, help="first create only, JSON setup file")
+    parser.add_argument("--refresh", action="store_true", help="recheck all connections during start")
+    parser.add_argument("--engine", choices=ENGINES, help="destroy only the selected worker")
+    args = parser.parse_args()
+    full_name = " ".join(args.friend.split())
+    require(not args.engine or args.action == "destroy", "Use --engine with destroy")
+    require(not args.refresh or args.action == "start", "Use --refresh with start")
+    require(not args.config or args.action == "create", "Use --config with create")
+    require(HOME.is_absolute() and not HOME.resolve().is_relative_to(ROOT),
+            "Use an absolute configuration path outside the repository")
+    directory = HOME / username(full_name)
+    if args.config:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(directory.is_dir(), "No manifest. Use create --config FILE.")
+    with (directory / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        ws = Workspace(directory, full_name, json.loads(args.config.read_text()) if args.config else None)
+        phase = ws.data["phase"]
+        if phase == "destroyed":
+            require(args.action in ("status", "stop", "destroy"), "Already retired. Choose a new workspace name.")
+            print("Workspace destroyed")
+            return
+        if phase == "retiring":
+            require(args.action == "status" or (args.action == "destroy" and not args.engine),
+                    "Finish the interrupted teardown first")
+        if args.action == "create":
+            ws.create()
+            print("Username:", ws.name)
+        elif args.action == "status":
+            ws.status()
+        elif args.action == "start":
+            ws.start(args.refresh)
+        else:
+            ws.retire(args.action == "destroy", args.engine)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as e:
+        sys.exit(f"{Path(e.cmd[0]).name} failed ({e.returncode}). State unconfirmed. Keep the manifest and retry.")
+    except BlockingIOError:
+        sys.exit("Another command is managing this workspace.")
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        sys.exit(f"pf: {e}")

@@ -41,7 +41,7 @@ if [[ $provider == hpc ]]; then
   [[ $user =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
   fly sprites exec "${target[@]}" --no-port-forward --no-stdin -- test -x /usr/sbin/sshd ||
     { echo "Install openssh-server on the workstation before starting a job." >&2; exit 1; }
-  "${byom[@]}" create --json >/dev/null
+  if [[ -z ${BYOM_OWNER:-} ]]; then "${byom[@]}" create --json >/dev/null; fi
   "${byom[@]}" start --json > "$tmp/result" &
   job=$!
   until [[ -s $tmp/result ]]; do
@@ -68,7 +68,10 @@ if [[ $provider == hpc ]]; then
     -R "127.0.0.1:$port:127.0.0.1:$local_port" "$user@pf"
   jq --arg port "$port" '.url |= sub(":[0-9]+"; ":" + $port)' "$tmp/result" > "$tmp/ready"
 else
-  if [[ -n ${IMAGE:-} ]]; then
+  if [[ -n ${BYOM_OWNER:-} ]]; then
+    if [[ $provider == fly ]]; then args+=(--instance "${PF_INSTANCE:?}")
+    else args+=(--name "${PF_INSTANCE:?}"); fi
+  elif [[ -n ${IMAGE:-} ]]; then
     create=("$IMAGE")
     if [[ $provider == hetzner ]]; then create+=(--sslip); fi
     "${byom[@]}" create "${create[@]}" "${args[@]}" --json >/dev/null

@@ -4,6 +4,8 @@ if (( $# < 2 )); then
   echo "Usage: $0 ORGANIZATION WORKSTATION [ENGINE.env ...]" >&2
   exit 2
 fi
+username=$2
+[[ $username =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
 target=(-o "$1" -s "$2")
 remote() { fly sprites exec "${target[@]}" --no-port-forward "$@"; }
 shift 2
@@ -11,19 +13,29 @@ bundle=$(mktemp)
 trap 'rm -f -- "$bundle"' EXIT
 "$(dirname "$0")/destinations" "$@" > "$bundle"
 # shellcheck disable=SC2016
-remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize"' < "$bundle"
+remote --stdin -- bash -c 'PF_CLEAR=$1 exec "$HOME/.local/lib/proof-friends/personalize" "$2"' bash "${PF_CLEAR:-0}" "$username" < "$bundle"
 if [[ -n ${OPENROUTER_KEY_FILE:-} ]]; then
   remote --stdin -- /usr/local/bin/pf-key < "$OPENROUTER_KEY_FILE"
+  if [[ ${REFRESH_ONLY:-} == 1 ]]; then
+    fly sprites services restart "${target[@]}" pf-opencode >/dev/null
+  fi
 fi
 if [[ ${REFRESH_ONLY:-} == 1 ]]; then exit 0; fi
 
 # Re-registering a name replaces only that service, so setup can be rerun.
 register() { fly sprites services register "${target[@]}" "$@" >/dev/null; }
 fly sprites config update "${target[@]}" --url-auth sprite >/dev/null
-register pf-chat --restart always -- /usr/local/bin/pf-service chat
+register pf-opencode --restart always -- /usr/local/bin/pf-service opencode "$username"
 register pf-terminal --restart always -- /usr/local/bin/pf-service terminal
-register pf-livebook --restart always -- /usr/local/bin/pf-service livebook
-register http --port 8080 --needs pf-chat,pf-terminal,pf-livebook --restart always -- /usr/local/bin/pf-service http
+needs=pf-opencode,pf-terminal,pf-upload
+paths=(/ /terminal/ /global/health /session /path)
+if [[ ${PF_LIVEBOOK:-0} == 1 ]]; then
+  register pf-livebook --restart always -- /usr/local/bin/pf-service livebook
+  needs+=,pf-livebook
+  paths+=(/livebook/)
+fi
+register pf-upload --restart always -- /usr/local/bin/pf-service upload
+register http --port 8080 --needs "$needs" --restart always -- /usr/local/bin/pf-service http
 # shellcheck disable=SC2016
 password=$(remote --no-stdin -- bash -c 'cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password"')
 [[ -n "$password" ]]
@@ -40,14 +52,17 @@ remote --no-stdin -- bash -c '
 fly sprites config update "${target[@]}" --url-auth public >/dev/null
 verify() {
   local path
-  [[ $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/") == 401 ]] || return 1
-  for path in / /chat/ /terminal/ /livebook/; do
-    curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "friend:$password" -o /dev/null "$url$path" || return 1
+  for path in "${paths[@]}" /upload /pty /terminal/ws /global/event; do
+    [[ $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url$path") == 401 ]] || return 1
   done
+  for path in "${paths[@]}"; do
+    curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "$username:$password" -o /dev/null "$url$path" || return 1
+  done
+  curl -fsS --max-time 20 -u "$username:$password" "$url/path" | jq -e '.directory == "/workspace/projects"' >/dev/null
 }
 if ! verify; then
   fly sprites config update "${target[@]}" --url-auth sprite
   echo "Browser check failed. Check the http service and Caddy logs." >&2
   exit 1
 fi
-printf '\nProofFriends chat: %s\nUsername: friend\nPassword: %s\n' "$url" "$password"
+printf '\nProofFriends chat: %s\nUsername: %s\nPassword: %s\n' "$url" "$username" "$password"

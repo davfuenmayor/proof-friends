@@ -9,38 +9,35 @@ Isabelle to check the proof.
 **Received an invitation?** [Open your workspace](#your-first-visit) in a browser.
 
 **Inviting someone?** As the provisioner, you can set everything up by
-chat. Open the ProofFriends folder in Codex or Claude Code and say
+chat. On a computer you trust, open the ProofFriends folder in Codex
+or Claude Code and say
 
 > I want to invite Alice. Please handle the setup and ask me before spending anything.
 
 The assistant checks what you already have, recommends a setup and drafts
-the invitation. [Start guided setup](PROVISIONING.md) even if you don’t
+the invitation. [Start guided setup](docs/PROVISIONING.md) even if you don’t
 know which tools your friend needs.
 
 ## Your first visit
 
 1. Open the **personal link** in your invitation on a laptop or desktop.
-   Enter `friend` and the password you received.
-2. If your invitation says **OpenRouter is ready**, you’re signed in.
-   If a folder prompt appears, trust your personal project folder.
-   If you received a separate key, follow the instructions below.
-3. ProofFriends introduces the provers set up for you. Click inside chat,
-   type a question and press **Enter**. You can also use **Copy prompt**.
+   Enter the username and password from your invitation. If your workspace has
+   been asleep, give it a moment to open your project.
+2. If you see **OpenRouter key**, paste your key there and click **Connect**.
+   The workspace saves it for future visits. If chat is already open,
+   your provisioner took care of this step.
+3. Tell the assistant what you’d like to work on. Press **Enter**.
+   In its first reply it will introduce itself and explain what’s available.
 
-> Can two primes add up to an odd number? Explain why, then check an example with my available prover and show me the result.
-
-Try asking *“What did the prover actually establish? Does that settle the
-general case?”* A checked example and a general proof answer different questions.
-
-## If you’re asked to sign in
-
-- **OpenRouter key** — Press Enter, then paste the key at the hidden
-  prompt and press Enter again. Nothing appears while you paste.
-  Never send a key as a chat message.
-- **ChatGPT with Codex access** — Type `2` and press Enter. Click **Sign in
-  with ChatGPT**, enter the displayed code in the new tab and return here.
+For example, ask *“Can two primes add up to an odd number? Explain why,
+then check an example with my available prover.”*
 
 ## Working on a project
+
+Click **Upload files** above the chat to select one or more files
+(up to 50 MiB each). Once the upload finishes, tell the assistant what
+you’d like to do with your latest upload. Files stay on your workstation
+until you delete them. Uploading alone doesn’t start a proof check.
 
 Try *“Fix the TODOs in folder XYZ and check the proofs.”* Replace XYZ
 with a folder in your workspace. ProofFriends will inspect the project
@@ -58,7 +55,9 @@ the allocation running.
 
 ## Coming back
 
-Bookmark your link. If the chat disconnects, click **Reconnect**.
+Bookmark your link. It reopens your latest conversation. If the chat
+disconnects, click **Reconnect**. The first proof check after a break
+can take longer while the prover wakes up.
 Your files and proof results stay in your workspace. Ask the assistant
 to show you the last checked statement or pick up a saved proof.
 

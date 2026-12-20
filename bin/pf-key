@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Called over stdin by the provisioner or the first sign-in prompt.
+# Called over stdin by the provisioner.
 set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
 mkdir -p "$config"

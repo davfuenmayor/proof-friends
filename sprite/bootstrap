@@ -1,24 +1,40 @@
 #!/usr/bin/env bash
 # Run on a fresh, private Sprites 2 workstation.
 set -euo pipefail
-for tool in codex elixir mix git curl openssl; do
+for tool in npm elixir mix git curl openssl; do
   command -v "$tool" >/dev/null || { echo "Install $tool on the workstation first." >&2; exit 1; }
 done
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends ttyd tmux caddy bubblewrap jq
+sudo apt-get install -y --no-install-recommends ttyd tmux caddy jq python3
 sudo systemctl disable --now caddy ttyd
+[[ $(uname -m) == x86_64 ]]
+curl -fsSL --retry 3 https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-1.19.6.tgz -o opencode.tgz
+echo '378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff  opencode.tgz' | sha256sum -c -
+tar -xzf opencode.tgz package/bin/opencode
+sudo install -m755 package/bin/opencode /usr/local/bin/
+# Avoid a background plugin install blocking the first browser session.
+npm install --prefix "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" --no-audit --no-fund --ignore-scripts --save-exact @opencode-ai/plugin@1.19.6
 mix local.hex --if-missing --force
 mix local.rebar --force
-mix escript.install hex livebook 0.19.11 --force
-escripts=$(mix run --no-mix-exs -e 'IO.puts(Mix.path_for(:escripts))')
-sudo install -m755 "$escripts/livebook" /usr/local/bin/livebook
+if [[ $PF_LIVEBOOK == 1 ]]; then
+  escripts=$(elixir -e 'IO.puts(Mix.path_for(:escripts))')
+  [[ -x $escripts/livebook ]] || mix escript.install hex livebook 0.19.11 --force
+  sudo install -m755 "$escripts/livebook" /usr/local/bin/livebook
+else
+  sed -i '/href="\/livebook\//d' sprite/index.html
+fi
 export MIX_ENV=prod
 mix deps.get --only prod --check-locked
 mix escript.build
-sudo install -m755 pf bin/pf-chat bin/pf-key /usr/local/bin/
+sudo install -m755 pf bin/pf-key /usr/local/bin/
 sudo install -m755 sprite/forward /usr/local/bin/pf-forward
 sudo install -m755 sprite/service /usr/local/bin/pf-service
 sudo install -d -o "$(id -un)" /workspace /workspace/projects
+if [[ ! -d /workspace/projects/.git ]]; then
+  git -C /workspace/projects init -q
+  git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
+fi
+mkdir -p /workspace/projects/uploads
 cp -r examples /workspace/projects/
 cp sprite/chat.md /workspace/projects/AGENTS.md
 install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
@@ -26,5 +42,6 @@ for proof in lean/Example.lean isabelle/Example.thy; do
   install -Dm644 "examples/$proof" "$HOME/.local/lib/proof-friends/$proof"
 done
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
+sudo install -m644 sprite/upload.py /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$HOME/.local/lib/proof-friends/Caddyfile"
 pf status

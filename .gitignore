@@ -12,6 +12,26 @@ erl_crash.dump
 *.beam
 *.log
 
+# Python and browser tests
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+playwright-report/
+test-results/
+
+# Local workstation state and private invitation drafts
+/.config/proof-friends/
+.opencode/
+login
+browser-password
+manifest.json
+destinations.json
+invitation.md
+INVITATION.md
+!docs/templates/invitation.md
+/invitations/
+
 # Worker endpoints, local profiles and credentials
 *.env
 *.env.*
@@ -26,8 +46,11 @@ id_rsa*
 .fly/
 .hcloud/
 .codex/
-browser-password
-destinations.json
+.byom/
+registry-auth.json
+auth.json
+*.credentials
+*-token
 lean.json
 isabelle.json
 hpc*.conf
@@ -35,15 +58,20 @@ hpc*.conf
 /isabelle.conf
 *.known_hosts
 byom-*-byom*
+byom-pf-*-lean*
+byom-pf-*-isabelle*
 .pf-ssh.*/
 
 # Proof records, notebook exports and workspace backups
 .pf/
+/uploads/
 /examples/reports/
 /projects*.tar.gz
 
 # Editor and OS files
 .DS_Store
 ._*
+.vscode/
+.idea/
 *.swp
 *~

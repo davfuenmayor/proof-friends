@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# Run every command in a fresh process. Stub provider boundaries, keep PF routing real.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+cleanup() { if [[ -f "$tmp/config/proof-friends/bob/isabelle.log" ]]; then cat "$tmp/config/proof-friends/bob/isabelle.log"; fi; rm -r -- "$tmp"; }
+trap cleanup EXIT
+export PATH="$tmp:$PATH" XDG_CONFIG_HOME="$tmp/config" STATE="$tmp"
+mkdir -p "$tmp"/{pf/bin,pf/sprite,lean-byom,isabelle-byom}
+cp bin/pf "$tmp/pf/bin/"
+cp sprite/{worker,destinations,forward} "$tmp/pf/sprite/"
+cd "$tmp"
+cat > fly <<'STUB'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == sprites && $3 == -o && $4 == org ]]
+cd "$STATE"
+case $2 in
+  list) jq -n --slurpfile rows <(if [[ -f sprite ]]; then cat sprite; fi) '{org:{name:"org"},sprites:$rows}' ;;
+  create)
+    [[ ! -e sprite ]]
+    jq -n --arg name "$5" --arg owner "$7" '{id:"123",name:$name,status:"running",labels:[$owner]}' >sprite
+    if [[ -f lost ]]; then unlink lost; exit 1; fi
+    cat sprite ;;
+  info) cat sprite ;;
+  exec)
+    while [[ $1 != -- ]]; do shift; done
+    shift
+    case $1 in
+      /usr/local/bin/pf-forward) exec "$STATE/pf/sprite/forward" "$2" ;;
+      id|test) exec "$@" ;;
+      bash) exit 0 ;;
+      *) exit 2 ;;
+    esac ;;
+  stop)
+    [[ $(jq -r .status sprite) != suspended ]]
+    jq '.status="suspended"' sprite >stage
+    mv stage sprite ;;
+  destroy) unlink sprite ;;
+  *) exit 5 ;;
+esac
+STUB
+cat > lean-byom/byom <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$STATE"
+engine=$(basename "$(dirname "$0")")
+provider=$1; shift
+if [[ $provider == hpc ]]; then [[ $1 == --config ]]; shift 2; fi
+echo "$engine $provider $1" >> calls
+file=$engine.json
+if [[ -f $file ]]; then
+  [[ $(jq -r .owner "$file") == "$BYOM_OWNER" ]] || exit 1
+fi
+case $1 in
+  status)
+    [[ ${!#} == --inventory ]]
+    if [[ -f offline ]]; then exit 1; fi
+    if [[ -e "$file" ]]; then cat "$file"; else echo '{"state":"destroyed","id":""}'; fi ;;
+  create)
+    jq -n --arg owner "$BYOM_OWNER" '{state:"stopped",id:"42",owner:$owner}' >"$file"
+    if [[ -f interrupted ]]; then unlink interrupted; exit 1; fi
+    cat "$file" ;;
+  start)
+    jq '.state="started"' "$file" >stage; mv stage "$file"
+    if [[ $provider == hpc ]]; then
+      echo '{"url":"ws://127.0.0.1:17883/isabelle","password":"private-value"}'
+      exec sleep 60
+    fi
+    echo '{"url":"https://worker","api_key":"private-value","password":"private-value"}' ;;
+  stop)
+    jq '.state="stopped"' "$file" >stage; mv stage "$file"; cat "$file" ;;
+  destroy)
+    if [[ -f blocked ]]; then exit 1; fi
+    unlink "$file"; echo '{"state":"destroyed"}' ;;
+  *) exit 5 ;;
+esac
+STUB
+cp lean-byom/byom isabelle-byom/
+cat > pf/sprite/install <<'STUB'
+#!/bin/sh
+echo install >> "$STATE/calls"
+STUB
+cat > pf/sprite/provision <<'STUB'
+#!/usr/bin/env bash
+set -eu
+username=$2
+shift 2
+echo provision >> "$STATE/calls"
+if [[ -f "$STATE/refresh_failed" ]]; then exit 1; fi
+"$(dirname "$0")/destinations" "$@" > "$STATE/active"
+jq '.status="running"' "$STATE/sprite" > "$STATE/stage"
+mv "$STATE/stage" "$STATE/sprite"
+printf 'ProofFriends chat: https://example.invalid\nUsername: %s\nPassword: private-login\n' "$username"
+STUB
+chmod +x fly ./*-byom/byom pf/sprite/{install,provision}
+image="registry.example/worker@sha256:$(printf '%064d' 1)"
+jq -n --arg image "$image" --arg token "$tmp/token" '
+  {org:"org",workers:{lean:{provider:"fly",app:"existing",image:$image,token:$token},
+                     isabelle:{provider:"fly",app:"existing",image:$image,token:$token}}}' >plan
+manifest="$tmp/config/proof-friends/ada/manifest.json"
+cli=pf/bin/pf
+reject() { if "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
+reject "$cli" destroy ada
+touch lost
+reject "$cli" create ada --config plan
+touch interrupted
+reject "$cli" create ada
+"$cli" create ada
+"$cli" create ada
+[[ $(grep -c '^install$' calls) == 1 ]]
+"$cli" start ada
+"$cli" start ada
+[[ $(grep -c '^provision$' calls) == 1 && $(grep -c ' fly start$' calls) == 2 ]]
+if grep -q 'private-' "$manifest"; then exit 1; fi
+jq -e 'length == 2' active >/dev/null
+cp "$manifest" original-plan
+jq '.workers.lean.id="unexpected"' original-plan >"$manifest"
+reject "$cli" status ada
+mv original-plan "$manifest"
+cp sprite original
+jq '.id="new"' original >sprite
+reject "$cli" destroy ada
+mv original sprite
+touch offline
+reject "$cli" status ada
+reject "$cli" stop ada
+unlink offline
+"$cli" stop ada
+"$cli" stop ada
+[[ $(grep -c ' stop$' calls) == 2 ]]
+"$cli" start ada
+touch refresh_failed
+reject "$cli" destroy ada --engine isabelle
+unlink refresh_failed
+"$cli" destroy ada --engine isabelle
+"$cli" destroy ada --engine isabelle
+jq -e 'length == 1 and .[0].engine=="lean"' active >/dev/null
+[[ -f lean-byom.json && ! -f isabelle-byom.json ]]
+touch blocked
+reject "$cli" destroy ada
+[[ -f sprite && -s $manifest ]]
+unlink blocked
+"$cli" destroy ada
+"$cli" destroy ada
+[[ ! -f sprite && ! -f lean-byom.json ]]
+jq -e '.phase=="destroyed"' "$manifest" >/dev/null
+echo 'Inventory, interruption, isolation, refresh and teardown checks passed'
+
+# Exercise the other provider paths, including a real detached SSH bridge.
+jq '.workers.lean |= (del(.app) | .provider="hetzner") |
+    .workers.isabelle={provider:"hpc", config:"/dummy/profile"}' plan >mixed
+"$cli" create bob --config mixed
+"$cli" start bob
+"$cli" start bob
+"$cli" status bob
+[[ $(grep -c 'hpc start$' calls) == 1 ]]
+jq -e 'any(.[]; .url=="ws://127.0.0.1:17882/isabelle")' active >/dev/null
+"$cli" stop bob
+"$cli" stop bob
+"$cli" destroy bob
+"$cli" destroy bob
+[[ ! -e sprite && ! -e isabelle-byom.json && ! -e lean-byom.json ]]
+echo 'Mixed provider lifecycle passed'
+
+echo "LEAN_URL=https://example.invalid" >borrowed.env
+echo "LEAN_API_KEY=private-key" >>borrowed.env
+jq -n --arg file "$tmp/borrowed.env" '{org:"org", endpoints:[$file]}' >borrowed
+"$cli" create emma --config borrowed
+"$cli" start emma
+"$cli" destroy emma
+[[ -s borrowed.env && ! -e sprite ]]
+echo 'Borrowed endpoint retained'
+
+for pair in "Chris:chris" "Gottlob Frege:gottlobf" "Émilie du Châtelet:emiliec"; do
+  name=${pair%:*}
+  user=${pair#*:}
+  "$cli" create "$name" --config borrowed
+  "$cli" start "$user"
+  grep -Fxq "Username: $user" "$XDG_CONFIG_HOME/proof-friends/$user/login"
+  if [[ $user == gottlobf ]]; then
+    reject "$cli" create "Gottlob Fischer" --config borrowed
+    reject "$cli" destroy "Gottlob Fischer"
+  fi
+  "$cli" destroy "$user"
+done
+reject "$cli" create "../Chris" --config borrowed
+echo 'Personal usernames and collision handling passed'
