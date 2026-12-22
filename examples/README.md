@@ -22,9 +22,9 @@ Run these commands from `/workspace/projects/examples`. Both accepted proofs
 exit with code `0`.
 
 ```sh
-pf overview
-pf isabelle check isabelle/Example.thy
-pf lean check lean/Example.lean
+pf-guest overview
+pf-guest isabelle check isabelle/Example.thy
+pf-guest lean check lean/Example.lean
 ```
 
 The [broken Isabelle theory](isabelle/Broken.thy) tries to prove `False` by
@@ -33,8 +33,8 @@ prove that eight is prime. Run either command to see the prover's diagnostic.
 Both commands exit with code `1`.
 
 ```sh
-pf isabelle check isabelle/Broken.thy
-pf lean check lean/Broken.lean --json
+pf-guest isabelle check isabelle/Broken.thy
+pf-guest lean check lean/Broken.lean --json
 ```
 
 Try asking the assistant to explain the diagnostic from `lean/Broken.lean`, suggest
@@ -45,8 +45,8 @@ exits with code `1`. Remove the placeholder by supplying a proof and check
 the file again.
 
 ```sh
-pf isabelle check isabelle/Incomplete.thy
-pf lean check lean/Incomplete.lean
+pf-guest isabelle check isabelle/Incomplete.thy
+pf-guest lean check lean/Incomplete.lean
 ```
 
 ## Save a report
@@ -56,7 +56,7 @@ alongside the source file or commit it with your notes.
 
 ```sh
 mkdir -p reports
-pf lean check lean/Example.lean --json > reports/lean.json
-pf isabelle check isabelle/Example.thy --json > reports/isabelle.json
+pf-guest lean check lean/Example.lean --json > reports/lean.json
+pf-guest isabelle check isabelle/Example.thy --json > reports/isabelle.json
 ```
 

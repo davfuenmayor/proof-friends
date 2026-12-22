@@ -544,7 +544,7 @@ def restore(space, archive, password):
         except OSError:
             old.rename(SPACE)
             raise
-        print("Recovery paused. Review pf status before resuming.")
+        print("Recovery paused. Review pf-host status before resuming.")
 
 
 def bootstrap_context(name, token_file):
@@ -572,7 +572,7 @@ def delete_host(args):
     if status == "deleting":
         host.wait_deleted()
     elif status != "destroyed":
-        require(host.exec("pf", "_retired").strip() == host.data["id"], "Retire the space from the browser first")
+        require(host.exec("pf-host", "_retired").strip() == host.data["id"], "Retire the space from the browser first")
         host.destroy()
     (state / "host/login").unlink(missing_ok=True)
 
@@ -598,7 +598,7 @@ def bootstrap(args):
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
     payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"])
-    recovery = host.exec("pf", "_init", payload=json.dumps(payload))
+    recovery = host.exec("pf-host", "_init", payload=json.dumps(payload))
     print(login)
     print("Save this recovery password separately from any downloaded backups:")
     print(recovery.strip())
@@ -711,4 +711,4 @@ if __name__ == "__main__":
     except BlockingIOError:
         sys.exit("Another space command is still running. Wait for it to finish, then retry.")
     except (OSError, ValueError, TypeError, KeyError) as e:
-        sys.exit(f"pf: {e}")
+        sys.exit(f"pf-host: {e}")

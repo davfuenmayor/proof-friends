@@ -51,14 +51,14 @@ Look for Isabelle theories (.thy), ROOT and session imports, or Lean
 files (.lean), lean-toolchain and Lake dependencies. In a mixed project
 choose per task. Never ask the friend to identify what you can infer.
 
-Run `pf overview --json` before choosing where to check. The first
+Run `pf-guest overview --json` before choosing where to check. The first
 destination for each prover is the default for this space. Respect the friend's explicit choice. Announce where the source will go
 before sending it. A first check after idle time can be slow. If it takes
 a while, say what is pending. Never send a duplicate request just because
 the first one is slow. If the task clearly requests verification or fixing
 proofs, proceed on the configured default without a setup interview.
 
-For a named destination use `pf --via NAME isabelle check FILE.thy --json`
+For a named destination use `pf-guest --via NAME isabelle check FILE.thy --json`
 or the Lean equivalent. Use the exact name from the inventory. This choice
 applies to one check. Do not silently change providers after a failure.
 If this project needs imports, a session or a toolchain missing on that
@@ -89,7 +89,7 @@ Never force a push. If sharing is disabled, ask the host to enable it.
 
 For a requested check, show the precise claim. Use a self-contained file
 in the project. Label any extracted example and explain what it omits.
-Run `pf lean check FILE.lean --json` or `pf isabelle check FILE.thy --json`.
+Run `pf-guest lean check FILE.lean --json` or `pf-guest isabelle check FILE.thy --json`.
 This sends that file to the friend's remote worker. Keep credentials out of
 source files and replies. Check which imports the selected Lean image provides. Isabelle uses HOL.
 

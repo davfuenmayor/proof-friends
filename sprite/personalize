@@ -12,7 +12,7 @@ cd "$lib"
 while read -r engine label; do
   echo "Checking $engine on $label"
   if [[ $engine == lean ]]; then file=lean/Example.lean; else file=isabelle/Example.thy; fi
-  if ! report=$(PF_DESTINATIONS="$staged" pf --via "$label" "$engine" check "$file" --json); then
+  if ! report=$(PF_DESTINATIONS="$staged" pf-guest --via "$label" "$engine" check "$file" --json); then
     outcome=$(jq -r '.outcome // "unknown"' <<< "$report")
     echo "$engine on $label failed verification (${outcome:-unknown}). Existing connections were kept." >&2
     if [[ $outcome == authentication_failed ]]; then

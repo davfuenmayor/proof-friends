@@ -2,76 +2,129 @@
 
 <img src="examples/assets/ProofFriends.png" alt="ProofFriends" width="320">
 
-ProofFriends is a browser workspace for exploring mathematics with an AI
-assistant. When your host connects Lean or Isabelle, you can ask the
-assistant to check a proof and show you exactly what the prover verified.
+ProofFriends lets you explore mathematics with an AI assistant in your
+browser. If your host has connected Lean or Isabelle, the assistant can
+check proofs and show you exactly what the prover verified.
 
-**Hosting a space?** Follow the [host guide](docs/PROVISIONING.md) to set
-up from a computer, then invite guests from a phone. You can host
-without a paid AI subscription.
+[**I have an invitation**](#i-have-an-invitation) · [**I want to host a space**](#i-want-to-host-a-space)
 
 ## I have an invitation
 
-1. Open your personal link in a browser. Enter the username and password
-   in your invitation. Give the workspace a moment to wake up.
-2. If chat opens, you’re ready. Otherwise tap **Try free via OpenCode**
-   if offered, **Sign in with ChatGPT**, or choose your AI provider
-   and enter its API key. The workspace saves your connection. Your
-   account pays for any usage on that connection.
-3. Tell the assistant what you want to do. You can start with a question
-   or ask *“What can you check for me here?”*
+1. Open your link in a browser and enter the username and password from
+   your invitation. Keep the invitation private.
+2. If chat opens, you’re ready. Otherwise choose **Try free via OpenCode**
+   if available, sign in with your AI provider, or enter its API key.
+   Providers include ChatGPT, Claude and others.
+3. Tell the assistant what you want to do. If you’re curious about what
+   your host set up, ask *“What can you check for me here?”*
 
-You only need a browser. Keep your invitation private. To switch later,
-open **Help → Change AI provider**. Use **Sign in with ChatGPT** for a
-subscription. Enter the code on the OpenAI page and return here.
+For provider sign-in, follow the instructions shown and return to your
+workspace. You can switch later under **Help → Change AI provider**.
+The workspace saves your connection. Your provider bills your account for paid usage.
 
-For harder proofs, the API key menu suggests a reasoning model that
-can use tools. Check the selection against your plan before sending a
-message. The free option is useful for trying the workflow.
+### Try a proof
 
-## Try a proof
-
-If Lean is available, try this in chat.
+If Lean is available, paste this into chat.
 
 > Check `examples/lean/Broken.lean`. Explain the error, fix a copy and
 > show me both results.
 
-For Isabelle, use `examples/isabelle/Broken.thy`. Without a prover you
-can still discuss the argument and work on files. Ask to see the saved
-verdict whenever you want to confirm a proof was actually checked.
+For Isabelle, use `examples/isabelle/Broken.thy`. Ask to see the saved
+verdict to confirm what was checked. You can also [try more examples](examples/README.md).
 
-## Work with your files
+### Work with your files
 
-Tap **Upload files**, select one or more files (up to 50 MiB each), then
-tell the assistant what to do with them. A proof check sends a single
-source file to the selected prover. Start with a self-contained example.
-Projects with extra dependencies may need a different environment.
+Choose **Upload files** (up to 50 MiB each), then tell the assistant what
+to do with them. Start with a self-contained file. Each proof check sends
+one source file to the prover, so projects with extra dependencies may
+need more setup.
 
-Your files stay on your workstation until you or the host delete them.
-If your space has sharing enabled, ask the assistant to publish selected
-files or fetch the latest shared work. Other guests can edit shared
-copies and keep files they download.
+Your files stay in your workspace. If sharing is enabled, ask the assistant
+to publish selected files or fetch someone else’s work. Other guests can
+edit shared copies and keep what they download.
 
-## Come back later
+Bookmark your link. Choose **Disconnect** when you finish to let your
+workspace sleep. Reopen the link or choose **Reconnect** to resume.
+The first check after a break may take longer while the prover wakes up.
 
-Bookmark your link. Tap **Disconnect** when you finish to let your
-workspace sleep. Reopen the link or tap **Reconnect** to resume. The
-first proof after a break may take longer while the prover wakes up.
+## I want to host a space
 
-If something fails, tell your host which file you tried, what you asked
-and what appeared. Leave passwords and keys out of screenshots.
+You’ll use a computer once to create the space. Then you can invite
+guests and manage it in a browser. Each guest gets a separate workspace.
+**Invite yourself as a guest to do mathematics.** Your host login gives
+you administrative access, so keep it private.
+
+You can start without a paid AI subscription. Guests choose their own AI
+access by default. Fly charges for the computers that run the space
+(Sprites). Shared provers cost extra and can be added later.
+
+### Create the space
+
+On Linux or macOS, have Python 3.10+, Bash, tar and a recent
+[Fly CLI](https://fly.io/docs/flyctl/install/) ready. You’ll need a
+Sprites 2 organization token that can manage Sprites, services and grants.
+
+Open a terminal in the `proof-friends` folder. Run this command and enter
+a space name and your Sprites token when prompted.
+
+```sh
+bin/pf-host bootstrap
+```
+
+Setup can take several minutes. If interrupted, repeat the command on
+the same computer with the same space name.
+
+**Save the host link, username, password, Sprite name and recovery
+password** before closing the terminal. Keep the recovery password
+separate from your backups.
+
+### Invite yourself first
+
+Open the host link, sign in and choose the free AI option if available
+or the suggested lightweight model. Try this in chat, replacing Ada
+with your name.
+
+> Invite me as Ada with my own AI access. Enable sharing and test my
+> workspace. Ask me before creating anything billable.
+
+1. Open **Invitations** and select your guest username. Try the guest
+   link in a private browser window so you can stay signed in as host.
+2. [Try chat and upload a file](#i-have-an-invitation). If you want
+   proof checks, [add a prover](#add-a-prover) and [try a proof](#try-a-proof).
+3. Ask the host assistant to invite your friends. Send each person only
+   their own invitation. It includes their password.
+
+### Add a prover
+
+Ask the host assistant to set up Lean or Isabelle on Fly or Hetzner.
+For example, *“Set up Lean on Fly. Tell me what you need, then test
+Ada’s workspace.”* Use **Save token** for credentials and give the
+assistant the reference.
+
+See [provider setup](docs/PROVISIONING.md#configure-proof-engines) for
+the matching BYOM folder, provider account and image.
+
+### Back up or close the space
+
+After changes, download the encrypted backup under **Help** and keep it
+outside the space. **Projects need a separate export.** Ask the assistant
+to export them and download the files before removing guests.
+
+To close the space, ask the assistant to retire it and report what
+remains billable. [Delete the host](docs/PROVISIONING.md#recovery-and-retirement)
+from your computer to finish.
 
 ## About this beta
 
-We tested a guest using Lean on Fly and Isabelle on Hetzner in the
-same space. The free DeepSeek model checked uploads with both provers.
-We tested the start of ChatGPT sign-in. Account approval and paid
-provider requests still need testing.
-Personal Slurm access is experimental and requires separate setup.
-Shared HPC is unavailable.
+Use non-sensitive examples with trusted collaborators. Hosts can
+administer guest workspaces. The AI provider receives the conversation
+and any files the assistant shares with it.
 
-Use non-sensitive examples. Your host can administer your workstation.
-Your AI provider receives the conversation and any content the assistant
-shares with it.
+We tested Lean on Fly and Isabelle on Hetzner together. The full provider
+browser sign-in and paid API requests still need testing. Personal Slurm
+access is experimental. Shared HPC is unavailable.
 
-[More examples](examples/README.md) · [MIT license](LICENSE)
+If something fails, tell your host what you tried and what appeared.
+Leave passwords and keys out of screenshots.
+
+[Technical reference](docs/PROVISIONING.md) · [MIT license](LICENSE)

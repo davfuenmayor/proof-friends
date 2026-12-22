@@ -71,8 +71,8 @@ async function pilot(browser, login) {
     assert.equal(await read(batch + '/' + name), bytes.toString().trimEnd())
   const marker = 'CHECKED' + Date.now()
   const task = isabelle
-    ? 'Check my latest Broken.thy using pf. Make Fixed.thy in the same folder, rename the theory to Fixed and replace False with True.'
-    : 'Check my latest Prime.lean using pf. On a copy in the same folder change 8 to 7.'
+    ? 'Check my latest Broken.thy using pf-guest. Make Fixed.thy in the same folder, rename the theory to Fixed and replace False with True.'
+    : 'Check my latest Prime.lean using pf-guest. On a copy in the same folder change 8 to 7.'
   await prompt.fill(`${task} Check the copy too. Summarize both verdicts. End with the word ${marker} when both checks finish.`)
   await prompt.press('Enter')
   const answer = chat.getByText(new RegExp(marker + '[.!]?$')).last()

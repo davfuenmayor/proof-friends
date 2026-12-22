@@ -14,7 +14,7 @@ remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1
 remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
 configure_chat() {
   if [[ -n ${PF_CHAT_KEY_FILE:-} ]]; then
-    remote --stdin -- /usr/local/bin/pf-key "$username" < "$PF_CHAT_KEY_FILE"
+    remote --stdin -- /usr/local/bin/pf-guest _chat_key "$username" < "$PF_CHAT_KEY_FILE"
   fi
 }
 if [[ ${REFRESH_ONLY:-} == 1 ]]; then configure_chat; exit 0; fi
@@ -25,13 +25,12 @@ fly sprites config update "${target[@]}" --url-auth sprite >/dev/null
 register pf-opencode --restart always -- /usr/local/bin/pf-service opencode "$username"
 register pf-terminal --restart always -- /usr/local/bin/pf-service terminal
 needs=pf-opencode,pf-terminal,pf-upload
-paths=(/ /global/health /session)
 register pf-upload --restart always -- /usr/local/bin/pf-service upload
 register http --port 8080 --needs "$needs" --restart always -- /usr/local/bin/pf-service http
 # shellcheck disable=SC2016
 password=$(remote --no-stdin -- bash -c 'cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password"')
 [[ -n "$password" ]]
-url=$(fly sprites url "${target[@]}" --json | jq -er '.url | select(startswith("https://"))')
+url=$(fly sprites url "${target[@]}" --json | python3 -c 'import json, sys; u = json.load(sys.stdin)["url"]; assert u.startswith("https://"); print(u)')
 url=${url%/}
 # Wait for the password challenge before exposing the service.
 # shellcheck disable=SC2016
@@ -43,19 +42,22 @@ remote --no-stdin -- bash -c '
   exit 1'
 configure_chat
 fly sprites config update "${target[@]}" --url-auth public >/dev/null
-verify() {
-  local path
+# Check public access from the Sprite, where curl and jq are installed.
+# shellcheck disable=SC2016
+if ! remote --no-stdin -- bash -ec '
+  url=$1 username=$2
+  password=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password")
+  paths=(/ /global/health /session)
   for path in "${paths[@]}" /path /terminal/ /upload /pty /terminal/ws /global/event; do
-    [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url$path") == 401 ]] || return 1
+    [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w "%{http_code}" "$url$path") == 401 ]] || exit 1
   done
   for path in "${paths[@]}"; do
-    curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "$username:$password" -o /dev/null "$url$path" || return 1
+    curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "$username:$password" -o /dev/null "$url$path" || exit 1
   done
   # The terminal page bundles its entire client. A HEAD request verifies access.
-  curl --retry 3 -fsSI --max-time 20 -u "$username:$password" -o /dev/null "$url/terminal/" || return 1
-  curl --retry 3 -fsS --max-time 20 -u "$username:$password" "$url/path" | jq -e '.directory == "/workspace/projects"' >/dev/null
-}
-if ! verify; then
+  curl --retry 3 -fsSI --max-time 20 -u "$username:$password" -o /dev/null "$url/terminal/" || exit 1
+  curl --retry 3 -fsS --max-time 20 -u "$username:$password" "$url/path" | jq -e ".directory == \"/workspace/projects\"" >/dev/null
+' bash "$url" "$username"; then
   fly sprites config update "${target[@]}" --url-auth sprite
   echo "Browser check failed. Check the http service and Caddy logs." >&2
   exit 1

@@ -1,4 +1,15 @@
 defmodule ProofFriends.CLI do
+  def main(["_chat_key", username]) do
+    case ProofFriends.ChatKey.install(IO.read(:stdio, :eof), username) do
+      :ok ->
+        :ok
+
+      {:error, message} ->
+        IO.puts(:stderr, message)
+        System.halt(1)
+    end
+  end
+
   def main(args) do
     {flags, args} = Enum.split_with(args, &(&1 == "--json"))
 
@@ -107,10 +118,10 @@ defmodule ProofFriends.CLI do
   defp usage(device, exit_code) do
     IO.puts(device, """
     Usage:
-      pf overview [--json]
-      pf status [--probe] [--json]
-      pf [--via NAME] lean check FILE.lean [--json]
-      pf [--via NAME] isabelle check FILE.thy [--json]
+      pf-guest overview [--json]
+      pf-guest status [--probe] [--json]
+      pf-guest [--via NAME] lean check FILE.lean [--json]
+      pf-guest [--via NAME] isabelle check FILE.thy [--json]
     """)
 
     exit_code

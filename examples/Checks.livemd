@@ -1,12 +1,12 @@
 # Remote proof checks
 
-The `pf` command sends a copy of each selected file to its prover. Your
+The `pf-guest` command sends a copy of each selected file to its prover. Your
 project, notebook and saved check records stay on your Sprite.
 
 ## Show configured engines
 
 ```elixir
-System.cmd("pf", ["status"])
+System.cmd("pf-guest", ["status"])
 ```
 
 ## Check two proofs
@@ -19,7 +19,7 @@ project = "/workspace/projects/examples"
 
 check = fn engine, file ->
   path = Path.join([project, engine, file])
-  {output, exit_code} = System.cmd("pf", [engine, "check", path, "--json"])
+  {output, exit_code} = System.cmd("pf-guest", [engine, "check", path, "--json"])
   %{exit_code: exit_code, report: JSON.decode!(output)}
 end
 

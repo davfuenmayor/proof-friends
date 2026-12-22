@@ -3,7 +3,7 @@
 /deps/
 /cover/
 /doc/
-/pf
+/bin/pf-guest
 /tmp/
 .elixir_ls/
 .lexical/

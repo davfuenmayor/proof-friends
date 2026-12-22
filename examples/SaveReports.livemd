@@ -12,7 +12,7 @@ File.mkdir_p!(reports)
 
 for {engine, file} <- [{"isabelle", "Example.thy"}, {"lean", "Example.lean"}] do
   source = Path.join([project, engine, file])
-  {json, exit_code} = System.cmd("pf", [engine, "check", source, "--json"])
+  {json, exit_code} = System.cmd("pf-guest", [engine, "check", source, "--json"])
   report = JSON.decode!(json)
   path = Path.join(reports, "#{engine}.json")
   File.write!(path, json)

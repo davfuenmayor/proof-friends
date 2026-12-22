@@ -2,12 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 role=${PF_ROLE:-guest}
-files=(bin/pf-key lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
+files=(lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
   examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png}
   examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy
   sprite/{bootstrap,service,upload.py,index.html,personalize,Caddyfile,chat.md,share})
 if [[ $role == host ]]; then
-  files+=(bin/pf AGENTS.md docs/{PROVISIONING.md,templates/invitation.md}
+  files+=(bin/pf-host AGENTS.md docs/{PROVISIONING.md,templates/invitation.md}
     sprite/{install,provision,destinations,host.md,endpoints.env.example} test/smoke)
 fi
 # shellcheck disable=SC2016

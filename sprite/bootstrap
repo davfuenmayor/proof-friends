@@ -28,7 +28,7 @@ if [[ $PF_ROLE == host ]]; then
   fi
   mkdir -p "$HOME/proof-friends"
   cp -r bin sprite test docs lib examples AGENTS.md mix.exs mix.lock "$HOME/proof-friends/"
-  sudo ln -sf "$HOME/proof-friends/bin/pf" /usr/local/bin/pf
+  sudo ln -sf "$HOME/proof-friends/bin/pf-host" /usr/local/bin/pf-host
   cp sprite/host.md /workspace/projects/AGENTS.md
   sed -i 's/data-role="guest"/data-role="host"/' sprite/index.html
   sed -i 's/^  #host /  /' sprite/Caddyfile
@@ -36,12 +36,11 @@ if [[ $PF_ROLE == host ]]; then
 else
   mix local.hex --if-missing --force
   mix local.rebar --force
-  sudo install -m755 bin/pf-key /usr/local/bin/
   sudo install -m755 sprite/share /usr/local/bin/pf-share
   export MIX_ENV=prod
   mix deps.get --only prod --check-locked
   mix escript.build
-  sudo install -m755 pf /usr/local/bin/
+  sudo install -m755 bin/pf-guest /usr/local/bin/
   if [[ ! -d /workspace/projects/.git ]]; then
     git -C /workspace/projects init -q
     git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
@@ -52,7 +51,7 @@ else
   for proof in examples/{lean/*.lean,isabelle/*.thy}; do
     install -Dm644 "$proof" "$HOME/.local/lib/proof-friends/${proof#examples/}"
   done
-  pf status
+  pf-guest status
 fi
 install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html

@@ -26,8 +26,8 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(root / "sprite/destinations", repo / "sprite")
     (repo / "test").mkdir()
     shutil.copy(root / "test/smoke", repo / "test")
-    cli = repo / "bin/pf"
-    shutil.copy(root / "bin/pf", cli)
+    cli = repo / "bin/pf-host"
+    shutil.copy(root / "bin/pf-host", cli)
     env = dict(os.environ, XDG_CONFIG_HOME=tmp, HOME=tmp, STATE=tmp, PATH=tmp + ":" + os.environ["PATH"])
     downloads = base / "downloads"
     cli.write_text(cli.read_text().replace('Path("/workspace/downloads")', 'Path("' + str(downloads) + '")'))
@@ -51,7 +51,7 @@ case $2 in
       exit 0
     fi
     case ${!#} in
-      _init|_retired) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf" "${!#}" ;;
+      _init|_retired) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf-host" "${!#}" ;;
       *"tar czf"*) tar czf - installed ;;
     esac ;;
  services) ;;

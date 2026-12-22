@@ -37,7 +37,7 @@ defmodule ProofFriends.Connections do
        when engine in ["lean", "isabelle"] do
     case Enum.find(entries, &(&1["engine"] == engine and &1["name"] == name)) do
       nil ->
-        {:error, "Unknown destination for #{engine}. Run pf overview."}
+        {:error, "Unknown destination for #{engine}. Run pf-guest overview."}
 
       entry ->
         set(engine, entry)

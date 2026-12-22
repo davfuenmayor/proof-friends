@@ -17,8 +17,8 @@ if [[ ${1:-} == --workspace ]]; then
     echo "Sharing disabled. Skipped."
   fi
   shift 3
-  actual=$(pf overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[] | $engine + "/" + .' | LC_ALL=C sort)
-  [[ $actual == "$(printf '%s\n' "$@")" ]] || { echo "Guest destinations differ. Run pf start to sync." >&2; exit 1; }
+  actual=$(pf-guest overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[] | $engine + "/" + .' | LC_ALL=C sort)
+  [[ $actual == "$(printf '%s\n' "$@")" ]] || { echo "Guest destinations differ. Run pf-host start to sync." >&2; exit 1; }
   if (( $# == 0 )); then echo "No active proof destinations. Proof checks skipped."; exit 0; fi
   project=$(mktemp -d)
   trap 'rm -r -- "$project"' EXIT
@@ -29,7 +29,7 @@ fi
 
 check() {
   local worker=$1 file=$2 outcome=$3 expected_status=$4 expected_line=${5:-0} report status=0
-  report=$(pf "${via[@]}" "$worker" check "$file" --json) || status=$?
+  report=$(pf-guest "${via[@]}" "$worker" check "$file" --json) || status=$?
   if [[ $status != "$expected_status" ]] ||
     ! jq -e --arg outcome "$outcome" '.outcome == $outcome and (.source_sha256 | length == 64)' <<< "$report" >/dev/null; then
     printf '%s expected %s, got %s\n' "$worker" "$outcome" "$(jq -r '.outcome // "no result"' <<< "$report")" >&2
@@ -62,7 +62,7 @@ if $workspace; then
     suite "${target%%/*}"
   done
 else
-  status=$(pf status --json)
+  status=$(pf-guest status --json)
   engines=$(jq -er 'to_entries[] | select(.value == "configured") | .key' <<< "$status") ||
     { echo "No worker configured." >&2; exit 2; }
   for engine in $engines; do suite "$engine"; done
