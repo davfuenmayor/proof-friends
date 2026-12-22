@@ -2,71 +2,76 @@
 
 <img src="examples/assets/ProofFriends.png" alt="ProofFriends" width="320">
 
-Welcome to the beta! Ask a maths question in plain language. Your chat
-assistant can turn an idea into a precise statement and ask Lean or
-Isabelle to check the proof.
+ProofFriends is a browser workspace for exploring mathematics with an AI
+assistant. When your host connects Lean or Isabelle, you can ask the
+assistant to check a proof and show you exactly what the prover verified.
 
-**Received an invitation?** [Open your workspace](#your-first-visit) in a browser.
+**Hosting a space?** Follow the [host guide](docs/PROVISIONING.md) to set
+up from a computer, then invite guests from a phone. You can host
+without a paid AI subscription.
 
-**Inviting someone?** As the provisioner, you can set everything up by
-chat. On a computer you trust, open the ProofFriends folder in Codex
-or Claude Code and say
+## I have an invitation
 
-> I want to invite Alice. Please handle the setup and ask me before spending anything.
+1. Open your personal link in a browser. Enter the username and password
+   in your invitation. Give the workspace a moment to wake up.
+2. If chat opens, you’re ready. Otherwise tap **Try free via OpenCode**
+   if offered, **Sign in with ChatGPT**, or choose your AI provider
+   and enter its API key. The workspace saves your connection. Your
+   account pays for any usage on that connection.
+3. Tell the assistant what you want to do. You can start with a question
+   or ask *“What can you check for me here?”*
 
-The assistant checks what you already have, recommends a setup and drafts
-the invitation. [Start guided setup](docs/PROVISIONING.md) even if you don’t
-know which tools your friend needs.
+You only need a browser. Keep your invitation private. To switch later,
+open **Help → Change AI provider**. Use **Sign in with ChatGPT** for a
+subscription. Enter the code on the OpenAI page and return here.
 
-## Your first visit
+For harder proofs, the API key menu suggests a reasoning model that
+can use tools. Check the selection against your plan before sending a
+message. The free option is useful for trying the workflow.
 
-1. Open the **personal link** in your invitation on a laptop or desktop.
-   Enter the username and password from your invitation. If your workspace has
-   been asleep, give it a moment to open your project.
-2. If you see **OpenRouter key**, paste your key there and click **Connect**.
-   The workspace saves it for future visits. If chat is already open,
-   your provisioner took care of this step.
-3. Tell the assistant what you’d like to work on. Press **Enter**.
-   In its first reply it will introduce itself and explain what’s available.
+## Try a proof
 
-For example, ask *“Can two primes add up to an odd number? Explain why,
-then check an example with my available prover.”*
+If Lean is available, try this in chat.
 
-## Working on a project
+> Check `examples/lean/Broken.lean`. Explain the error, fix a copy and
+> show me both results.
 
-Click **Upload files** above the chat to select one or more files
-(up to 50 MiB each). Once the upload finishes, tell the assistant what
-you’d like to do with your latest upload. Files stay on your workstation
-until you delete them. Uploading alone doesn’t start a proof check.
+For Isabelle, use `examples/isabelle/Broken.thy`. Without a prover you
+can still discuss the argument and work on files. Ask to see the saved
+verdict whenever you want to confirm a proof was actually checked.
 
-Try *“Fix the TODOs in folder XYZ and check the proofs.”* Replace XYZ
-with a folder in your workspace. ProofFriends will inspect the project
-and tell you where it plans to check your changes. If setup is missing,
-it will walk you through your choices. Ask *“Show my setup”* at any time.
+## Work with your files
 
-## Using a university cluster
+Tap **Upload files**, select one or more files (up to 50 MiB each), then
+tell the assistant what to do with them. A proof check sends a single
+source file to the selected prover. Start with a self-contained example.
+Projects with extra dependencies may need a different environment.
 
-If your provisioner arranged access, just ask for a proof check.
-To use your own account, try *“Help me connect Isabelle to my university
-cluster. Show me the available options before starting a job.”*
-Chat will ask for the details it needs. Keep private keys and passphrases
-out of chat. Ask to stop the job when you finish. Closing the tab leaves
-the allocation running.
+Your files stay on your workstation until you or the host delete them.
+If your space has sharing enabled, ask the assistant to publish selected
+files or fetch the latest shared work. Other guests can edit shared
+copies and keep files they download.
 
-## Coming back
+## Come back later
 
-Bookmark your link. It reopens your latest conversation. If the chat
-disconnects, click **Reconnect**. The first proof check after a break
-can take longer while the prover wakes up.
-Your files and proof results stay in your workspace. Ask the assistant
-to show you the last checked statement or pick up a saved proof.
+Bookmark your link. Tap **Disconnect** when you finish to let your
+workspace sleep. Reopen the link or tap **Reconnect** to resume. The
+first proof after a break may take longer while the prover wakes up.
 
-Keep your login private. The provisioner who invited you can administer
-the workspace. Proof checks send the selected file to a remote prover.
-Your AI provider receives the conversation and any project content the
-assistant shares with it. Use non-sensitive examples during the beta.
+If something fails, tell your host which file you tried, what you asked
+and what appeared. Leave passwords and keys out of screenshots.
 
-If you get stuck, tell your provisioner what you tried and what appeared.
-Leave passwords and sign-in codes out of screenshots.
+## About this beta
+
+We tested a guest using Lean on Fly and Isabelle on Hetzner in the
+same space. The free DeepSeek model checked uploads with both provers.
+We tested the start of ChatGPT sign-in. Account approval and paid
+provider requests still need testing.
+Personal Slurm access is experimental and requires separate setup.
+Shared HPC is unavailable.
+
+Use non-sensitive examples. Your host can administer your workstation.
+Your AI provider receives the conversation and any content the assistant
+shares with it.
 
 [More examples](examples/README.md) · [MIT license](LICENSE)

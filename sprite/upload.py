@@ -2,6 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import re
 from tempfile import NamedTemporaryFile
 from urllib.parse import unquote
@@ -26,6 +27,14 @@ class Upload(BaseHTTPRequestHandler):
             return self.send_error(413)
 
         folder = Path("uploads") / batch
+        if self.headers.get("X-PF-Token"):
+            home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
+            if not (home / "host.json").is_file():
+                return self.send_error(403)
+            if not 0 < left <= 16384:
+                return self.send_error(400)
+            folder = home / "inbox"
+            name = batch[:8] + ".token"
         try:
             folder.mkdir(parents=True, exist_ok=True)
             if folder.resolve() != folder.absolute():
@@ -39,6 +48,10 @@ class Upload(BaseHTTPRequestHandler):
                     left -= len(chunk)
                 temp.flush()
                 (folder / name).hardlink_to(temp.name)
+            if not self.headers.get("X-PF-Token"):
+                with NamedTemporaryFile(dir=folder.parent, delete=False) as latest:
+                    latest.write((str(folder) + "\n").encode())
+                os.replace(latest.name, folder.parent / ".latest")
         except FileExistsError:
             return self.send_error(409)
         except OSError:

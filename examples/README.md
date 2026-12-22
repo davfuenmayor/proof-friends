@@ -10,13 +10,11 @@ Try this in chat first if you have Lean enabled.
 For Isabelle, try the same exercise with `examples/isabelle/Broken.thy`.
 Ask for the exact statement and any assumptions the corrected proof uses.
 Each check saves the submitted text and result under `.pf/checks/` beside
-the file. The examples below use both engines. Skip any you haven’t configured.
+the file. The examples below use both engines. Skip any that your host hasn’t configured.
 
-If Livebook is enabled, open [Remote proof checks](Checks.livemd) in
-Livebook from `/workspace/projects/examples`. It runs both engines and
-shows how their reports distinguish an accepted proof, a failed proof, and
-an admitted proof. Open [Save proof reports](SaveReports.livemd) to write
-results as JSON files in the project.
+If you run Livebook separately on the guest Sprite, you can also use
+[Remote proof checks](Checks.livemd) and [Save proof reports](SaveReports.livemd).
+The standard browser workspace includes chat and a terminal.
 
 ## From the browser terminal
 
@@ -24,7 +22,7 @@ Run these commands from `/workspace/projects/examples`. Both accepted proofs
 exit with code `0`.
 
 ```sh
-pf status
+pf overview
 pf isabelle check isabelle/Example.thy
 pf lean check lean/Example.lean
 ```

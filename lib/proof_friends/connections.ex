@@ -15,7 +15,7 @@ defmodule ProofFriends.Connections do
              true <- Enum.all?(entries, &valid?/1) do
           select(args, entries)
         else
-          _ -> {:error, "Invalid destination list. Ask the provisioner to refresh it."}
+          _ -> {:error, "Invalid destination list. Ask the host to refresh it."}
         end
 
       {:error, :enoent} ->
@@ -47,24 +47,7 @@ defmodule ProofFriends.Connections do
 
   defp select(args, entries) do
     for engine <- ["lean", "isabelle"] do
-      path = config(engine <> ".json")
-
-      if File.exists?(path) do
-        # A queued or disconnected personal worker must never fall back to another destination.
-        entry =
-          with {:ok, data} <- File.read(path), {:ok, row} when is_map(row) <- JSON.decode(data) do
-            %{
-              "url" => row["url"],
-              "secret" => row[if(engine == "lean", do: "api_key", else: "password")]
-            }
-          else
-            _ -> %{}
-          end
-
-        set(engine, entry)
-      else
-        if entry = Enum.find(entries, &(&1["engine"] == engine)), do: set(engine, entry)
-      end
+      if entry = Enum.find(entries, &(&1["engine"] == engine)), do: set(engine, entry)
     end
 
     {:ok, args, entries}
@@ -88,28 +71,20 @@ defmodule ProofFriends.Connections do
   end
 
   def overview(engine, state, entries) do
-    personal = File.exists?(config("#{engine}.json"))
-
     names =
       for %{"engine" => e, "name" => name} <- entries, e == to_string(engine), do: name
 
     provider = System.get_env(String.upcase(to_string(engine)) <> "_PROVIDER")
-    root = Path.expand("~/.local/lib/proof-friends/#{engine}-byom")
-
-    clients =
-      for p <- ~w(hpc hetzner fly), File.regular?("#{root}/providers/#{p}/lifecycle.sh"), do: p
 
     connection =
       cond do
-        personal and state == :configured -> "personal connection configured"
-        personal -> "personal connection pending or disconnected"
         state == :not_configured -> "no connection configured"
-        state != :configured -> "incomplete provisioner settings"
-        names != [] -> "provisioned on " <> Enum.join(names, ", ")
-        provider in ["fly", "hetzner", "hpc"] -> "configured by provisioner (#{provider})"
-        true -> "configured by provisioner"
+        state != :configured -> "incomplete host settings"
+        names != [] -> "configured on " <> Enum.join(names, ", ")
+        provider in ["fly", "hetzner", "hpc"] -> "configured by host (#{provider})"
+        true -> "configured by host"
       end
 
-    %{connection: connection, destinations: names, personal_clients: clients}
+    %{connection: connection, destinations: names}
   end
 end

@@ -1,4 +1,4 @@
-// Run only against a disposable workspace. This sends a paid model request.
+// Use a disposable workspace. This sends a real model request and may incur charges.
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { chromium, request } = require('playwright')
@@ -11,18 +11,24 @@ async function pilot(browser, login) {
   assert(['lean','isabelle'].includes(engine))
   const isabelle = engine === 'isabelle'
   const page = await browser.newPage({ httpCredentials: { username, password } })
+  page.setDefaultTimeout(120000)
   const start = Date.now()
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   const chat = page.frameLocator('iframe')
   const prompt = chat.getByLabel('Prompt', { exact: true })
-  const key = page.getByLabel('OpenRouter key')
+  const key = page.locator('#key')
   await Promise.race([key.waitFor(), prompt.waitFor()])
-  if (await key.isVisible()) {
-    assert(process.env.OPENROUTER_KEY_FILE, 'Set OPENROUTER_KEY_FILE for personal sign-in')
-    await key.fill('invalid')
+  if (await key.isVisible() && process.env.PF_TRIAL === '1') {
+    await page.locator('#trial').click()
+    await prompt.waitFor()
+  } else if (await key.isVisible()) {
+    assert(process.env.PF_CHAT_KEY_FILE, 'Set PF_CHAT_KEY_FILE for personal sign-in')
+    await key.fill('sk-or-invalid')
     await page.getByText('Connect', { exact: true }).click()
     await page.getByText('OpenRouter could not verify').waitFor()
-    await key.fill(readFileSync(process.env.OPENROUTER_KEY_FILE, 'utf8').trim())
+    await page.selectOption('#provider', process.env.PF_PROVIDER || 'openrouter')
+    if (process.env.PF_MODEL) await page.selectOption('#model', process.env.PF_MODEL)
+    await key.fill(readFileSync(process.env.PF_CHAT_KEY_FILE, 'utf8').trim())
     await page.getByText('Connect', { exact: true }).click()
     await prompt.waitFor()
   }
@@ -58,7 +64,9 @@ async function pilot(browser, login) {
   await page.setInputFiles('#files', Object.entries(files).map(([name, buffer]) =>
     ({ name, buffer, mimeType: 'text/plain' })))
   await page.getByText('Uploaded Prime.lean, Broken.thy').waitFor()
-  const batch = (await list('uploads')).find(entry => !before.has(entry.path)).path.replace(/\/$/, '')
+  const batch = (await read('uploads/.latest')).trim()
+  assert.match(batch, /^uploads\/[a-f0-9]{32}$/)
+  assert(!before.has(batch) && !before.has(batch + '/'))
   for (const [name, bytes] of Object.entries(files))
     assert.equal(await read(batch + '/' + name), bytes.toString().trimEnd())
   const marker = 'CHECKED' + Date.now()

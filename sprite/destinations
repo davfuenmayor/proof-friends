@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read trusted BYOM endpoint files on the provisioner's machine.
+# Read trusted BYOM endpoint files on the host's machine.
 set -euo pipefail
 for arg in "$@"; do
   (

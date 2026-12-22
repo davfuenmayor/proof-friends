@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Called over stdin by the provisioner.
+# Install a host-supplied credential through OpenCode's own provider API.
 set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
-mkdir -p "$config"
-token=$(tr -d '\r\n')
-if [[ ! $token =~ ^sk-or-[a-zA-Z0-9_-]+$ ]]; then
-  echo "Expected an OpenRouter key starting with sk-or-." >&2
-  exit 1
-fi
-if ! curl -fsS --max-time 15 -H @- -o /dev/null https://openrouter.ai/api/v1/key <<< "Authorization: Bearer $token"; then
-  echo "OpenRouter could not verify this key. Check your connection and key." >&2
-  exit 1
-fi
-tmp=$(mktemp "$config/.key.XXXXXXXX")
-printf '%s\n' "$token" > "$tmp"
-mv "$tmp" "$config/openrouter.key"
+api() {
+  curl -fsS --retry 5 --retry-connrefused --max-time 20 -u "$username:$(cat "$config/browser-password")" \
+    -H 'Content-Type: application/json' "http://127.0.0.1:4096/$1" "${@:2}"
+}
+username=$1
+input=$(jq -eRs '
+  if startswith("sk-or-") then {model:"openrouter/openai/gpt-6.1-sol",key:rtrimstr("\n")}
+  else fromjson end | select(.key | test("^[^[:space:]]+$"))
+' 2>/dev/null) || { echo 'Supply an OpenRouter key or JSON with model and key.' >&2; exit 1; }
+model=$(jq -er .model <<<"$input")
+provider=${model%%/*}
+api provider | jq -e --arg p "$provider" --arg m "${model#*/}" \
+  'any(.all[]; .id == $p and .models[$m] != null)' >/dev/null ||
+  { echo "Unknown OpenCode provider or model." >&2; exit 1; }
+jq '{type:"api",key}' <<<"$input" | api "auth/$provider" -X PUT --data-binary @- >/dev/null
+jq --arg p "$provider" '{model} + (if .region then {provider:{($p):{options:{region}}}} else {} end)' <<<"$input" |
+  api global/config -X PATCH --data-binary @- >/dev/null
+api instance/dispose -X POST >/dev/null

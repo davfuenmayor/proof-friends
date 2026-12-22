@@ -22,7 +22,7 @@ defmodule ProofFriends.CheckTest do
     %{path: file}
   end
 
-  test "a personal endpoint overrides the default even while disconnected", %{tmp_dir: dir} do
+  test "a named space destination applies to one check", %{tmp_dir: dir} do
     config = Path.join(dir, "proof-friends")
     File.mkdir_p!(config)
 
@@ -38,18 +38,12 @@ defmodule ProofFriends.CheckTest do
     assert overview.destinations == ["Fly", "HPC@FAU"]
     refute JSON.encode!(overview) =~ ~r/private|worker.invalid/
 
-    personal = Path.join(config, "lean.json")
-    File.write!(personal, "")
-    Connections.select(["status"])
-    assert ProofFriends.status().lean == :not_configured
-    File.write!(personal, JSON.encode!(%{url: "http://localhost", api_key: "personal"}))
     args = ["lean", "check", "Example.lean"]
     assert {:ok, ^args, _} = Connections.select(["--via", "HPC@FAU" | args])
     assert System.get_env("LEAN_DESTINATION") == "HPC@FAU"
     assert {:error, _} = Connections.select(["--via", "unknown" | args])
     Connections.select(args)
-    assert System.get_env("LEAN_API_KEY") == "personal"
-    refute System.get_env("LEAN_DESTINATION")
+    assert System.get_env("LEAN_DESTINATION") == "Fly"
   end
 
   test "invalid destination data never appears in errors", %{path: path} do

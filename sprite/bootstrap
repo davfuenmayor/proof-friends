@@ -1,47 +1,60 @@
 #!/usr/bin/env bash
 # Run on a fresh, private Sprites 2 workstation.
 set -euo pipefail
-for tool in npm elixir mix git curl openssl; do
+tools=(npm git curl openssl)
+if [[ $PF_ROLE == guest ]]; then tools+=(elixir mix); fi
+for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "Install $tool on the workstation first." >&2; exit 1; }
 done
+packages=(ttyd caddy jq python3)
+if [[ $PF_ROLE == host ]]; then packages+=(gnupg tmux); fi
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends ttyd tmux caddy jq python3
+sudo apt-get install -y --no-install-recommends "${packages[@]}"
 sudo systemctl disable --now caddy ttyd
 [[ $(uname -m) == x86_64 ]]
-curl -fsSL --retry 3 https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-1.19.6.tgz -o opencode.tgz
+version=1.19.6
+curl -fsSL --retry 3 "https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-$version.tgz" -o opencode.tgz
 echo '378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff  opencode.tgz' | sha256sum -c -
 tar -xzf opencode.tgz package/bin/opencode
 sudo install -m755 package/bin/opencode /usr/local/bin/
 # Avoid a background plugin install blocking the first browser session.
-npm install --prefix "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" --no-audit --no-fund --ignore-scripts --save-exact @opencode-ai/plugin@1.19.6
-mix local.hex --if-missing --force
-mix local.rebar --force
-if [[ $PF_LIVEBOOK == 1 ]]; then
-  escripts=$(elixir -e 'IO.puts(Mix.path_for(:escripts))')
-  [[ -x $escripts/livebook ]] || mix escript.install hex livebook 0.19.11 --force
-  sudo install -m755 "$escripts/livebook" /usr/local/bin/livebook
-else
-  sed -i '/href="\/livebook\//d' sprite/index.html
-fi
-export MIX_ENV=prod
-mix deps.get --only prod --check-locked
-mix escript.build
-sudo install -m755 pf bin/pf-key /usr/local/bin/
-sudo install -m755 sprite/forward /usr/local/bin/pf-forward
+npm install --prefix "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" --no-audit --no-fund --ignore-scripts --save-exact "@opencode-ai/plugin@$version"
 sudo install -m755 sprite/service /usr/local/bin/pf-service
 sudo install -d -o "$(id -un)" /workspace /workspace/projects
-if [[ ! -d /workspace/projects/.git ]]; then
-  git -C /workspace/projects init -q
-  git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
+if [[ $PF_ROLE == host ]]; then
+  if ! command -v fly >/dev/null; then
+    curl -fsSL https://fly.io/install.sh | sh
+    sudo install -m755 "$HOME/.fly/bin/fly" /usr/local/bin/fly
+  fi
+  mkdir -p "$HOME/proof-friends"
+  cp -r bin sprite test docs lib examples AGENTS.md mix.exs mix.lock "$HOME/proof-friends/"
+  sudo ln -sf "$HOME/proof-friends/bin/pf" /usr/local/bin/pf
+  cp sprite/host.md /workspace/projects/AGENTS.md
+  sed -i 's/data-role="guest"/data-role="host"/' sprite/index.html
+  sed -i 's/^  #host /  /' sprite/Caddyfile
+  sudo install -d -o "$(id -un)" /workspace/downloads
+else
+  mix local.hex --if-missing --force
+  mix local.rebar --force
+  sudo install -m755 bin/pf-key /usr/local/bin/
+  sudo install -m755 sprite/share /usr/local/bin/pf-share
+  export MIX_ENV=prod
+  mix deps.get --only prod --check-locked
+  mix escript.build
+  sudo install -m755 pf /usr/local/bin/
+  if [[ ! -d /workspace/projects/.git ]]; then
+    git -C /workspace/projects init -q
+    git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
+  fi
+  mkdir -p /workspace/projects/uploads
+  cp -r examples /workspace/projects/
+  cp sprite/chat.md /workspace/projects/AGENTS.md
+  for proof in examples/{lean/*.lean,isabelle/*.thy}; do
+    install -Dm644 "$proof" "$HOME/.local/lib/proof-friends/${proof#examples/}"
+  done
+  pf status
 fi
-mkdir -p /workspace/projects/uploads
-cp -r examples /workspace/projects/
-cp sprite/chat.md /workspace/projects/AGENTS.md
 install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
-for proof in lean/Example.lean isabelle/Example.thy; do
-  install -Dm644 "examples/$proof" "$HOME/.local/lib/proof-friends/$proof"
-done
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
 sudo install -m644 sprite/upload.py /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$HOME/.local/lib/proof-friends/Caddyfile"
-pf status

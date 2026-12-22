@@ -8,21 +8,18 @@
     BROWSER_USERNAME BROWSER_PASSWORD_HASH
   }
 
-  redir /livebook /livebook/
-
-  handle_path /livebook/* {
-    reverse_proxy 127.0.0.1:8090 {
-      header_up -Authorization
-      header_up X-Forwarded-Proto https
-    }
-  }
-
   redir /terminal /terminal/
   handle /terminal/* {
     reverse_proxy 127.0.0.1:7682 {
       header_up -Authorization
     }
   }
+
+  #host handle_path /space/* {
+  #host   root * /workspace/downloads
+  #host   header Cache-Control "no-store"
+  #host   file_server
+  #host }
 
   handle /upload {
     reverse_proxy 127.0.0.1:8091 {

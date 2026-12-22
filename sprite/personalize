@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Receive a provisioner-supplied destination list over stdin. Check it before replacing live settings.
+# Receive a host-supplied destination list over stdin. Check it before replacing live settings.
 set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
 lib="$HOME/.local/lib/proof-friends"
@@ -8,15 +8,6 @@ staged=$(mktemp "$config/.endpoints.XXXXXXXX")
 trap 'rm -f -- "$staged"' EXIT
 cat > "$staged"
 jq -e 'type == "array"' "$staged" >/dev/null
-if [[ $(jq length "$staged") == 0 && ${PF_CLEAR:-} != 1 ]]; then
-  [[ -x $lib/lean-byom/byom || -x $lib/isabelle-byom/byom ]] ||
-    { echo "Supply endpoints or install a personal BYOM client first." >&2; exit 1; }
-  if [[ -s $config/destinations.json ]] && jq -e 'length > 0' "$config/destinations.json" >/dev/null; then
-    echo "Supply the complete list of existing destinations." >&2
-    exit 1
-  fi
-  echo "Personal setup pending. No proof checked yet."
-fi
 cd "$lib"
 while read -r engine label; do
   echo "Checking $engine on $label"

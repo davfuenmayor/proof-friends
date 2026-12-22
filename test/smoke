@@ -1,14 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-project=${1:-/workspace/projects/examples}
+workspace=false
+if [[ ${1:-} == --workspace ]]; then
+  workspace=true
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
+  base=http://127.0.0.1:8080
+  [[ $(curl --retry 5 --retry-connrefused -sS -o /dev/null -w '%{http_code}' "$base/") == 401 ]]
+  curl --retry 5 --retry-connrefused -fsS -u "$2:$(cat "$config/browser-password")" "$base/path" |
+    jq -e '.directory == "/workspace/projects"' >/dev/null
+  echo "Browser login and OpenCode passed."
+  if [[ $3 == shared ]]; then
+    git ls-remote --exit-code "$(cat "$config/share")" refs/heads/main >/dev/null
+    echo "Shared repository readable."
+  else
+    echo "Sharing disabled. Skipped."
+  fi
+  shift 3
+  actual=$(pf overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[] | $engine + "/" + .' | LC_ALL=C sort)
+  [[ $actual == "$(printf '%s\n' "$@")" ]] || { echo "Guest destinations differ. Run pf start to sync." >&2; exit 1; }
+  if (( $# == 0 )); then echo "No active proof destinations. Proof checks skipped."; exit 0; fi
+  project=$(mktemp -d)
+  trap 'rm -r -- "$project"' EXIT
+  cp -r "$HOME/.local/lib/proof-friends/"{lean,isabelle} "$project/"
+else
+  project=${1:-/workspace/projects/examples}
+fi
 
 check() {
   local worker=$1 file=$2 outcome=$3 expected_status=$4 expected_line=${5:-0} report status=0
-  report=$(pf "$worker" check "$file" --json) || status=$?
+  report=$(pf "${via[@]}" "$worker" check "$file" --json) || status=$?
   if [[ $status != "$expected_status" ]] ||
     ! jq -e --arg outcome "$outcome" '.outcome == $outcome and (.source_sha256 | length == 64)' <<< "$report" >/dev/null; then
-    printf '%s check failed (%s): %s\n' "$worker" "$status" "$report" >&2
+    printf '%s expected %s, got %s\n' "$worker" "$outcome" "$(jq -r '.outcome // "no result"' <<< "$report")" >&2
     exit 1
   fi
   jq -e --rawfile source "$file" --argjson report "$report" '
@@ -22,18 +46,24 @@ check() {
   printf '%s %s\n' "$worker" "$outcome"
 }
 
-status=$(pf status --json)
-jq -e 'any(.[]; . == "configured")' <<< "$status" >/dev/null || {
-  echo "No worker configured." >&2
-  exit 2
+suite() {
+  local engine=$1 ext=lean line=3
+  if [[ $engine == isabelle ]]; then ext=thy; line=0; fi
+  check "$engine" "$project/$engine/Example.$ext" accepted 0
+  check "$engine" "$project/$engine/Broken.$ext" rejected 1 "$line"
+  check "$engine" "$project/$engine/Incomplete.$ext" incomplete 1
 }
-if [[ $(jq -r .isabelle <<< "$status") == configured ]]; then
-  check isabelle "$project/isabelle/Example.thy" accepted 0
-  check isabelle "$project/isabelle/Broken.thy" rejected 1
-  check isabelle "$project/isabelle/Incomplete.thy" incomplete 1
-fi
-if [[ $(jq -r .lean <<< "$status") == configured ]]; then
-  check lean "$project/lean/Example.lean" accepted 0
-  check lean "$project/lean/Broken.lean" rejected 1 3
-  check lean "$project/lean/Incomplete.lean" incomplete 1
+
+via=()
+if $workspace; then
+  for target in "$@"; do
+    echo "Checking $target"
+    via=(--via "${target#*/}")
+    suite "${target%%/*}"
+  done
+else
+  status=$(pf status --json)
+  engines=$(jq -er 'to_entries[] | select(.value == "configured") | .key' <<< "$status") ||
+    { echo "No worker configured." >&2; exit 2; }
+  for engine in $engines; do suite "$engine"; done
 fi

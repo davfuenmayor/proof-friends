@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+url=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share")
+[[ -n $url ]] || { echo "Ask the host to enable file sharing for this space." >&2; exit 1; }
+cd /workspace/projects
+if [[ ! -d shared/.git ]]; then
+  [[ ! -e shared ]] || { echo "Move the existing shared folder first." >&2; exit 1; }
+  git clone "$url" shared
+  git -C shared config user.name "ProofFriends"
+  git -C shared config user.email "space@localhost"
+fi
+cd shared
+case "${1:-get}" in
+  get) git pull --ff-only "$url" main ;;
+  publish)
+    shift
+    (( $# > 0 )) || { echo "Specify paths inside shared/" >&2; exit 2; }
+    git --literal-pathspecs add -- "$@"
+    if ! git --literal-pathspecs diff --cached --quiet -- "$@"; then git --literal-pathspecs commit -m "Share project changes" -- "$@"; fi
+    git push "$url" HEAD:main ;;
+  *) exit 2 ;;
+esac

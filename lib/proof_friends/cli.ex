@@ -79,10 +79,7 @@ defmodule ProofFriends.CLI do
       IO.puts(JSON.encode!(rows))
     else
       for {engine, row} <- rows do
-        clients =
-          if row.personal_clients == [], do: "none", else: Enum.join(row.personal_clients, ", ")
-
-        IO.puts("#{engine}: #{row.connection}. Personal BYOM clients: #{clients}.")
+        IO.puts("#{engine}: #{row.connection}")
       end
     end
 

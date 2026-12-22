@@ -2,13 +2,11 @@ Subject: Your ProofFriends invitation
 
 Hi [name],
 
-Open your workspace in a desktop browser and sign in.
+Open your workspace in your browser and sign in.
 
-Link: [personal URL]
-Username: [username]
-Password: [browser password]
+[login]
 
-[Briefly say what’s ready and mention any sign-in or setup still needed.]
+[chat] [engines]
 
 Just tell the assistant what you’d like to do in your own words.
 

@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (( $# < 2 )); then
-  echo "Usage: $0 ORGANIZATION WORKSTATION [ENGINE.env ...]" >&2
+if (( $# != 1 )); then
+  echo "Usage: $0 WORKSTATION < destinations.json" >&2
   exit 2
 fi
-username=$2
+username=${PF_USERNAME:-$1}
 [[ $username =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
-target=(-o "$1" -s "$2")
+target=(-s "$1")
 remote() { fly sprites exec "${target[@]}" --no-port-forward "$@"; }
-shift 2
-bundle=$(mktemp)
-trap 'rm -f -- "$bundle"' EXIT
-"$(dirname "$0")/destinations" "$@" > "$bundle"
 # shellcheck disable=SC2016
-remote --stdin -- bash -c 'PF_CLEAR=$1 exec "$HOME/.local/lib/proof-friends/personalize" "$2"' bash "${PF_CLEAR:-0}" "$username" < "$bundle"
-if [[ -n ${OPENROUTER_KEY_FILE:-} ]]; then
-  remote --stdin -- /usr/local/bin/pf-key < "$OPENROUTER_KEY_FILE"
-  if [[ ${REFRESH_ONLY:-} == 1 ]]; then
-    fly sprites services restart "${target[@]}" pf-opencode >/dev/null
+remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1"' bash "$username"
+# shellcheck disable=SC2016
+remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
+configure_chat() {
+  if [[ -n ${PF_CHAT_KEY_FILE:-} ]]; then
+    remote --stdin -- /usr/local/bin/pf-key "$username" < "$PF_CHAT_KEY_FILE"
   fi
-fi
-if [[ ${REFRESH_ONLY:-} == 1 ]]; then exit 0; fi
+}
+if [[ ${REFRESH_ONLY:-} == 1 ]]; then configure_chat; exit 0; fi
 
 # Re-registering a name replaces only that service, so setup can be rerun.
 register() { fly sprites services register "${target[@]}" "$@" >/dev/null; }
@@ -28,12 +25,7 @@ fly sprites config update "${target[@]}" --url-auth sprite >/dev/null
 register pf-opencode --restart always -- /usr/local/bin/pf-service opencode "$username"
 register pf-terminal --restart always -- /usr/local/bin/pf-service terminal
 needs=pf-opencode,pf-terminal,pf-upload
-paths=(/ /terminal/ /global/health /session /path)
-if [[ ${PF_LIVEBOOK:-0} == 1 ]]; then
-  register pf-livebook --restart always -- /usr/local/bin/pf-service livebook
-  needs+=,pf-livebook
-  paths+=(/livebook/)
-fi
+paths=(/ /global/health /session)
 register pf-upload --restart always -- /usr/local/bin/pf-service upload
 register http --port 8080 --needs "$needs" --restart always -- /usr/local/bin/pf-service http
 # shellcheck disable=SC2016
@@ -49,16 +41,19 @@ remote --no-stdin -- bash -c '
     sleep 1
   done
   exit 1'
+configure_chat
 fly sprites config update "${target[@]}" --url-auth public >/dev/null
 verify() {
   local path
-  for path in "${paths[@]}" /upload /pty /terminal/ws /global/event; do
-    [[ $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url$path") == 401 ]] || return 1
+  for path in "${paths[@]}" /path /terminal/ /upload /pty /terminal/ws /global/event; do
+    [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url$path") == 401 ]] || return 1
   done
   for path in "${paths[@]}"; do
     curl --retry 5 --retry-connrefused -fsS --max-time 20 -u "$username:$password" -o /dev/null "$url$path" || return 1
   done
-  curl -fsS --max-time 20 -u "$username:$password" "$url/path" | jq -e '.directory == "/workspace/projects"' >/dev/null
+  # The terminal page bundles its entire client. A HEAD request verifies access.
+  curl --retry 3 -fsSI --max-time 20 -u "$username:$password" -o /dev/null "$url/terminal/" || return 1
+  curl --retry 3 -fsS --max-time 20 -u "$username:$password" "$url/path" | jq -e '.directory == "/workspace/projects"' >/dev/null
 }
 if ! verify; then
   fly sprites config update "${target[@]}" --url-auth sprite

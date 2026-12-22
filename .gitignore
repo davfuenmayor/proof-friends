@@ -67,6 +67,12 @@ byom-pf-*-isabelle*
 /uploads/
 /examples/reports/
 /projects*.tar.gz
+space.gpg
+space.tar.gz
+/space/
+/host.json
+/credentials/
+/downloads/
 
 # Editor and OS files
 .DS_Store

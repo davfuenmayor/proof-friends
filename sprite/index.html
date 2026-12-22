@@ -8,32 +8,145 @@
 header,nav{display:flex;align-items:center;gap:1rem}header{justify-content:space-between;background:#faf9f2;padding:.65rem 1rem;flex-wrap:wrap}
 strong{font: bold 1.4rem Georgia,serif}nav{font-size:.9rem;flex-wrap:wrap}a,button{color:#165b55;font:inherit}button{cursor:pointer;background:none;border:1px solid #9cadab;border-radius:.5rem;padding:.3rem .65rem}
 aside{background:#e2f2eb;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
+[hidden]{display:none!important}
+input,select,button,a{min-height:44px;font-size:16px}
+input,select{max-width:100%}a{display:inline-flex;align-items:center}
+aside{overflow:auto;max-height:45dvh}#result{overflow-wrap:anywhere}
+@media(max-width:650px){
+  header{gap:.25rem;padding:.25rem .55rem}
+  strong{font-size:1.08rem}
+  nav{gap:.3rem;width:100%}
+  nav button,nav a{font-size:.85rem;padding:.2rem .4rem}
+  iframe{min-height:0}
+}
 </style>
+<body data-role="guest">
 <header><strong>ProofFriends</strong><nav>
 <input id="files" type="file" multiple hidden>
 <button id="upload">Upload files</button>
-<button id="help" aria-controls="guide">Getting started</button>
+<button id="secret" hidden>Save token</button>
+<button id="space" hidden>Invitations</button>
+<button id="pause">Disconnect</button>
+<button id="help" aria-controls="guide">Help</button>
 <button id="retry">Reconnect</button>
-<a href="/livebook/" target="_blank" rel="noopener">Livebook ↗</a>
 <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
 </nav></header>
+<aside id="receipt" role="status" hidden></aside>
 <aside id="result" role="status" hidden></aside>
-<aside id="guide" hidden>Tell me what you’d like to work on. Use Upload files to save a project here. Your invitation password opens this workspace. OpenRouter pays for chat using the configured key.</aside>
+<aside id="guide" hidden>Tell me what you’d like to work on. Use Upload files to save a project here. Your invitation password opens this workspace. Chat uses credit from the selected provider.</aside>
+<aside id="vault" hidden>
+<form id="credential">
+<label>Token or key <input id="value" type="password" required autocomplete="off"></label>
+<button>Save privately</button>
+<p>The host assistant can use this token. Its value stays out of the conversation.</p>
+</form>
+</aside>
+<aside id="invites" hidden>
+<p>Choose an invitation to copy or share privately.</p>
+<div id="people"></div>
+<pre id="preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+<button id="copy" hidden>Copy invitation</button>
+<button id="send" hidden>Share…</button>
+</aside>
 <aside id="signin" hidden>
+<button id="trial" hidden>Try free via OpenCode</button>
+<button id="chatgpt">Sign in with ChatGPT</button>
+<p id="device" role="status"></p>
 <form id="keyForm">
-<p>To start chatting, connect your OpenRouter account. This workspace will save your key and use its credit.</p>
-<label>OpenRouter key <input id="key" type="password" autocomplete="off" required></label>
+<p>Or use an API key. This workspace saves your key and uses its credit.</p>
+<label>Provider <select id="provider"></select></label>
+<label>Model <select id="model" required></select></label>
+<label hidden id="regionLabel">AWS region <input id="region" value="us-east-1"></label>
+<label>API key <input id="key" type="password" autocomplete="off" required></label>
 <button>Connect</button>
 <span id="feedback" role="status"></span>
 </form>
 </aside>
-<iframe title="ProofFriends chat" allow="clipboard-read; clipboard-write"></iframe>
+<iframe title="ProofFriends chat" allow="clipboard-read; clipboard-write; web-share"></iframe>
 <script>
 const byId=id=>document.getElementById(id);
-const files=byId('files'), upload=byId('upload'), result=byId('result');
+const invites=byId('invites'), preview=byId('preview');
+const result=byId('result');
+const host=document.body.dataset.role==='host';
+if(host){
+  document.title='ProofFriends host';
+  document.querySelector('header strong').textContent='ProofFriends · Host';
+  byId('guide').textContent='Tell the assistant whom to invite or what to change. Save token keeps credentials out of chat. Share only the individual invitations.';
+  byId('secret').hidden=byId('space').hidden=false;
+}
+const batchId=()=>crypto.randomUUID().replaceAll('-','');
+async function uploadFile(batch,name,body,extra={}){
+  const response=await fetch('/upload',{method:'POST',body,
+    headers:{...extra,'X-PF-Batch':batch,'X-PF-Name':encodeURIComponent(name)}});
+  if(!response.ok) throw Error();
+}
+let selection=0;
+function toggle(id){
+  selection++;
+  for(const panel of ['guide','vault','invites']){
+    const el=byId(panel);
+    el.hidden=panel!==id||!el.hidden;
+  }
+  preview.textContent='';
+  byId('copy').hidden=byId('send').hidden=true;
+}
+byId('secret').onclick=()=>toggle('vault');
+byId('credential').onsubmit=async event=>{
+  event.preventDefault();
+  const field=byId('value');
+  const receipt=byId('receipt'), submit=event.target.querySelector('button');
+  submit.disabled=true;
+  receipt.hidden=false;
+  receipt.textContent='Saving…';
+  try{
+    const batch=batchId();
+    await uploadFile(batch,'token',field.value.trim(),{'X-PF-Token':'1'});
+    field.value='';
+    byId('vault').hidden=true;
+    receipt.textContent='Saved. Tell the assistant what token '+batch.slice(0,8)+' is for.';
+  }catch{receipt.textContent='Could not save your token. Please try again.';}
+  finally{submit.disabled=false;}
+};
+byId('space').onclick=async()=>{
+  toggle('invites');
+  const current=selection;
+  const people=byId('people');
+  people.replaceChildren();
+  if(invites.hidden)return;
+  let names;
+  try{
+    const list=await fetch('/space/people.json',{cache:'no-store'});
+    names=list.status===404?[]:await list.json();
+  }catch{people.textContent='Could not load invitations. Open Invitations again to retry.';return;}
+  if(current!==selection)return;
+  for(const name of names){
+    const button=document.createElement('button');
+    button.textContent=name;
+    button.onclick=async()=>{
+      const request=++selection;
+      preview.textContent='Loading…';
+      byId('copy').hidden=byId('send').hidden=true;
+      const reply=await fetch('/space/'+encodeURIComponent(name)+'.txt',{cache:'no-store'}).catch(()=>null);
+      const body=reply?.ok?await reply.text().catch(()=>null):null;
+      if(request!==selection)return;
+      preview.textContent=body||'Invitation unavailable.';
+      byId('copy').hidden=!body;
+      byId('copy').textContent='Copy invitation';
+      byId('send').hidden=!body||!navigator.share;
+    };
+    people.append(button);
+  }
+  if(!people.childElementCount) people.textContent='Ask the assistant to invite someone first.';
+};
+byId('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(preview.textContent);byId('copy').textContent='Copied';}
+  catch{byId('copy').textContent='Select the text above to copy';}
+};
+byId('send').onclick=()=>navigator.share({text:preview.textContent}).catch(()=>{});
+const files=byId('files'), upload=byId('upload');
 upload.onclick=()=>files.click();
 files.onchange=async()=>{
-  const batch=crypto.randomUUID().replaceAll('-','');
+  const batch=batchId();
   upload.disabled=true;
   result.hidden=false;
   const saved=[], failed=[];
@@ -41,9 +154,7 @@ files.onchange=async()=>{
     result.textContent='Uploading '+file.name+'…';
     if(file.size>50*1024*1024){failed.push(file.name+' (over 50 MiB)');continue;}
     try{
-      const response=await fetch('/upload',{method:'POST',body:file,
-        headers:{'X-PF-Batch':batch,'X-PF-Name':encodeURIComponent(file.name)}});
-      if(!response.ok) throw Error();
+      await uploadFile(batch,file.name,file);
       saved.push(file.name);
     }catch{failed.push(file.name);}
   }
@@ -54,7 +165,28 @@ files.onchange=async()=>{
   upload.disabled=false;
   files.value='';
 };
-byId('help').onclick=()=>byId('guide').hidden=!byId('guide').hidden;
+byId('help').onclick=async()=>{
+  toggle('guide');
+  const guide=byId('guide');
+  if(guide.hidden||!host)return;
+  const info=document.createElement('p');
+  guide.querySelector('p')?.remove();
+  guide.append(info);
+  try{
+    const reply=await fetch('/space/backup.json',{cache:'no-store'});
+    if(reply.status===404){
+      info.textContent='Ask for a backup after setting up your space.';
+      return;
+    }
+    const {created,stale}=await reply.json();
+    const link=document.createElement('a');
+    link.href='/space/space.gpg';
+    link.download='space.gpg';
+    link.textContent='Download encrypted backup · '+new Date(created*1000).toLocaleString();
+    if(stale)info.append('This backup may be out of date. Ask for a new one. ');
+    info.append(link);
+  }catch{info.textContent='Backup details unavailable. Ask the assistant to check.';}
+};
 async function api(path, body, method='POST', retries=12){
   const res=await fetch(path,body && {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   // On wake Caddy can answer before OpenCode is listening. Retry only reads.
@@ -65,6 +197,87 @@ async function api(path, body, method='POST', retries=12){
   if(!res.ok) throw Error();
   return res.json();
 }
+const change=document.createElement('button');
+change.textContent='Change AI provider';
+byId('guide').append(' ',change);
+change.onclick=async()=>{
+  byId('guide').hidden=true;
+  await connect(true);
+};
+const provider=byId('provider'), model=byId('model');
+const gpt=host?'gpt-6.1-terra':'gpt-6.1-sol';
+const claude=host?'claude-haiku-5-5':'claude-opus-5-5';
+const favorites={
+  openrouter:['openai/'+gpt], openai:[gpt],
+  deepseek:[host?'deepseek-v4-flash':'deepseek-v4-pro'],
+  google:[host?'gemini-4-hydrogen':'gemini-4-carbon'],
+  anthropic:host?[claude]:['claude-opus-5-6',claude],
+  alibaba:host?['qwen3.8-flash']:['qwen4-max','qwen3.8-max'],
+  'amazon-bedrock':['us.anthropic.'+claude]
+};
+function choices(all){
+  const catalog=new Map(all.map(p=>[p.id,{name:p.name,models:Object.values(p.models)
+    .filter(m=>m.capabilities?.toolcall && (host || m.capabilities.reasoning))}]));
+  const ids=new Set([...Object.keys(favorites),...Array.from(catalog.keys()).sort()]);
+  const free=(catalog.get('opencode')?.models||[]).filter(m=>
+    m.id.endsWith('-free') && m.cost?.input===0 && m.cost.output===0 &&
+    m.capabilities.reasoning);
+  const trial=free.find(m=>m.id.startsWith('deepseek-'))||free[0];
+  const button=byId('trial');
+  button.hidden=!trial;
+  if(trial){
+    button.textContent='Try free via OpenCode · '+trial.name;
+    button.onclick=()=>selectModel('opencode',trial.id).catch(()=>{
+      byId('device').textContent='Trial unavailable. Choose another provider.';
+    });
+  }
+  provider.replaceChildren();
+  for(const id of ids){
+    const p=catalog.get(id);
+    if(p?.models.length)provider.add(new Option(p.name,id));
+  }
+  provider.onchange=()=>{
+    const id=provider.value;
+    byId('regionLabel').hidden=id!=='amazon-bedrock';
+    byId('key').value='';
+    byId('feedback').textContent='';
+    model.replaceChildren();
+    const names=catalog.get(id).models.map(m=>m.id).sort();
+    for(const name of names)model.add(new Option(name,name));
+    const preferred=favorites[id]?.find(name=>names.includes(name));
+    if(preferred)model.value=preferred;
+    else model.add(new Option('Choose a model','',true,true),0);
+  };
+  provider.onchange();
+}
+async function selectModel(id,name){
+  const settings={model:id+'/'+name};
+  if(id==='amazon-bedrock')settings.provider={[id]:{options:{region:byId('region').value.trim()}}};
+  await api('/global/config',settings,'PATCH');
+  await api('/instance/dispose',{});
+  await connect();
+}
+byId('chatgpt').onclick=async()=>{
+  const device=byId('device'),button=byId('chatgpt');
+  button.disabled=true;
+  device.textContent='Starting ChatGPT sign-in…';
+  try{
+    const method=(await api('/provider/auth')).openai.findIndex(m=>m.label.includes('headless'));
+    if(method<0)throw Error();
+    const path='/provider/openai/oauth/';
+    const {url,instructions}=await api(path+'authorize',{method});
+    const link=document.createElement('a');
+    link.href=url;
+    link.target='_blank';
+    link.rel='noopener';
+    link.textContent='Open ChatGPT';
+    device.replaceChildren(link,' · '+instructions+' Then return here.');
+    if(!await api(path+'callback',{method}))throw Error();
+    device.replaceChildren();
+    await selectModel('openai',gpt);
+  }catch{device.textContent='Sign-in did not finish. Try again or use an API key.';}
+  finally{button.disabled=false;}
+};
 byId('keyForm').onsubmit=async event=>{
   event.preventDefault();
   const key=byId('key').value.trim(), feedback=byId('feedback');
@@ -72,30 +285,39 @@ byId('keyForm').onsubmit=async event=>{
   submit.disabled=true;
   feedback.textContent='Checking your key…';
   try{
-    const check=await fetch('https://openrouter.ai/api/v1/key',{headers:{Authorization:'Bearer '+key}});
-    if(!check.ok){
-      feedback.textContent='OpenRouter could not verify this key. Check it and try again.';
+    const id=provider.value;
+    if(key.startsWith('{') || /\s/.test(key) || (id==='openrouter')!==key.startsWith('sk-or-')){
+      feedback.textContent='Check your provider and enter just its API key.';
       return;
     }
-    await api('/auth/openrouter',{type:'api',key},'PUT');
-    await api('/instance/dispose',{});
+    if(id==='openrouter'){
+      const check=await fetch('https://openrouter.ai/api/v1/key',{headers:{Authorization:'Bearer '+key}});
+      if(!check.ok){
+        feedback.textContent='OpenRouter could not verify this key. Check it and try again.';
+        return;
+      }
+    }
+    const name=model.value;
+    await api('/auth/'+encodeURIComponent(id),{type:'api',key},'PUT');
     byId('key').value='';
-    await connect();
+    await selectModel(id,name);
   }catch{
     feedback.textContent='Could not connect. Try again in a moment.';
   }finally{submit.disabled=false;}
 };
-async function connect(){
+async function connect(changeProvider=false){
   byId('retry').disabled=true;
   result.textContent='Opening your project…';
   result.hidden=false;
   try{
-    const [{directory},providers]=await Promise.all([api('/path'),api('/provider')]);
-    byId('signin').hidden=providers.all.some(p=>p.id==='openrouter' && p.key);
-    if(!byId('signin').hidden){
+    const [{directory},config]=await Promise.all([api('/path'),api('/config')]);
+    if(changeProvider || !config.model){
+      choices((await api('/provider')).all);
+      byId('signin').hidden=false;
       result.hidden=true;
       return;
     }
+    byId('signin').hidden=true;
     const path='/session?directory='+encodeURIComponent(directory);
     const sessions=await api(path+'&roots=true');
     const current=sessions.filter(s=>s.directory===directory && !s.parentID && !s.time.archived)
@@ -108,7 +330,12 @@ async function connect(){
     byId('retry').disabled=false;
   }
 }
-byId('retry').onclick=connect;
+byId('pause').onclick=()=>{
+  document.querySelector('iframe').src='about:blank';
+  result.hidden=false;
+  result.textContent='Disconnected. Tap Reconnect to return to your chat.';
+};
+byId('retry').onclick=()=>connect();
 connect();
 </script>
 </html>

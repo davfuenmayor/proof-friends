@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# == 2 ]] || { echo "Usage: $0 ORGANIZATION WORKSTATION" >&2; exit 2; }
 cd "$(dirname "$0")/.."
-target=(-o "$1" -s "$2")
+role=${PF_ROLE:-guest}
+files=(bin/pf-key lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
+  examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png}
+  examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy
+  sprite/{bootstrap,service,upload.py,index.html,personalize,Caddyfile,chat.md,share})
+if [[ $role == host ]]; then
+  files+=(bin/pf AGENTS.md docs/{PROVISIONING.md,templates/invitation.md}
+    sprite/{install,provision,destinations,host.md,endpoints.env.example} test/smoke)
+fi
 # shellcheck disable=SC2016
-# Ship only application sources and the public starter project.
-tar -czf - bin/pf-key lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock \
-  examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png} \
-  examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy \
-  sprite/{bootstrap,service,upload.py,index.html,forward,personalize,Caddyfile,chat.md} |
-  fly sprites exec "${target[@]}" --no-port-forward --stdin -- bash -euc '
-    staging=$(mktemp -d)
-    trap "rm -r -- \"$staging\"" EXIT
-    cd "$staging"
-    tar -xzf -
-    PF_LIVEBOOK=$1 bash sprite/bootstrap
-  ' bash "${PF_LIVEBOOK:-0}"
+tar -czf - "${files[@]}" | fly sprites exec -s "$1" --no-port-forward --stdin -- bash -euc '
+  staging=$(mktemp -d)
+  trap "rm -r -- \"$staging\"" EXIT
+  cd "$staging"
+  tar -xzf -
+  PF_ROLE=$1 bash sprite/bootstrap
+' bash "$role"

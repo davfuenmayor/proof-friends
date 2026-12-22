@@ -1,188 +1,204 @@
-#!/usr/bin/env bash
-# Run every command in a fresh process. Stub provider boundaries, keep PF routing real.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-tmp=$(mktemp -d)
-cleanup() { if [[ -f "$tmp/config/proof-friends/bob/isabelle.log" ]]; then cat "$tmp/config/proof-friends/bob/isabelle.log"; fi; rm -r -- "$tmp"; }
-trap cleanup EXIT
-export PATH="$tmp:$PATH" XDG_CONFIG_HOME="$tmp/config" STATE="$tmp"
-mkdir -p "$tmp"/{pf/bin,pf/sprite,lean-byom,isabelle-byom}
-cp bin/pf "$tmp/pf/bin/"
-cp sprite/{worker,destinations,forward} "$tmp/pf/sprite/"
-cd "$tmp"
-cat > fly <<'STUB'
-#!/usr/bin/env bash
-set -eu
-[[ $1 == sprites && $3 == -o && $4 == org ]]
+#!/usr/bin/env python3
+"""Exercise the space CLI on fresh processes with isolated provider inventories."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+
+
+def script(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/usr/bin/env bash\nset -eu\n" + body)
+    path.chmod(0o755)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    repo = base / "pf"
+    (repo / "bin").mkdir(parents=True)
+    (repo / "sprite").mkdir()
+    (repo / "docs/templates").mkdir(parents=True)
+    shutil.copy(root / "docs/templates/invitation.md", repo / "docs/templates")
+    shutil.copy(root / "sprite/destinations", repo / "sprite")
+    (repo / "test").mkdir()
+    shutil.copy(root / "test/smoke", repo / "test")
+    cli = repo / "bin/pf"
+    shutil.copy(root / "bin/pf", cli)
+    env = dict(os.environ, XDG_CONFIG_HOME=tmp, HOME=tmp, STATE=tmp, PATH=tmp + ":" + os.environ["PATH"])
+    downloads = base / "downloads"
+    cli.write_text(cli.read_text().replace('Path("/workspace/downloads")', 'Path("' + str(downloads) + '")'))
+    script(base / "fly", r"""
 cd "$STATE"
 case $2 in
-  list) jq -n --slurpfile rows <(if [[ -f sprite ]]; then cat sprite; fi) '{org:{name:"org"},sprites:$rows}' ;;
-  create)
-    [[ ! -e sprite ]]
-    jq -n --arg name "$5" --arg owner "$7" '{id:"123",name:$name,status:"running",labels:[$owner]}' >sprite
-    if [[ -f lost ]]; then unlink lost; exit 1; fi
-    cat sprite ;;
-  info) cat sprite ;;
-  exec)
-    while [[ $1 != -- ]]; do shift; done
-    shift
-    case $1 in
-      /usr/local/bin/pf-forward) exec "$STATE/pf/sprite/forward" "$2" ;;
-      id|test) exec "$@" ;;
-      bash) exit 0 ;;
-      *) exit 2 ;;
+ list)
+    if [[ -e deleting ]]; then
+      if [[ -e seen ]]; then unlink "$(cat deleting)"; unlink deleting; else touch seen; fi
+    fi
+    jq -n --slurpfile sprites <(cat *.row 2>/dev/null || true) '{org:{name:"org"},sprites:$sprites}' ;;
+ create)
+    [[ ! -e $3.row ]]
+    jq -n --arg name "$3" --arg owner "$5" '{id:$name,name:$name,labels:[$owner],status:"suspended"}' > "$3.row" ;;
+ info) cat "$4.row" ;;
+ destroy) [[ ! -e deleting ]] && unlink "$4.row" ;;
+ exec)
+    if [[ " $* " == *" --workspace "* ]]; then
+      cat >/dev/null
+      echo "$*"
+      exit 0
+    fi
+    case ${!#} in
+      _init|_retired) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf" "${!#}" ;;
+      *"tar czf"*) tar czf - installed ;;
     esac ;;
-  stop)
-    [[ $(jq -r .status sprite) != suspended ]]
-    jq '.status="suspended"' sprite >stage
-    mv stage sprite ;;
-  destroy) unlink sprite ;;
-  *) exit 5 ;;
+ services) ;;
+ grants)
+    case $3 in
+      list) if [[ -f grants ]]; then cat grants; else echo '{"grants":[]}'; fi ;;
+      create) jq -n --arg id "$4" --arg s "$8" --arg t "${10}" '{grants:[{id:$id,source:{labels_all:[$s]},target:{labels_all:[$t]}}]}' > grants ;;
+      delete) unlink grants ;;
+    esac ;;
+ *) exit 5 ;;
 esac
-STUB
-cat > lean-byom/byom <<'STUB'
-#!/usr/bin/env bash
-set -euo pipefail
+""")
+    script(repo / "sprite/tools", ":")
+    script(repo / "sprite/install", '[[ ! -e "$STATE/pause" ]] && echo "$1" >> "$STATE/installed"')
+    script(repo / "sprite/provision", r"""
+jq -e 'type == "array"' >/dev/null
+echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE" >> "$STATE/published"
+printf 'ProofFriends chat: https://%s\nUsername: %s\nPassword: example\n' "$1" "$PF_USERNAME"
+""")
+    for engine in ("lean", "isabelle"):
+        script(base / (engine + "-byom/byom"), r"""
 cd "$STATE"
-engine=$(basename "$(dirname "$0")")
-provider=$1; shift
-if [[ $provider == hpc ]]; then [[ $1 == --config ]]; shift 2; fi
-echo "$engine $provider $1" >> calls
-file=$engine.json
-if [[ -f $file ]]; then
-  [[ $(jq -r .owner "$file") == "$BYOM_OWNER" ]] || exit 1
-fi
-case $1 in
+file=$(basename "$(dirname "$0")").worker
+case $2 in
   status)
-    [[ ${!#} == --inventory ]]
-    if [[ -f offline ]]; then exit 1; fi
-    if [[ -e "$file" ]]; then cat "$file"; else echo '{"state":"destroyed","id":""}'; fi ;;
+    [[ ${!#} == --inventory && ! -e offline ]]
+    if [[ -f $file ]]; then cat "$file"; else echo '{"state":"destroyed","id":""}'; fi ;;
   create)
-    jq -n --arg owner "$BYOM_OWNER" '{state:"stopped",id:"42",owner:$owner}' >"$file"
-    if [[ -f interrupted ]]; then unlink interrupted; exit 1; fi
+    echo '{"state":"stopped","id":"42"}' > "$file"
+    if [[ -f interrupt ]]; then unlink interrupt; exit 1; fi
     cat "$file" ;;
   start)
-    jq '.state="started"' "$file" >stage; mv stage "$file"
-    if [[ $provider == hpc ]]; then
-      echo '{"url":"ws://127.0.0.1:17883/isabelle","password":"private-value"}'
-      exec sleep 60
-    fi
-    echo '{"url":"https://worker","api_key":"private-value","password":"private-value"}' ;;
-  stop)
-    jq '.state="stopped"' "$file" >stage; mv stage "$file"; cat "$file" ;;
+    echo '{"state":"started","id":"42"}' > "$file"
+    if [[ $file == lean-* ]]; then echo '{"url":"https://worker","api_key":"lean"}'
+    else echo '{"url":"wss://worker/isabelle","password":"isabelle"}'; fi ;;
+  stop) echo '{"state":"stopped","id":"42"}' > "$file"; cat "$file" ;;
   destroy)
-    if [[ -f blocked ]]; then exit 1; fi
-    unlink "$file"; echo '{"state":"destroyed"}' ;;
-  *) exit 5 ;;
+    if [[ -f $file ]]; then unlink "$file"; fi
+    if [[ -e orphan ]]; then unlink orphan; fi; echo '{}' ;;
 esac
-STUB
-cp lean-byom/byom isabelle-byom/
-cat > pf/sprite/install <<'STUB'
-#!/bin/sh
-echo install >> "$STATE/calls"
-STUB
-cat > pf/sprite/provision <<'STUB'
-#!/usr/bin/env bash
-set -eu
-username=$2
-shift 2
-echo provision >> "$STATE/calls"
-if [[ -f "$STATE/refresh_failed" ]]; then exit 1; fi
-"$(dirname "$0")/destinations" "$@" > "$STATE/active"
-jq '.status="running"' "$STATE/sprite" > "$STATE/stage"
-mv "$STATE/stage" "$STATE/sprite"
-printf 'ProofFriends chat: https://example.invalid\nUsername: %s\nPassword: private-login\n' "$username"
-STUB
-chmod +x fly ./*-byom/byom pf/sprite/{install,provision}
-image="registry.example/worker@sha256:$(printf '%064d' 1)"
-jq -n --arg image "$image" --arg token "$tmp/token" '
-  {org:"org",workers:{lean:{provider:"fly",app:"existing",image:$image,token:$token},
-                     isabelle:{provider:"fly",app:"existing",image:$image,token:$token}}}' >plan
-manifest="$tmp/config/proof-friends/ada/manifest.json"
-cli=pf/bin/pf
-reject() { if "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi; }
-reject "$cli" destroy ada
-touch lost
-reject "$cli" create ada --config plan
-touch interrupted
-reject "$cli" create ada
-"$cli" create ada
-"$cli" create ada
-[[ $(grep -c '^install$' calls) == 1 ]]
-"$cli" start ada
-"$cli" start ada
-[[ $(grep -c '^provision$' calls) == 1 && $(grep -c ' fly start$' calls) == 2 ]]
-if grep -q 'private-' "$manifest"; then exit 1; fi
-jq -e 'length == 2' active >/dev/null
-cp "$manifest" original-plan
-jq '.workers.lean.id="unexpected"' original-plan >"$manifest"
-reject "$cli" status ada
-mv original-plan "$manifest"
-cp sprite original
-jq '.id="new"' original >sprite
-reject "$cli" destroy ada
-mv original sprite
-touch offline
-reject "$cli" status ada
-reject "$cli" stop ada
-unlink offline
-"$cli" stop ada
-"$cli" stop ada
-[[ $(grep -c ' stop$' calls) == 2 ]]
-"$cli" start ada
-touch refresh_failed
-reject "$cli" destroy ada --engine isabelle
-unlink refresh_failed
-"$cli" destroy ada --engine isabelle
-"$cli" destroy ada --engine isabelle
-jq -e 'length == 1 and .[0].engine=="lean"' active >/dev/null
-[[ -f lean-byom.json && ! -f isabelle-byom.json ]]
-touch blocked
-reject "$cli" destroy ada
-[[ -f sprite && -s $manifest ]]
-unlink blocked
-"$cli" destroy ada
-"$cli" destroy ada
-[[ ! -f sprite && ! -f lean-byom.json ]]
-jq -e '.phase=="destroyed"' "$manifest" >/dev/null
-echo 'Inventory, interruption, isolation, refresh and teardown checks passed'
+""")
 
-# Exercise the other provider paths, including a real detached SSH bridge.
-jq '.workers.lean |= (del(.app) | .provider="hetzner") |
-    .workers.isabelle={provider:"hpc", config:"/dummy/profile"}' plan >mixed
-"$cli" create bob --config mixed
-"$cli" start bob
-"$cli" start bob
-"$cli" status bob
-[[ $(grep -c 'hpc start$' calls) == 1 ]]
-jq -e 'any(.[]; .url=="ws://127.0.0.1:17882/isabelle")' active >/dev/null
-"$cli" stop bob
-"$cli" stop bob
-"$cli" destroy bob
-"$cli" destroy bob
-[[ ! -e sprite && ! -e isabelle-byom.json && ! -e lean-byom.json ]]
-echo 'Mixed provider lifecycle passed'
+    def pf(*args, fail=False, stdin=None):
+        proc = subprocess.run([cli, *args], env=env, input=stdin, capture_output=True, text=True)
+        assert bool(proc.returncode) == fail, (args, proc.stdout, proc.stderr)
+        return proc.stdout
 
-echo "LEAN_URL=https://example.invalid" >borrowed.env
-echo "LEAN_API_KEY=private-key" >>borrowed.env
-jq -n --arg file "$tmp/borrowed.env" '{org:"org", endpoints:[$file]}' >borrowed
-"$cli" create emma --config borrowed
-"$cli" start emma
-"$cli" destroy emma
-[[ -s borrowed.env && ! -e sprite ]]
-echo 'Borrowed endpoint retained'
-
-for pair in "Chris:chris" "Gottlob Frege:gottlobf" "Émilie du Châtelet:emiliec"; do
-  name=${pair%:*}
-  user=${pair#*:}
-  "$cli" create "$name" --config borrowed
-  "$cli" start "$user"
-  grep -Fxq "Username: $user" "$XDG_CONFIG_HOME/proof-friends/$user/login"
-  if [[ $user == gottlobf ]]; then
-    reject "$cli" create "Gottlob Fischer" --config borrowed
-    reject "$cli" destroy "Gottlob Fischer"
-  fi
-  "$cli" destroy "$user"
-done
-reject "$cli" create "../Chris" --config borrowed
-echo 'Personal usernames and collision handling passed'
+    env["SPRITE_TOKEN"] = "test"
+    bootstrap = pf("bootstrap", "Lab")
+    assert "Username: host" in bootstrap and pf("bootstrap", "Lab") == bootstrap
+    pf("delete-host", "Lab", fail=True)
+    env["XDG_CONFIG_HOME"] = str(base / "host")
+    state = base / "host/proof-friends"
+    initial = (state / "space/manifest.json").read_text()
+    assert "Space: Lab" in pf("status")
+    token = base / "test.key"
+    token.write_text("test")
+    config = base / "plan"
+    config.write_text(json.dumps(dict(chat_key=str(token), workers={
+        e: dict(provider="fly", app="test", token=str(token), image=e+"@sha256:"+"a"*64)
+        for e in ("lean", "isabelle")})))
+    invalid = base / "invalid"
+    endpoint = base / "endpoint.env"
+    endpoint.write_text("ISABELLE_URL=https://worker\nISABELLE_PASSWORD=test\n")
+    invalid.write_text(json.dumps({"endpoints": [str(endpoint)]}))
+    pf("configure", invalid, fail=True)
+    endpoint.write_text("ISABELLE_PROVIDER=hpc\nISABELLE_URL=wss://worker\nISABELLE_PASSWORD=test\n")
+    pf("configure", invalid, fail=True)
+    (base / "interrupt").touch()
+    pf("configure", config, fail=True)
+    pf("configure", config)
+    pf("start")
+    pf("invite", "Nobody", "--key", base / "missing", fail=True)
+    assert "nobody" not in pf("status")
+    (base / "pause").touch()
+    pf("test", "nobody", fail=True)
+    pf("invite", "Gottlob Frege", fail=True)
+    pf("test", "gottlobf", fail=True)
+    assert "invitation unfinished" in pf("status")
+    assert json.loads((downloads / "backup.json").read_text())["stale"]
+    pf("start")
+    assert not (downloads / "gottlobf.txt").exists()
+    (base / "pause").unlink()
+    pf("invite", "Gottlob Frege")
+    assert "unfinished" not in pf("status")
+    assert not json.loads((downloads / "backup.json").read_text())["stale"]
+    pf("invite", "Ada", "--personal")
+    pf("invite", "Ada", "--personal")
+    assert len((base / "published").read_text().splitlines()) == 3
+    assert "Username: gottlobf" in (downloads / "gottlobf.txt").read_text()
+    assert "use your own API key" in (downloads / "ada.txt").read_text()
+    personal = state / "space/chris.key"
+    personal.write_text("dedicated")
+    pf("invite", "Chris", "--key", personal)
+    pf("invite", "Chris", "--personal", fail=True)
+    pf("invite", "Gottlob Finch", fail=True)
+    token.write_text("rotated")
+    pf("start")
+    publications = (base / "published").read_text().splitlines()
+    assert len(publications) == 5 and publications[-1].startswith("gottlobf ")
+    pf("sharing")
+    pf("sharing")
+    assert "git://" in (base / "published").read_text()
+    pf("status")
+    assert "--workspace ada shared isabelle/fly lean/fly" in pf("test", "ada")
+    pf("export", "--shared")
+    pf("export", "--name", "ada")
+    assert (downloads / "files.gpg").is_file() and (downloads / "guest-ada.gpg").is_file()
+    pf("backup")
+    assert (downloads / "space.gpg").stat().st_size
+    (state / "space").rename(base / "lost")
+    (state / "space").mkdir()
+    (state / "space/manifest.json").write_text(initial)
+    pf("restore", downloads / "space.gpg", "--password-file", state / "recovery.key")
+    pf("destroy", "lean", fail=True)
+    row = next(base.glob("*-ada.row"))
+    row.rename(base / "hidden")
+    pf("resume", "--confirm", "Lab", fail=True)
+    pf("start", fail=True)
+    (base / "hidden").rename(row)
+    pf("resume", "--confirm", "Lab")
+    (base / "offline").touch()
+    pf("destroy", "lean", fail=True)
+    (base / "offline").unlink()
+    pf("destroy", "lean")
+    pf("destroy", "lean")
+    assert (base / "isabelle-byom.worker").exists()
+    config.write_text(json.dumps(dict(workers={"lean":dict(provider="hetzner", token=str(token),
+                                                           image="lean@sha256:"+"a"*64)})))
+    pf("configure", config)
+    (base / "lean-byom.worker").unlink()
+    (base / "orphan").touch()
+    pf("destroy", "lean")
+    assert not (base / "orphan").exists()
+    row.write_text(json.dumps({**json.loads(row.read_text()), "status": "deleting"}))
+    (base / "deleting").write_text(row.name)
+    pf("remove", "ada")
+    assert not (downloads / "ada.txt").exists()
+    assert (base / "isabelle-byom.worker").exists()
+    pf("stop")
+    pf("stop")
+    pf("start")
+    pf("start")
+    pf("retire", "--confirm", "other", fail=True)
+    pf("retire", "--confirm", "Lab")
+    env["XDG_CONFIG_HOME"] = tmp
+    pf("delete-host", "Lab")
+    pf("delete-host", "Lab")
+    assert not list(base.glob("*.worker")) and not list(base.glob("*.row")) and not (base / "grants").exists()
+    print("Space lifecycle passed")

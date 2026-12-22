@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Provision one friend's workstation. Provider operations belong to BYOM."""
+"""Manage a ProofFriends space."""
 import argparse
 import fcntl
+import getpass
 import hashlib
 import json
 import os
@@ -9,18 +10,22 @@ from pathlib import Path
 import re
 import secrets
 import shlex
-import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unicodedata
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 SPRITE = ROOT / "sprite"
 HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
+DOWNLOADS = Path("/workspace/downloads")
+SPACE = HOME / "space"
+HOST = HOME / "host.json"
 ENGINES = ("lean", "isabelle")
-PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}, "hpc": {"config"}}
+PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}}
 
 
 def require(ok, message):
@@ -28,35 +33,9 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def validate(plan):
-    require(isinstance(plan, dict), "Expected a JSON setup object")
-    require(set(plan) <= {"org", "workers", "endpoints", "clients", "openrouter_key", "livebook"}, "Unknown setup field")
-    require(isinstance(plan.get("livebook", False), bool), "livebook must be true or false")
-    require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", plan["org"]), "Invalid organization")
-    require(any(plan.get(k) for k in ("workers", "endpoints", "clients")), "Choose a worker, endpoint or personal client")
-    require(isinstance(plan.get("endpoints", []), list), "Endpoints must be a list")
-    require(all(isinstance(plan.get(k, {}), dict) for k in ("workers", "clients")), "Workers and clients must be objects")
-    apps = set()
-    for engine, w in plan.get("workers", {}).items():
-        require(engine in ENGINES and set(w) == PROVIDERS[w["provider"]] | {"provider"},
-                "Invalid worker configuration")
-        if "app" in w:
-            require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", w["app"]), "Invalid Fly app")
-            apps.add(w["app"])
-        if "image" in w:
-            require(re.fullmatch(r"[\w./:-]+@sha256:[a-f0-9]{64}", w["image"]), "Pin the worker image by digest")
-        require(Path(w.get("config") or w["token"]).is_absolute(), "Use absolute credential and profile paths")
-    require(len(apps) <= 1, "Use one Fly app per friend")
-    for engine, provider in plan.get("clients", {}).items():
-        require(engine in ENGINES and provider in PROVIDERS, "Invalid personal client")
-    for entry in plan.get("endpoints", []):
-        require(Path(entry.split("=", 1)[-1]).is_absolute(), "Use absolute endpoint paths")
-    if "openrouter_key" in plan:
-        require(Path(plan["openrouter_key"]).is_absolute(), "Supply the OpenRouter key file path")
-
-
-def run(*args, env=None, capture=False):
-    return subprocess.run(args, check=True, text=True, env=env, stdin=subprocess.DEVNULL,
+def run(*args, env=None, capture=False, payload=None):
+    return subprocess.run(args, check=True, text=True, env=env, input=payload,
+                          stdin=None if payload is not None else subprocess.DEVNULL,
                           stdout=subprocess.PIPE if capture else subprocess.DEVNULL).stdout
 
 
@@ -79,187 +58,107 @@ def username(name):
     return login
 
 
-class Workspace:
-    def __init__(self, directory, full_name, plan=None):
-        self.dir = directory
-        self.name = directory.name
-        self.path = directory / "manifest.json"
-        if self.path.exists():
-            data = json.loads(self.path.read_text())
-            require(full_name == self.name or full_name.casefold() == data["full_name"].casefold(),
-                    f"Username {self.name} is taken. Choose a different username.")
-            require(data["phase"] in ("new", "created", "started", "stopped", "retiring", "destroyed"),
-                    "Invalid workspace phase")
-            require(data["friend"] == self.name and re.fullmatch("pf-[0-9a-f]{24}", data["owner"]),
-                    "Inconsistent manifest")
-            require(plan is None or plan == data["plan"], "Setup differs from the recorded plan")
-            self.data = data
-            self.plan = data["plan"]
-            validate(self.plan)
-            require(set(data["workers"]) == set(self.plan.get("workers", {})), "Inconsistent worker list")
-        else:
-            require(plan is not None, "Missing manifest. First run create with --config FILE.")
-            validate(plan)
-            self.plan = plan
-            self.data = dict(friend=self.name, full_name=full_name, owner="pf-" + secrets.token_hex(12), plan=plan,
-                             workers={e: {"state": "new"} for e in plan.get("workers", {})},
-                             sprite={"state": "new"}, phase="new")
-            self.save()
-        self.owner = self.data["owner"]
-        self.livebook = "1" if self.plan.get("livebook") else "0"
-        self.target = [self.plan["org"], self.name]
-        self.sprite = self.data["sprite"]
-        require(self.sprite["state"] in ("new", "creating", "installed", "destroyed"), "Invalid Sprite record")
-        require(self.sprite["state"] != "installed" or self.sprite.get("id"), "Missing Sprite ID")
-        for record in self.data["workers"].values():
-            require(record["state"] in ("new", "creating", "created", "destroyed"), "Invalid worker record")
-            require(record["state"] != "created" or record.get("id"), "Missing worker ID")
+def record(path, data):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    save(path, json.dumps(data, indent=2) + "\n")
 
-    def save(self):
-        save(self.path, json.dumps(self.data, indent=2) + "\n")
 
-    def fly(self, command, *args, capture=False):
-        return run("fly", "sprites", command, "-o", self.plan["org"], *args, capture=capture)
+def fly(command, *args, capture=False, payload=None):
+    return run("fly", "sprites", command, *args, capture=capture, payload=payload)
 
-    def inspect_sprite(self):
-        result = json.loads(self.fly("list", "--json", capture=True))
-        require(result["org"]["name"] == self.plan["org"], "Wrong Sprites organization")
-        require(isinstance(result["sprites"], list), "Invalid Sprite inventory")
-        row = next((r for r in result["sprites"] if r["name"] == self.name), None)
+
+def destinations(files):
+    entries = json.loads(run(SPRITE / "destinations", *files, capture=True))
+    for entry in entries:
+        require(entry["provider"].lower() not in ("hpc", "slurm"), "HPC endpoints are personal for now")
+        scheme = "https://" if entry["engine"] == "lean" else "wss://"
+        require(entry["url"].startswith(scheme), f"Use {scheme} for {entry['engine']}")
+    return entries
+
+
+def inventory(org):
+    result = json.loads(fly("list", "--json", capture=True))
+    require(result["org"]["name"] == org, "Wrong Sprites organization")
+    return {r["name"]: r for r in result["sprites"]}
+
+
+class Sprite:
+    def __init__(self, space, key):
+        self.space = space
+        self.key = key
+        self.data = space.data["sprites"][key]
+        self.org = space.plan["org"]
+        self.name = self.data["name"]
+
+    def inspect(self, rows=None):
+        row = (inventory(self.org) if rows is None else rows).get(self.name)
         if not row:
             return "destroyed"
-        if not self.sprite.get("id") and self.sprite["state"] == "creating":
-            info = json.loads(self.fly("info", "-s", self.name, "--json", capture=True))
-            require(self.owner in info.get("labels", []) and row["id"] == info["id"], "Unconfirmed Sprite owner")
-            self.sprite["id"] = row["id"]
-            self.save()
-        require(row["id"] and row["id"] == self.sprite.get("id"), "Sprite ownership mismatch")
+        if not self.data.get("id") and self.data.get("creating"):
+            info = json.loads(fly("info", "-s", self.name, "--json", capture=True))
+            require(self.data["label"] in info.get("labels", []) and row["id"] == info["id"],
+                    "Unconfirmed Sprite owner")
+            self.data["id"] = row["id"]
+            self.space.save()
+        require(row["id"] and row["id"] == self.data.get("id"), "Sprite ownership mismatch")
         return row["status"]
 
-    def create_sprite(self):
-        state = self.inspect_sprite()
-        if state == "destroyed":
-            require(not self.sprite.get("id"), "Recorded Sprite missing. Restore or retire the workspace first.")
-            self.sprite["state"] = "creating"
-            self.save()
-            self.fly("create", self.name, "--label", self.owner, "--json", "--skip-console")
-            require(self.inspect_sprite() != "destroyed", "Sprite creation not yet visible")
-        if self.sprite["state"] != "installed":
-            run(SPRITE / "install", *self.target, env=dict(os.environ, PF_LIVEBOOK=self.livebook))
-            if any(w["provider"] == "hpc" for w in self.plan.get("workers", {}).values()):
-                self.fly("exec", "-s", self.name, "--no-port-forward", "--no-stdin", "--",
-                         "bash", "-ec", "sudo apt-get install -y --no-install-recommends openssh-server && sudo systemctl disable --now ssh.socket ssh.service")
-            for engine, provider in self.plan.get("clients", {}).items():
-                run(SPRITE / "client", *self.target, engine, provider)
-            self.sprite["state"] = "installed"
-            self.save()
-
-    def workers(self):
-        for engine, record in self.data["workers"].items():
-            if record["state"] != "destroyed":
-                yield Worker(self, engine, record)
-
     def create(self):
-        if self.sprite["state"] != "installed":
-            for worker in self.workers():
-                require(worker.cli.is_file(), f"Missing {worker.cli}")
-                if worker.provider == "hpc":
-                    require(shutil.which("tmux"), "Install tmux on the runner before creating a Slurm bridge")
-                worker.inspect()
-            if "openrouter_key" in self.plan:
-                require(Path(self.plan["openrouter_key"]).is_file(), "Missing OpenRouter key file")
-            if self.plan.get("endpoints"):
-                run(SPRITE / "destinations", *self.plan["endpoints"])
-        self.create_sprite()
-        for worker in self.workers():
-            worker.create()
-        if self.data["phase"] == "new":
-            self.data["phase"] = "created"
-            self.save()
+        if self.inspect() == "destroyed":
+            require(not self.data.get("id"), "Recorded Sprite missing. Inspect before replacing it.")
+            self.data["creating"] = True
+            self.space.save()
+            labels = ["--label", self.space.owner + "-members"] if self.key.startswith("guest-") else []
+            fly("create", self.name, "--label", self.data["label"], *labels, "--json", "--skip-console")
+            require(self.inspect() != "destroyed", "Sprite creation pending. Retry.")
 
-    def status(self):
-        print(f"{self.name}: {self.data['phase']}, Sprite {self.inspect_sprite()}")
-        for worker in self.workers():
-            state = worker.inspect()
-            note = {"hetzner": " (billed until destroyed)", "hpc": " (allocation)", "fly": ""}[worker.provider]
-            if state == "destroyed" or (worker.provider == "hpc" and state != "started"):
-                note = ""
-            if worker.provider == "hpc" and state == "started" and not worker.bridge():
-                note += " — bridge disconnected"
-            print(f"{worker.engine} on {worker.provider}: {state}{note}")
-        for item in self.plan.get("endpoints", []):
-            print("Borrowed endpoint:", item.split("=")[0], "(not probed)")
+    def exec(self, *args, payload=None):
+        return fly("exec", "-s", self.name, "--no-port-forward",
+                   "--no-stdin" if payload is None else "--stdin", "--", *args,
+                   payload=payload, capture=True)
 
-    def start(self, refresh):
+    def destroy(self):
+        state = self.inspect()
+        if state == "destroyed":
+            return
+        if state != "deleting":
+            fly("destroy", "-s", self.name, "--yes")
+        self.wait_deleted()
+
+    def wait_deleted(self):
+        deadline = time.monotonic() + 180
+        while self.inspect() != "destroyed":
+            require(time.monotonic() < deadline, f"Deletion pending for {self.name}. Retry the same command.")
+            time.sleep(3)
+
+    def install(self, role):
         self.create()
-        changed = refresh
-        for worker in self.workers():
-            changed |= worker.start(refresh)
-        self.publish(changed)
-        print("Login details:", self.dir / "login")
+        if not self.data.get("installed"):
+            run(SPRITE / "install", self.name, env=dict(os.environ, PF_ROLE=role))
+            self.data["installed"] = True
+            self.space.save()
 
-    def publish(self, refresh):
-        endpoints = [str(w.endpoint) for w in self.workers()] + self.plan.get("endpoints", [])
-        # Compare with the last successful handover even after an interrupted refresh.
-        bundle = run(SPRITE / "destinations", *endpoints, capture=True)
-        digest = hashlib.sha256(bundle.encode()).hexdigest()
-        initial = self.data["phase"] != "started" or not (self.dir / "login").is_file()
-        if not (initial or refresh or self.data.get("pending_refresh") or self.data.get("published") != digest):
+    def publish(self, login, entries, ai=None, share="", refresh=False):
+        directory = self.space.dir / self.key
+        bundle = json.dumps(entries)
+        key = Path(ai).read_bytes() if ai else b""
+        key_hash = hashlib.sha256(key).hexdigest() if key else None
+        digest = hashlib.sha256(bundle.encode() + key + share.encode()).hexdigest()
+        initial = not (directory / "login").exists()
+        if not initial and not refresh and self.data.get("published") == digest:
             return
-        env = dict(os.environ, PF_LIVEBOOK=self.livebook, OPENROUTER_KEY_FILE=self.plan.get("openrouter_key", "") if initial or refresh else "",
-                   REFRESH_ONLY="" if initial else "1", PF_CLEAR="1" if not endpoints else "")
-        output = run(SPRITE / "provision", *self.target, *endpoints, env=env, capture=True)
+        require(self.inspect() != "destroyed", "Missing Sprite")
+        changed = initial or self.data.get("key_hash") != key_hash
+        require(not (changed and not ai and self.data.get("key_hash")), "Remove the old chat credential first")
+        env = dict(os.environ, PF_USERNAME=login, PF_SHARE=share,
+                   PF_CHAT_KEY_FILE=str(ai or "") if changed else "", REFRESH_ONLY="" if initial else "1")
+        output = run(SPRITE / "provision", self.name, env=env, capture=True, payload=bundle)
         if initial:
-            require(f"Username: {self.name}\nPassword: " in output, "Missing or inconsistent login details")
-            save(self.dir / "login", output[output.rindex("ProofFriends chat:"):])
-        self.data.update(phase="started", published=digest)
-        self.data.pop("pending_refresh", None)
-        self.save()
-
-    def retire(self, destroy, selected):
-        state = self.inspect_sprite()
-        if selected:
-            require(selected in self.data["workers"], "No managed worker for that engine")
-            if self.data["workers"][selected]["state"] != "destroyed" and self.data["phase"] == "started" and state != "destroyed":
-                self.data["pending_refresh"] = True
-                self.save()
-        if not selected and destroy:
-            self.data["phase"] = "retiring"
-            self.save()
-        for worker in self.workers():
-            if not selected or worker.engine == selected:
-                worker.retire(destroy)
-        if selected:
-            if self.data.get("pending_refresh") and state != "destroyed":
-                self.publish(False)
-            return
-        # Worker teardown can take long enough for an idle Sprite to suspend.
-        state = self.inspect_sprite()
-        settled = {"destroyed"} if destroy else {"cold", "warm", "stopped", "suspended", "destroyed"}
-        if state not in settled:
-            if destroy:
-                self.fly("destroy", "-s", self.name, "--yes")
-            elif state not in ("stopping", "suspending"):
-                try:
-                    self.fly("stop", "-s", self.name)
-                except subprocess.CalledProcessError:
-                    if self.inspect_sprite() not in settled | {"stopping", "suspending"}:
-                        raise
-            for _ in range(30):
-                if self.inspect_sprite() in settled:
-                    break
-                time.sleep(1)
-            else:
-                raise ValueError("Sprite removal pending" if destroy else "Sprite stop pending")
-        if destroy:
-            self.sprite["state"] = "destroyed"
-            (self.dir / "login").unlink(missing_ok=True)
-        self.data["phase"] = "destroyed" if destroy else "stopped"
-        self.save()
-        print("Workspace", self.data["phase"])
-        if not destroy:
-            print("Requests can wake the Sprite. Stopped Hetzner VMs remain billable.")
-        print("Existing provider accounts, apps, projects and supplied credentials retained.")
+            require(f"Username: {login}\nPassword: " in output, "Unexpected browser login")
+            directory.mkdir(parents=True, exist_ok=True)
+            save(directory / "login", output[output.rindex("ProofFriends chat:"):])
+        self.data.update(published=digest, key_hash=key_hash)
+        self.space.save()
 
 
 class Worker:
@@ -270,30 +169,23 @@ class Worker:
         self.cli = ROOT.parent / f"{engine}-byom" / "byom"
         self.endpoint = workspace.dir / f"managed-{engine}.env"
         self.session = f"{workspace.owner}-{engine}"
-        self.env = dict(os.environ, BYOM_OWNER=workspace.owner, IMAGE=self.spec.get("image", ""))
-        self.env.pop("BYOM_HPC_LOGIN", None)
-        self.env.pop("BYOM_HPC_IMAGE", None)
-        if self.provider == "hetzner":
-            self.env["PF_INSTANCE"] = self.session
+        self.env = dict(os.environ, BYOM_OWNER=workspace.owner)
+        self.env.pop("SPRITE_TOKEN", None)
 
     def request(self, action):
         spec = self.spec
-        args = [self.cli, self.provider]
-        if self.provider == "hpc":
-            args.extend(["--config", spec["config"], action])
+        args = [self.cli, self.provider, action]
+        if action == "create":
+            args.append(spec["image"])
+            if self.provider == "hetzner":
+                args.append("--sslip")
+        args.extend(["--token", spec["token"]])
+        if self.provider == "fly":
+            args.extend(["--app", spec["app"]])
+            if self.record.get("id"):
+                args.extend(["--instance", self.record["id"]])
         else:
-            args.append(action)
-            if action == "create":
-                args.append(spec["image"])
-                if self.provider == "hetzner":
-                    args.append("--sslip")
-            args.extend(["--token", spec["token"]])
-            if self.provider == "fly":
-                args.extend(["--app", spec["app"]])
-                if self.record.get("id"):
-                    args.extend(["--instance", self.record["id"]])
-            else:
-                args.extend(["--name", self.session])
+            args.extend(["--name", self.session])
         args.append("--inventory" if action == "status" else "--json")
         return json.loads(run(*args, capture=True, env=self.env))
 
@@ -310,7 +202,7 @@ class Worker:
         state = self.inspect()
         if self.record["state"] == "created":
             require(state not in ("destroyed", "incomplete"), f"Missing or incomplete {self.engine} deployment")
-            return
+            return state
         self.record["state"] = "creating"
         self.ws.save()
         self.request("create")
@@ -318,102 +210,498 @@ class Worker:
         require(row["id"] and row["state"] not in ("destroyed", "incomplete"), "Worker creation pending")
         self.record.update(state="created", id=row["id"])
         self.ws.save()
-
-    def bridge(self):
-        return subprocess.run(["tmux", "-L", self.session, "has-session", "-t", "=" + self.session],
-                              stderr=subprocess.DEVNULL).returncode == 0
+        return row.get("activity") or row["state"]
 
     def start(self, refresh):
-        state = self.inspect()
-        args = [SPRITE / "worker", self.engine, self.endpoint, self.provider]
-        if self.provider == "hpc":
-            if self.bridge():
-                require(state == "started" and self.endpoint.exists(), "Bridge starting or reconnecting. Retry start when ready.")
-                return False
-            self.endpoint.unlink(missing_ok=True)
-            args.extend([self.spec["config"], *self.ws.target])
-            log = self.ws.dir / f"{self.engine}.log"
-            save(log, "")
-            command = shlex.join([str(x) for x in args])
-            run("tmux", "-L", self.session, "new-session", "-d", "-s", self.session, "-e", "BYOM_OWNER=" + self.ws.owner,
-                f"exec {command} > {shlex.quote(str(log))} 2>&1")
-            for _ in range(600):
-                require(self.bridge(), f"Bridge exited. Check {log}")
-                if self.endpoint.exists():
-                    return True
-                time.sleep(1)
-            raise ValueError(f"Still waiting for Slurm. Check {log} and retry start.")
-        if (state in ("awake", "started", "asleep") and self.endpoint.exists()
-                and not refresh and self.ws.data["phase"] == "started"):
-            return False
-        if self.provider == "fly":
-            args.append(self.spec["app"])
-            self.env["PF_INSTANCE"] = self.record["id"]
-        before = self.endpoint.read_bytes() if self.endpoint.exists() else None
-        run(*args, self.spec["token"], env=self.env)
-        return state not in ("awake", "started") or before != self.endpoint.read_bytes()
+        state = self.create()
+        if state in ("awake", "started", "asleep") and self.endpoint.exists() and not refresh:
+            return
+        result = self.request("start")
+        secret = "api_key" if self.engine == "lean" else "password"
+        fields = {"url": result["url"], secret: result[secret], "provider": self.provider, "release": self.spec["image"]}
+        require(all(fields.values()), "Missing worker credentials")
+        save(self.endpoint, "".join(f"{self.engine.upper()}_{k.upper()}={shlex.quote(v)}\n" for k,v in fields.items()))
 
     def retire(self, destroy):
-        if self.record["state"] == "new":
-            if destroy:
-                self.record["state"] = "destroyed"
-                self.ws.save()
-            return
-        state = self.inspect()
-        if self.provider == "hpc" and self.bridge():
-            run("tmux", "-L", self.session, "kill-session", "-t", "=" + self.session)
-        if state not in ("stopped", "destroyed", "incomplete"):
-            self.request("stop")
-            require(self.inspect() in ("stopped", "destroyed"), f"{self.engine} stop pending")
+        if self.record["state"] != "new":
+            state = self.inspect()
+            if state not in ("stopped", "destroyed", "incomplete"):
+                self.request("stop")
+                require(self.inspect() in ("stopped", "destroyed"), "Worker stop pending")
+            # A Hetzner VM can disappear before its firewall and SSH key.
+            if destroy and (state != "destroyed" or self.provider == "hetzner"):
+                self.request("destroy")
+                require(self.inspect() == "destroyed", "Worker removal pending")
+        self.endpoint.unlink(missing_ok=True)
         if destroy:
-            self.request("destroy")
-            require(self.inspect() == "destroyed", f"{self.engine} removal pending")
-            self.endpoint.unlink(missing_ok=True)
-            if self.provider == "hpc":
-                (self.ws.dir / f"{self.engine}.log").unlink(missing_ok=True)
             self.record["state"] = "destroyed"
-            self.ws.save()
+        self.ws.save()
+
+
+class Space:
+    def __init__(self, directory, data=None):
+        self.dir = directory
+        self.path = directory / "manifest.json"
+        if data:
+            record(self.path, data)
+        self.data = json.loads(self.path.read_text())
+        require(self.data.get("version") == 1 and re.fullmatch("pf-[0-9a-f]{24}", self.data["owner"]),
+                "Invalid space manifest")
+        self.plan = self.data["plan"]
+        self.owner = self.data["owner"]
+
+    def save(self):
+        record(self.path, self.data)
+
+    def sprite(self, key, name=None):
+        if key not in self.data["sprites"]:
+            require(name, "Unknown Sprite")
+            self.data["sprites"][key] = dict(name=name, label="pf-" + secrets.token_hex(12))
+        return Sprite(self, key)
+
+    def members(self):
+        for key in list(self.data["sprites"]):
+            if key.startswith("guest-"):
+                yield self.sprite(key)
+
+    def workers(self):
+        for engine, row in self.data["workers"].items():
+            yield Worker(self, engine, row)
+
+    def configure(self, config):
+        require(isinstance(config, dict) and isinstance(config.get("workers", {}), dict)
+                and set(config) <= {"workers", "endpoints", "chat_key"},
+                "Use workers, endpoints and chat_key")
+        for engine, spec in config.get("workers", {}).items():
+            require(engine in ENGINES and isinstance(spec, dict) and spec.get("provider") in PROVIDERS,
+                    "Use Fly or Hetzner for managed space workers. HPC is personal for now.")
+            require(os.access(ROOT.parent / f"{engine}-byom/byom", os.X_OK),
+                    f"Missing {engine}-byom. Repeat bootstrap with the matching sibling checkout.")
+            require(set(spec) == PROVIDERS[spec["provider"]] | {"provider"}, "Invalid worker fields")
+            require(re.fullmatch(r"[\w./:-]+@sha256:[a-f0-9]{64}", spec["image"]), "Pin image by digest")
+            require(Path(spec["token"]).is_absolute() and Path(spec["token"]).is_file(), "Missing token file")
+            require(self.plan["workers"].get(engine, spec) == spec, "Retire the old deployment before replacing it")
+        if "endpoints" in config:
+            paths = config["endpoints"]
+            require(isinstance(paths, list) and all(isinstance(p, str) and Path(p.split("=", 1)[-1]).is_absolute()
+                                                    for p in paths), "Use absolute endpoint paths in a list")
+            destinations(paths)
+        if config.get("chat_key"):
+            require(Path(config["chat_key"]).is_absolute() and Path(config["chat_key"]).is_file(), "Missing shared key")
+        workers = {**self.plan["workers"], **config.get("workers", {})}
+        require(len({w["app"] for w in workers.values() if "app" in w}) <= 1, "Use one Fly app per space")
+        self.plan.update(config, workers=workers)
+        for engine in workers:
+            self.data["workers"].setdefault(engine, {"state": "new"})
+        self.save()
+        for worker in self.workers():
+            worker.create()
+
+    def destinations(self):
+        managed = [str(w.endpoint) for w in self.workers() if w.endpoint.is_file()]
+        return destinations(managed + self.plan["endpoints"])
+
+    def sync(self, guest, entries, refresh=False):
+        login = guest.key.removeprefix("guest-")
+        ai = guest.data.get("key", self.plan.get("chat_key"))
+        share = self.data.get("share", "")
+        guest.publish(login, entries, ai, share, refresh)
+        details = (self.dir / guest.key / "login").read_text().strip()
+        names = [f'{d["engine"].capitalize()} on {d["name"]}' for d in entries]
+        template = (ROOT / "docs/templates/invitation.md").read_text()
+        text = template.replace("[name]", guest.data["person"]).replace("[login]", details)
+        text = text.replace("[engines]", "Available for proof checks: " + ", ".join(names) + "." if names else "")
+        text = text.replace("[chat]", "Chat is configured." if ai else
+                            "Try the free option if offered, sign in with ChatGPT or use your own API key.")
+        save(DOWNLOADS / f"{login}.txt", text)
+        self.index()
+
+    def index(self):
+        record(DOWNLOADS / "people.json", sorted(p.stem for p in DOWNLOADS.glob("*.txt")))
+
+    def invite(self, args):
+        login = username(args.name)
+        if args.key:
+            require(args.key.is_file() and args.key.read_bytes().strip(), "Missing or empty key file")
+        guest = self.sprite("guest-" + login, self.owner[:15] + "-" + login)
+        require(guest.data.setdefault("person", args.name) == args.name, "Username taken")
+        if args.key:
+            guest.data["key"] = str(args.key.resolve())
+        elif args.personal:
+            require(not guest.data.get("key_hash"), "Reset the previous chat key before switching to personal access")
+            guest.data["key"] = None
+        guest.data["pending"] = True
+        self.save()
+        guest.install("guest")
+        self.sync(guest, self.destinations())
+        del guest.data["pending"]
+        self.save()
+        print("Private invitation:", self.link(login + ".txt"))
+
+    def test(self, name):
+        login = username(name)
+        guest = self.sprite("guest-" + login)
+        require(not guest.data.get("pending"), "Finish the invitation before testing")
+        require(guest.inspect() not in ("destroyed", "deleting"), "Guest unavailable")
+        entries = self.destinations()
+        labels = sorted(d["engine"] + "/" + d["name"] for d in entries)
+        share = "shared" if self.data.get("share") else "private"
+        print(f"Testing {login}…", flush=True)
+        print(guest.exec("bash", "-s", "--", "--workspace", login, share, *labels,
+                         payload=(ROOT / "test/smoke").read_text()), end="")
+
+    def link(self, file):
+        return json.loads(HOST.read_text())["url"] + "/space/" + file
+
+    def remove(self, login):
+        key = "guest-" + username(login)
+        if key in self.data["sprites"]:
+            self.sprite(key).destroy()
+            (self.dir / key / "login").unlink(missing_ok=True)
+            (DOWNLOADS / (key[6:] + ".txt")).unlink(missing_ok=True)
+            self.index()
+            del self.data["sprites"][key]
+            self.save()
+        print("Review any shared credentials the guest could retain.")
+
+    def sharing(self, destroy=False):
+        grant = self.owner + "-files"
+        if destroy and "files" not in self.data["sprites"]:
+            return
+        files = self.sprite("files", self.owner[:15] + "-files")
+        grants = json.loads(fly("grants", "list", "--service", "projects", "--json", capture=True))
+        current = next((g for g in grants["grants"] if g["id"] == grant), None)
+        source = self.owner + "-members"
+        if current:
+            require(current["source"]["labels_all"] == [source] and
+                    current["target"]["labels_all"] == [files.data["label"]], "Grant mismatch")
+        if destroy:
+            if current:
+                fly("grants", "delete", grant, "--service", "projects", "--yes")
+            files.destroy()
+            del self.data["sprites"]["files"]
+            self.data.pop("share", None)
+        else:
+            files.create()
+            if not files.data.get("installed"):
+                files.exec("bash", "-ec", """
+                    git init --bare --initial-branch=main "$HOME/projects.git"
+                    cd "$HOME/projects.git"
+                    git config receive.denyNonFastForwards true
+                    git config receive.denyDeletes true
+                    if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
+                      tree=$(git mktree </dev/null)
+                      git update-ref HEAD "$(git -c user.name=PF -c user.email=pf@localhost commit-tree "$tree" -m Start)"
+                    fi
+                """)
+                fly("services", "register", "-s", files.name, "projects", "--port", "9418",
+                    "--protocol", "tcp", "--restart", "always", "--", "bash", "-ec",
+                    'exec git daemon --reuseaddr --base-path="$HOME" --export-all --strict-paths --enable=receive-pack "$HOME/projects.git"')
+                files.data["installed"] = True
+            if not current:
+                fly("grants", "create", grant, "--service", "projects", "--source-label", source,
+                    "--target-label", files.data["label"])
+            self.data["share"] = f"git://projects--{files.name}.sprite.internal:9418/projects.git"
+        self.save()
+
+    def manage(self, args):
+        action = args.action
+        if action == "status":
+            print("Space:", self.data["name"])
+            if self.data.get("retired"):
+                print("Retired. Only the administrative Sprite remains under PF management.")
+            missing = []
+            rows = inventory(self.plan["org"])
+            for key in self.data["sprites"]:
+                sprite = self.sprite(key)
+                state = sprite.inspect(rows)
+                if state == "destroyed" and sprite.data.get("id"):
+                    missing.append(key)
+                if sprite.data.get("pending"):
+                    print(key, state, "— invitation unfinished, retry invite for", sprite.data["person"])
+                else:
+                    print(key, state)
+            for worker in self.workers():
+                state = worker.inspect()
+                print(worker.engine, worker.provider, state)
+                if state == "destroyed" and worker.record.get("id"):
+                    missing.append(worker.engine)
+            for endpoint in self.plan["endpoints"]:
+                print("External:", endpoint.split("=")[0], "(not probed)")
+            return missing
+        if action == "invite":
+            return self.invite(args)
+        if action == "remove":
+            return self.remove(args.name)
+        if action == "configure":
+            return self.configure(json.loads(args.config.read_text()))
+        if action == "sharing":
+            self.sharing()
+        if action == "retire":
+            self.data["retiring"] = True
+            self.save()
+            for guest in list(self.members()):
+                self.remove(guest.key[6:])
+        for worker in list(self.workers()):
+            if getattr(args, "engine", None) not in (None, worker.engine):
+                continue
+            if action == "start":
+                worker.start(args.refresh)
+            elif action in ("stop", "destroy", "retire"):
+                destroy = action != "stop"
+                worker.retire(destroy)
+                if destroy:
+                    del self.data["workers"][worker.engine]
+                    del self.plan["workers"][worker.engine]
+                    self.save()
+        guests = [g for g in self.members() if not g.data.get("pending")]
+        if guests:
+            entries = self.destinations()
+            for guest in guests:
+                self.sync(guest, entries, getattr(args, "refresh", False))
+        if action == "retire":
+            self.sharing(destroy=True)
+            self.data["retired"] = True
+            self.save()
+            print("Managed resources retired. The host and borrowed resources remain.")
+
+
+def backup_status(stale):
+    archive = DOWNLOADS / "space.gpg"
+    if archive.is_file():
+        record(DOWNLOADS / "backup.json", dict(created=archive.stat().st_mtime, stale=stale))
+
+
+def backup(space):
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = Path(tmp) / "space.tar.gz"
+        with tarfile.open(plain, "w:gz") as archive:
+            archive.add(SPACE, arcname="space")
+            for worker in space.workers():
+                if worker.provider == "hetzner":
+                    for key in (Path.home() / ".ssh").glob("byom-" + worker.session + "*"):
+                        if key.is_file() and not key.is_symlink():
+                            archive.add(key, arcname="space/ssh/" + key.name)
+        encrypt(space, plain, "space.gpg")
+        backup_status(False)
+
+
+def encrypt(space, source, name):
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    output = DOWNLOADS / name
+    stage = output.with_suffix(".tmp")
+    run("gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-file",
+        HOME / "recovery.key", "--symmetric", "--output", stage, source)
+    stage.replace(output)
+    print("Save outside the space:", space.link(output.name))
+
+
+def export_projects(space, args):
+    key = "files" if args.shared else "guest-" + username(args.name)
+    sprite = space.sprite(key)
+    require(sprite.inspect() != "destroyed", "Missing project source")
+    command = ('cd "$HOME" && tar czf - projects.git' if args.shared
+               else 'cd /workspace && tar czf - projects')
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "projects.tar.gz"
+        with path.open("wb") as stream:
+            subprocess.run(["fly", "sprites", "exec", "-o", sprite.org, "-s", sprite.name,
+                            "--no-port-forward", "--no-stdin", "--", "bash", "-ec", command],
+                           check=True, stdout=stream)
+        run("tar", "tzf", path)
+        encrypt(space, path, key + ".gpg")
+
+
+def restore(space, archive, password):
+    require(not space.data["workers"] and not space.data["sprites"] and not space.data.get("review"),
+            "Restore only on an empty replacement host")
+    with tempfile.TemporaryDirectory(dir=HOME) as tmp:
+        plain = Path(tmp) / "backup"
+        subprocess.run(["gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+                        "--output", plain, "--decrypt", archive], check=True, text=True,
+                       input=(password.read_text().strip() if password else getpass.getpass("Original recovery password: ")) + "\n")
+        with tarfile.open(plain) as data:
+            for entry in data:
+                require(entry.isfile() or entry.isdir(), "Unsupported archive item")
+                require(Path(entry.name).parts[:1] == ("space",) and ".." not in Path(entry.name).parts,
+                        "Invalid recovery path")
+                data.extract(entry, tmp)
+        recovered = Space(Path(tmp) / "space")
+        require(recovered.plan["org"] == space.plan["org"] and recovered.data["version"] == 1, "Wrong organization or version")
+        for key in (recovered.dir / "ssh").glob("*"):
+            require(re.fullmatch(r"byom-pf-[a-f0-9]{24}-(lean|isabelle)(\.pub|\.known_hosts)?", key.name),
+                    "Unexpected SSH key")
+            target = Path.home() / ".ssh" / key.name
+            require(not target.exists() or target.read_bytes() == key.read_bytes(), "Conflicting SSH key")
+            target.parent.mkdir(mode=0o700, exist_ok=True)
+            key.replace(target)
+        recovered.data["review"] = True
+        recovered.save()
+        old = Path(tmp) / "empty"
+        SPACE.rename(old)
+        try:
+            recovered.dir.rename(SPACE)
+        except OSError:
+            old.rename(SPACE)
+            raise
+        print("Recovery paused. Review pf status before resuming.")
+
+
+def bootstrap_context(name, token_file):
+    token = (token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN") or
+             getpass.getpass("Sprites token: ")).strip()
+    require(token, "Supply a Sprites 2 token")
+    os.environ["SPRITE_TOKEN"] = token
+    org = json.loads(run("fly", "sprites", "list", "--json", capture=True))["org"]["name"]
+    return org, HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+
+
+def delete_host(args):
+    org, state = bootstrap_context(args.name, args.token)
+    if state.exists():
+        space = Space(state)
+        host = space.sprite("host")
+        require(space.data["name"] == args.name, "Wrong space")
+    else:
+        require(re.fullmatch(r"pf-[a-f0-9]{12}-host", args.name), "Use the host Sprite name")
+        row = inventory(org).get(args.name)
+        require(row, "Host missing")
+        identity = SimpleNamespace(plan={"org": org}, data={"sprites": {"host": row}})
+        host = Sprite(identity, "host")
+    status = host.inspect()
+    if status == "deleting":
+        host.wait_deleted()
+    elif status != "destroyed":
+        require(host.exec("pf", "_retired").strip() == host.data["id"], "Retire the space from the browser first")
+        host.destroy()
+    (state / "host/login").unlink(missing_ok=True)
+
+
+def bootstrap(args):
+    name = args.name or input("Space name: ").strip()
+    require(name and name.strip() == name and len(name) <= 100, "Choose a space name of up to 100 characters")
+    require(not HOST.exists(), "Bootstrap from a separate computer")
+    org, base = bootstrap_context(name, args.token)
+    if (base / "manifest.json").exists():
+        space = Space(base)
+        require(space.data["name"] == name, "Use a different space name")
+    else:
+        space = Space(base, dict(version=1, name=name, owner="pf-" + secrets.token_hex(12),
+                                 sprites={}, workers={}, plan=dict(org=org, workers={}, endpoints=[])))
+    host = space.sprite("host", space.owner[:15] + "-host")
+    print("Setting up", host.name, "in", org, flush=True)
+    host.install("host")
+    run(SPRITE / "tools", host.name)
+    host.publish("host", [])
+    login = (base / "host/login").read_text()
+    metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name,
+                    url=login.splitlines()[0].split()[-1])
+    setup = dict(space.data, sprites={})
+    payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"])
+    recovery = host.exec("pf", "_init", payload=json.dumps(payload))
+    print(login)
+    print("Save this recovery password separately from any downloaded backups:")
+    print(recovery.strip())
+
+
+def initialize():
+    setup = json.load(sys.stdin)
+    if HOST.exists():
+        require(json.loads(HOST.read_text()) == setup["host"], "Host mismatch")
+    record(HOST, setup["host"])
+    save(HOME / "sprites.token", setup["token"])
+    if not (HOME / "recovery.key").exists():
+        save(HOME / "recovery.key", secrets.token_hex(24))
+    if not (SPACE / "manifest.json").exists():
+        Space(SPACE, setup["manifest"])
+    print((HOME / "recovery.key").read_text())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["create", "status", "start", "stop", "destroy"])
-    parser.add_argument("friend", help="friend’s name in quotes or username")
-    parser.add_argument("--config", type=Path, help="first create only, JSON setup file")
-    parser.add_argument("--refresh", action="store_true", help="recheck all connections during start")
-    parser.add_argument("--engine", choices=ENGINES, help="destroy only the selected worker")
-    args = parser.parse_args()
-    full_name = " ".join(args.friend.split())
-    require(not args.engine or args.action == "destroy", "Use --engine with destroy")
-    require(not args.refresh or args.action == "start", "Use --refresh with start")
-    require(not args.config or args.action == "create", "Use --config with create")
-    require(HOME.is_absolute() and not HOME.resolve().is_relative_to(ROOT),
-            "Use an absolute configuration path outside the repository")
-    directory = HOME / username(full_name)
-    if args.config:
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    require(directory.is_dir(), "No manifest. Use create --config FILE.")
-    with (directory / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        ws = Workspace(directory, full_name, json.loads(args.config.read_text()) if args.config else None)
-        phase = ws.data["phase"]
-        if phase == "destroyed":
-            require(args.action in ("status", "stop", "destroy"), "Already retired. Choose a new workspace name.")
-            print("Workspace destroyed")
-            return
-        if phase == "retiring":
-            require(args.action == "status" or (args.action == "destroy" and not args.engine),
-                    "Finish the interrupted teardown first")
-        if args.action == "create":
-            ws.create()
-            print("Username:", ws.name)
-        elif args.action == "status":
-            ws.status()
-        elif args.action == "start":
-            ws.start(args.refresh)
-        else:
-            ws.retire(args.action == "destroy", args.engine)
+    commands = parser.add_subparsers(dest="action", required=True)
+    boot = commands.add_parser("bootstrap", help="Create a space host from this computer")
+    boot.add_argument("name", nargs="?")
+    boot.add_argument("--token", type=Path)
 
+    commands.add_parser("status", help="List space resources without waking them")
+    commands.add_parser("test", help="Check a guest workspace and its proof engines").add_argument("name")
+    commands.add_parser("sharing", help="Enable the shared project repository")
+    commands.add_parser("backup", help="Export encrypted administrative state")
+    export = commands.add_parser("export", help="Export shared or private projects").add_mutually_exclusive_group(required=True)
+    export.add_argument("--shared", action="store_true")
+    export.add_argument("--name")
+    commands.add_parser("retire", help="Delete managed resources while retaining the host").add_argument("--confirm", required=True)
+    commands.add_parser("configure", help="Prepare engines and chat settings from a JSON file").add_argument("config", type=Path)
+    invite = commands.add_parser("invite", help="Create a guest workstation and invitation")
+    invite.add_argument("name")
+    keys = invite.add_mutually_exclusive_group()
+    keys.add_argument("--key", type=Path)
+    keys.add_argument("--personal", action="store_true")
+    commands.add_parser("remove", help="Delete a guest workstation and its files").add_argument("name")
+    for action in ("start", "stop", "destroy"):
+        target = "one engine in this space" if action == "destroy" else "one or all engines in this space"
+        sub = commands.add_parser(action, help=f"{action.capitalize()} {target}")
+        sub.add_argument("engine", choices=ENGINES, nargs=None if action == "destroy" else "?")
+        if action == "start":
+            sub.add_argument("--refresh", action="store_true")
+    recover = commands.add_parser("restore", help="Load a backup on an empty replacement host")
+    recover.add_argument("archive", type=Path)
+    recover.add_argument("--password-file", type=Path)
+    commands.add_parser("resume", help="Finish recovery after checking the inventory").add_argument("--confirm", required=True)
+    delete = commands.add_parser("delete-host", help="Delete a retired host from another computer")
+    delete.add_argument("name")
+    delete.add_argument("--token", type=Path)
+
+    # Keep the host handshake out of the public command list.
+    if len(sys.argv) == 2 and sys.argv[1] in ("_init", "_retired"):
+        commands.add_parser(sys.argv[1])
+    args = parser.parse_args()
+    if args.action == "bootstrap":
+        return bootstrap(args)
+    if args.action == "_init":
+        return initialize()
+
+    if args.action == "delete-host":
+        return delete_host(args)
+    require(HOST.exists(), "Use this command on the space host")
+    os.environ["SPRITE_TOKEN"] = (HOME / "sprites.token").read_text().strip()
+    require(os.environ["SPRITE_TOKEN"], "Missing Sprites token")
+    with (HOME / "space.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        space = Space(SPACE)
+        if args.action == "_retired":
+            require(space.data.get("retired"), "Space is active")
+            return print(json.loads(HOST.read_text())["id"])
+        if args.action == "backup":
+            return backup(space)
+        if args.action == "export":
+            return export_projects(space, args)
+        if args.action == "restore":
+            restore(space, args.archive, args.password_file)
+            return backup_status(True)
+        if args.action == "resume":
+            require(space.data.get("review") and args.confirm == space.data["name"], "Check space name")
+            missing = space.manage(argparse.Namespace(action="status"))
+            require(not missing, "Recovery paused. Missing resources: " + ", ".join(missing))
+            del space.data["review"]
+            space.save()
+            return backup(space)
+        require(args.action == "status" or not (space.data.get("retired") or space.data.get("review")),
+                "Space retired or awaiting recovery review")
+        if space.data.get("retiring"):
+            require(args.action in ("status", "retire"), "Complete interrupted retirement first")
+        if args.action == "test":
+            return space.test(args.name)
+        if args.action == "retire":
+            require(args.confirm == space.data["name"], "Check space name")
+        DOWNLOADS.mkdir(parents=True, exist_ok=True)
+        if args.action == "status":
+            return space.manage(args)
+        backup_status(True)
+        space.manage(args)
+        if not space.data.get("retired"):
+            backup(space)
 
 if __name__ == "__main__":
     try:
@@ -421,6 +709,6 @@ if __name__ == "__main__":
     except subprocess.CalledProcessError as e:
         sys.exit(f"{Path(e.cmd[0]).name} failed ({e.returncode}). State unconfirmed. Keep the manifest and retry.")
     except BlockingIOError:
-        sys.exit("Another command is managing this workspace.")
+        sys.exit("Another space command is still running. Wait for it to finish, then retry.")
     except (OSError, ValueError, TypeError, KeyError) as e:
         sys.exit(f"pf: {e}")

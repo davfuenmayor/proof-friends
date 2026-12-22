@@ -1,344 +1,228 @@
-# Invite a friend to ProofFriends
+# Host a ProofFriends space
 
-**We recommend setting up by chat.** You can start with just your friend’s
-first name. The assistant can also help you change an existing setup.
-[Manual instructions](#manual-setup) are available if you prefer them.
+For your first trial, invite yourself as a guest. Your host login manages
+the space. Each guest gets a separate workspace for mathematics. You can
+start with chat and file sharing, then add a prover whenever you like.
 
-## Start here
+**You can host without a paid AI subscription.** Start with just a
+Sprites token. In the browser, tap **Try free via OpenCode** if offered.
+The button names the model that will receive your messages. Availability
+and usage limits can change. Guests choose their own AI access by default.
+Sprites and proof workers still cost money.
 
-Use a computer you trust and a private terminal session. If you paste
-a credential into chat, anyone with access to the saved conversation
-may be able to use it.
+## 1. Prepare on a computer
 
-1. On Linux or macOS, open the ProofFriends folder in Codex or Claude Code
-   with permission to run local commands. If you’re reading this on GitHub,
-   use **Code → Download ZIP**, unzip it and open the folder containing
-   `AGENTS.md`.
-2. Start a new chat there and paste the request below. Replace Alice with
-   your friend’s name.
-3. Answer in everyday language. “I don’t know, please recommend something”
-   is fine.
+Use a trusted Linux or macOS computer with Python 3.10+, Bash, tar, jq,
+curl and a recent [Fly CLI](https://fly.io/docs/flyctl/install/) with
+Sprites 2 support. Open a terminal in the ProofFriends folder.
 
-```text
-I want to invite Alice to ProofFriends. Please handle the setup for me.
-Check what I already have and ask me one question at a time.
-Explain what will cost money and wait for my approval before spending.
-Once I approve, set it up, test it and draft Alice’s invitation.
+Have a Sprites 2 organization token that can manage Sprites, services
+and grants. You can add [proof engines](#configure-proof-engines) later.
+
+**For managed workers, keep the beta folders together.** Bootstrap
+copies the tools from `lean-byom` and `isabelle-byom` beside
+`proof-friends`. The current public BYOM branches lack features this
+beta requires. Chat and file sharing work with ProofFriends alone.
+
+Anyone with the host login can use its management access. Keep it private.
+
+## 2. Create the host
+
+Run the following command once per space. It prompts for the space name
+and Sprites token, creates a billable host Sprite and opens a
+password-protected browser service. The first install can take several
+minutes. If interrupted, repeat with the same name on the same computer.
+
+```sh
+bin/pf bootstrap
 ```
 
-## What you’ll need to do
+Bootstrap uses no AI. You can also supply the Sprites token with
+`--token FILE` or `SPRITE_TOKEN`.
 
-- **Connect your account.** Each friend needs a private computer called
-  a Sprite. The assistant checks for existing Sprites 2 access first.
-  If you need to sign in, it gives you a Fly link to open in your browser.
-  You can ask to use a Sprites token instead if you prefer narrower access.
-- **Decide who pays for chat.** For the easiest first visit, give each
-  friend a separate OpenRouter key with a spending limit. Alternatively,
-  they can use their own OpenRouter key. Hosting and proof
-  checks can incur separate charges.
-- **Approve the plan.** The assistant will recommend where to check proofs
-  and explain any ongoing costs or connections you need to keep running.
-- **Try the invitation.** Open the link in a private browser window, enter
-  the supplied login and look for the chat or sign-in prompt. Send the
-  draft directly to your friend. It includes the browser password.
+**Save the host link, username, password, Sprite name and recovery
+password.** Keep the recovery password separate from backups. The
+computer keeps a retry record and login under
+`~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`). You can now
+close the terminal.
 
-## Credential guidance
+## 3. Try the space from your phone
 
-If you already saved a token, tell the assistant where to find it.
-Otherwise ask it to prepare a file you can open in your text editor.
-Paste the token there and save.
+Open the host link and sign in. Try the free option or keep the suggested
+lightweight model for administration. Guests get separate model choices
+for mathematics. ChatGPT sign-in selects GPT-6.1 Terra for the host
+and GPT-6.1 Sol for guests. Replace Ada with your name.
 
-- **A temporary token for one disposable Fly app** can still start paid
-  machines or change that app. If you accept that risk and the token expires
-  soon, you can paste it into the provisioning chat. Revoke it after setup.
-- **A Sprites token covering several workspaces or a Hetzner project token
-  with write access** can affect other people’s work. Keep these private,
-  even if they expire soon.
-- **An OpenRouter key** lets someone spend your credit. Use a separate
-  capped key per friend and keep it active while they need chat.
-  If you accept the risk of chat history, you can paste a dedicated
-  low-budget key directly into the provisioning chat. A recurring limit
-  renews the amount available to spend.
-- **Passwords, SSH private keys and recovery codes** belong outside chat.
-  A public SSH key is fine to share.
+> Invite me as Ada with my own AI access. Enable sharing and test my
+> workspace. Ask me before creating anything billable.
 
-If you’re unsure, tell the assistant where you created the token and what
-permissions you selected. It can advise you without seeing the value.
+1. Tap **Invitations** and select your guest username. Open your link
+   in a private browser window. Try chat and upload a small file.
+2. **Optional proof test.** Ask the host assistant to set up Lean on Fly.
+   Give it the app name and slim image digest. Tap **Save token** and
+   share the reference to your [app token](#configure-proof-engines).
+   Ask **“Test Ada’s workspace.”** Each prover should accept a valid proof,
+   reject a false one and flag an unfinished one. This can wake workers.
+3. Tap **Disconnect** on the host. As a guest, try the [example proof](../README.md#try-a-proof)
+   if you connected a prover. Reconnect as host when you’re ready to invite
+   friends. Send each person only their invitation. It includes their password.
+4. Under **Help**, download the encrypted backup after changes. Keep
+   it outside the space. If it looks stale, request a fresh backup.
 
-## Come back to the same folder for help
+For a sharing test, ask one guest to publish a file and another to
+retrieve it. Invite trusted collaborators. Guests can submit executable
+prover input and retain shared files and keys after removal.
 
-You can start another chat with the [provisioning assistant](../AGENTS.md).
-For example, *“Alice can’t reach Isabelle. Check what’s wrong and keep her
-files and login intact.”* Or *“Show me what’s still costing money for Ben.
-Don’t change anything yet.”*
+## When the trial ends
 
-## Manual setup
+Ask the host assistant to export any projects you want to keep. Download
+them before removing guests. To end the trial, ask it to retire the
+space and report what remains billable. The final host deletion runs
+from a computer. See [recovery and retirement](#recovery-and-retirement).
 
-The provisioner assistant runs [bin/pf](../bin/pf) on Linux or macOS.
-Use the same commands yourself if you prefer. The separate `pf` inside
-the Sprite checks proofs. It cannot administer workstations.
+## Reference for the host assistant
 
-You need Python 3.10+ (standard library), Bash, tar, curl, jq and Fly CLI
-with Sprites 2 access. Use a recent Fly CLI with JSON inventory and labels
-(tested for discovery with 0.5.38). A Fly login or `SPRITE_TOKEN` works.
-The token determines the organization even with `-o`. In Podman, pass an
-exported token with `-e SPRITE_TOKEN` and **persist the configuration
-directory** between runs. A disposable container loses the manifest
-unless you mount that directory.
+Run these commands **on the host**. The host agent uses `pf` from
+`~/proof-friends/bin`. The guest’s `pf` checks proofs only. Inspect
+`pf status` before making changes. It reads provider inventory without
+sending proofs. Reuse resources whose ownership matches the manifest.
 
-Clone the current `lean-byom` or `isabelle-byom` alongside ProofFriends
-for the engines you manage. Use versions supporting `status --inventory`
-and `BYOM_OWNER`. Follow their provider guides for prerequisites. PF
-uses existing Fly apps, Hetzner projects and cluster accounts.
+| Request | Command |
+| --- | --- |
+| Enable the private Git service for this space | `pf sharing` |
+| Invite using the shared key, or personal sign-in if none | `pf invite "Ada Lovelace"` |
+| Use a dedicated key or require personal sign-in at invitation | `pf invite Chris --key FILE` or `pf invite Chris --personal` |
+| Check login, OpenCode, sharing and all active proof destinations from a guest | `pf test adal` |
+| Prepare shared workers from a JSON plan | `pf configure FILE` |
+| Start workers and apply settings to guests | `pf start` or `pf start lean` |
+| Refresh credentials and rerun checks | `pf start --refresh` |
+| Pause compute or remove one deployment | `pf stop`, `pf stop lean` or `pf destroy lean` |
+| Remove a guest and delete their private files | `pf remove adal` |
+| Download an encrypted project snapshot | `pf export --shared` or `pf export --name adal` |
+| Export administrative state | `pf backup` |
 
-### Describe the workspace
+Offer an archive before deleting data. Use the generated username for
+removal. PF lowercases the first name and adds the surname initial when
+provided. Ada Lovelace becomes `adal`. If status shows an unfinished
+invitation, retry the same invite with the original name and key choice.
+Run installations in a durable terminal session if a chat tool
+has a short timeout. A command in progress holds a lock. Retry after it
+finishes. Never bypass PF with destructive provider commands.
 
-Prepare a JSON file outside the repository. Use absolute paths to files
-on the runner. The example uses an existing Fly app for Lean and a Slurm
-profile for Isabelle. Replace the placeholders, including the complete
-image digest, and omit anything you don’t need.
+### Chat credentials
+
+For individual sign-in, leave the key out. If no free model is available,
+the host can still open **Terminal** in the browser and run
+`pf invite "Ada" --personal`. The invitation appears under **Invitations**.
+This creates a billable guest Sprite.
+
+Guests can use the free option, their own ChatGPT account or an API key. OpenCode
+supplies the provider and model lists. Start with the suggested model.
+Choose Anthropic for Claude or Alibaba for Qwen. For Amazon Bedrock,
+use a Bedrock API key, the AWS region and a model available there.
+Services requiring extra setup such as AWS profiles need separate configuration.
+
+For host-funded access, use `--key FILE` per guest or set `chat_key` to
+an absolute file path in the space plan. Both accept a plain
+OpenRouter key or a JSON file with an OpenCode model ID and API key.
+For example, use `{"model":"openai/gpt-6.1-sol","key":"YOUR_KEY"}`.
+Bedrock also accepts `"region":"us-east-1"`. Use a separate credential
+for guests. A saved key can be copied. Confirm access with a chat
+message. The workspace test itself sends no model requests.
+
+### Configure proof engines
+
+Keep provider tokens, endpoint files and model keys inside
+`~/.config/proof-friends/space/` so they travel with the encrypted backup.
+Use absolute paths. For **Save token**, confirm the purpose and move the matching file from
+`~/.config/proof-friends/inbox/<reference>.token` to its intended location
+without displaying the value.
+
+For an existing Fly app, run the following in a terminal signed in to
+Fly. Replace `byom` with the app name. The token grants access to all
+Machines in that app for four hours. Copy the full output, including
+`FlyV1 `, into **Save token** on the host. Tell the assistant the app
+name and token reference. Renew it when you next need to manage workers
+after expiry. Guest proofs use separate credentials.
+
+```sh
+fly tokens create deploy --app byom --expiry 4h
+```
+
+If you need to create an app or build an image, follow the [Lean build guide](https://github.com/davfuenmayor/lean-byom/blob/main/providers/fly/README.md)
+or [Isabelle build guide](https://github.com/davfuenmayor/isabelle-byom/blob/main/providers/fly/README.md)
+in the corresponding checkout. Use an existing app with public addresses.
+Keep the full registry reference including `@sha256:` and the digest.
+Replace expired credentials at the same private file path.
+
+The following example adds a Fly worker. Replace the image digest and
+token path. One space can manage a Lean and an Isabelle worker. They can
+run on different providers. Workers on the same provider share an app
+or project. Supply an existing app token or a
+project token with write access. For Hetzner use provider `hetzner`, omit
+`app`, and install hcloud and OpenSSH on the host. Hetzner charges for stopped
+VMs. Caddy on the VM handles guest traffic. For a private registry,
+set `BYOM_REGISTRY_AUTH_FILE` on the host for `pf configure`. Point it to
+a registry auth file. Large images can take several minutes to download.
+Keep HPC access personal. PF cannot provision shared Slurm workers.
 
 ```json
 {
-  "org": "your-sprites-organization",
-  "openrouter_key": "/home/me/ada.key",
   "workers": {
     "lean": {
       "provider": "fly",
-      "app": "ada-provers",
-      "token": "/home/me/ada-fly.token",
-      "image": "registry.example/lean-byom@sha256:REPLACE_WITH_64_HEX_DIGITS"
-    },
-    "isabelle": {
-      "provider": "hpc",
-      "config": "/home/me/ada-slurm.conf"
+      "app": "byom",
+      "token": "/home/sprite/.config/proof-friends/space/fly.token",
+      "image": "registry.fly.io/byom@sha256:REPLACE_WITH_64_HEX_DIGITS"
     }
   }
 }
 ```
 
-Choose one managed worker per engine. You can also supply existing
-connections and personal clients. The order of connections determines
-the default for each prover.
+Before creating a worker, check the matching BYOM CLI under the
+host’s home directory for `--inventory` and `BYOM_OWNER` support.
+If missing, rerun bootstrap from the original computer with the same
+space name and the beta folders together. Use a complete BYOM checkout
+for image builds.
 
-- **Fly** uses an app-scoped deploy token and pinned image. Both engines
-  can share the app. Each gets its own Machine.
-- **Hetzner** uses `"provider": "hetzner"` with `token` and `image`. Omit
-  `app`. Use a project per friend and install hcloud and OpenSSH. Keep
-  BYOM's generated SSH key and known hosts on the runner. BYOM uses sslip.io.
-- **Slurm** uses `"provider": "hpc"` and `config`. Give each friend a
-  separate shared work directory. Follow site rules for SSH forwarding.
-  Install tmux and OpenSSH on the runner. PF keeps the bridge in a detached
-  tmux session. Leave the runner online. Closing the browser or losing
-  the runner does not cancel the allocation. If `status` reports a disconnected
-  bridge, rerun `bin/pf start FRIEND` while the job is active. BYOM reuses
-  that job. Once it expires, starting again may allocate a new one.
-  For Isabelle, install websocat on the runner. Each BYOM checkout
-  has a `providers/hpc/README.md` and an FAU example beside it.
-- **Existing workers** go in a top-level list such as
-  `"endpoints": ["Fly=/home/me/fly.env", "HPC@FAU=/home/me/fau.env"]`.
-  These [trusted shell files](../sprite/endpoints.env.example) are sourced
-  locally. PF checks their connections but never stops or destroys them.
-  Managed connections come first. Use unique labels per engine.
-- **Personal accounts** use a top-level field such as
-  `"clients": {"isabelle": "hpc"}`. The friend completes setup from chat.
-  For personal Fly or Hetzner clients the provider CLI must already be on
-  the Sprite. PF does not control the friend’s allocations. A personal
-  endpoint takes precedence. An empty override prevents fallback.
-- **Chat** uses a dedicated OpenRouter key file if supplied. Anyone with
-  workspace access can use the key. Omit it to let the friend enter
-  their own key in the browser. OpenRouter validates it and OpenCode
-  saves it on the Sprite.
-  To replace a provisioned key, update the same file and run
-  `bin/pf start FRIEND --refresh`. This restarts OpenCode.
-- **Models** are restricted to GPT-5.4, DeepSeek V4 Pro and Gemini 3.1 Pro
-  Preview via OpenRouter. All support reasoning and tool calls.
-- **Livebook** is optional. Add `"livebook": true` to install it.
-  The Sprite needs npm for OpenCode’s pinned plugin. The provisioner
-  doesn’t need Node or npm.
+For existing workers supply `"endpoints": ["Lab=/absolute/path/worker.env"]`.
+Use trusted [endpoint files](../sprite/endpoints.env.example) only. They
+are sourced as shell code. Use HTTPS for Lean or WSS for Isabelle. A
+loopback endpoint from a local Slurm tunnel cannot work on other Sprites.
+PF never manages borrowed workers. Supply the entire external list on
+replacement. Use an empty list to detach all. Run `pf start` to apply.
 
-### Create and start
+Each changed destination list is tested on the guest’s workstation before replacing
+the old one. A restarted Isabelle worker can change its password. Refresh
+the external file if applicable and run `pf start --refresh`. Confirm a
+real proof on each destination before saying it works. Keep compute
+available for delayed invitations. Never keep a host terminal open just
+to support guests.
 
-Pass the friend’s name in quotes to `create`. ProofFriends uses the first
-name and the last surname’s initial for the Sprite, browser login and
-private directory. Chris becomes `chris` and Gottlob Frege becomes
-`gottlobf`. Use the printed username for later commands. If it’s taken,
-supply a unique username such as `gottlobf2` instead.
+## Recovery and retirement
 
-Creation installs the workstation
-and stages the managed workers. Starting it checks the connections from
-the Sprite and enables password-protected browser access. Both can incur
-charges. Run from the repository root.
+The encrypted archive covers the space directory, manifests, login files
+and managed Hetzner SSH keys. It excludes host access, chat history and
+guest and shared project data. With consent, use `pf export` for each
+project snapshot. These are encrypted tar archives using the same recovery
+password. They contain the personal projects folder or the shared Git
+repository. Download them before retiring anyone. A copy on the host
+will disappear when the host is deleted.
 
-```sh
-bin/pf create "Ada" --config "$HOME/ada.json"
-bin/pf start ada
-bin/pf status ada
-```
+If the host is lost, bootstrap a replacement with a new name in the same
+organization. This avoids reusing the lost host’s local retry record.
+Upload the archive and use **Save token** for the original recovery
+password. Have the assistant run `pf restore ARCHIVE --password-file FILE`
+on the empty replacement. Remove that password file after use. Inspect
+`pf status`, check surviving identities and missing credentials, then run
+`pf resume --confirm "Original space name"` and `pf start`. Save a new backup
+with the replacement host’s recovery password.
 
-Keep `~/.config/proof-friends/ada/` private and backed up. PF honors
-`XDG_CONFIG_HOME`. The manifest stores the plan, ownership markers,
-identifiers and progress. Adjacent files hold credentials and login
-details. Protect those files like shell access. Keep the runner’s
-separate SSH configuration and provider token files available too.
-
-In a new session, use the same name and configuration directory. Retry an
-interrupted command. PF will refuse to adopt a workspace by name alone.
-The recorded plan is fixed for this beta. Do not edit the manifest.
-Use a fresh name after retirement. Older workspaces without a manifest
-cannot be managed through this CLI.
-
-### Maintain a workspace
-
-`status` reads provider inventories without probing proof servers.
-`stop` preserves data. Requests can wake a stopped Sprite. Stopped
-Hetzner VMs remain billable. Use `start` to resume work.
-
-```sh
-bin/pf stop ada
-bin/pf start ada
-```
-
-After a lost connection, changed Isabelle password or key rotation,
-replace any changed file at its original path and force a fresh check.
-This may wake workers. Failed endpoint checks leave the previous
-selection in place.
-
-```sh
-bin/pf start ada --refresh
-```
-
-## Invite the friend
-
-Open the link from the login file in a private browser window. Check
-that the password works and chat or the OpenRouter key field appears. Close the window without
-sending a message. Include the URL, username and browser password together in
-the [invitation](templates/invitation.md). Adapt the sign-in instructions if the
-friend supplies their own key.
-The provisioner has administrative access to the workstation.
-
-Leave the workspace started after sending the invitation. Sprites and
-Fly workers can sleep and wake on demand. An explicit `bin/pf stop` pauses
-workers and can prevent automatic wake. The Fly deployment token can
-expire before the friend arrives. Keep the OpenRouter key active.
-
-For Slurm, check that the allocation and bridge will still be available
-when the friend starts. Arrange a time together if the job is short.
-Hetzner continues billing while the server exists.
-
-To check the configured provers from the actual workstation, run this
-from the ProofFriends repository. Set `ORG` and `FRIEND` to the organization
-and Sprite name first. It submits three examples per engine.
-
-```sh
-fly sprites exec -o "$ORG" -s "$FRIEND" --no-port-forward --stdin -- bash -s <test/smoke
-```
-
-## Retire a workspace
-
-Confirm which work to back up and whether the friend has personal jobs
-that need stopping before losing access. Check the inventory first.
-
-```sh
-bin/pf status ada
-```
-
-To remove just the managed Isabelle worker and retain other connections,
-use the engine selector.
-
-```sh
-bin/pf destroy ada --engine isabelle
-```
-
-To permanently delete the entire workspace, including the friend’s files
-and all remaining managed workers, run the following command.
-
-```sh
-bin/pf destroy ada
-```
-
-PF delegates each worker to BYOM and verifies removal before deleting
-the Sprite. If teardown fails, preserve the runner files, fix the problem
-and repeat the same command. Keep the manifest as a record. External
-endpoints, parent apps, projects, provider keys and tools stay in place.
-Review remaining charges and revoke unused dedicated credentials separately.
-
-## Read a check result
-
-| Exit code | Meaning |
-| --- | --- |
-| `0` | The prover accepted the file. |
-| `1` | The prover rejected the file or the check found a proof hole. |
-| `2` | The command, input, or worker failed. |
-
-Use `--json` for source positions where available, the source SHA-256, elapsed
-time, and the outcome. Lean reports proof holes through Kimina. Isabelle's
-interactive server accepts `sorry`, so the CLI marks an otherwise accepted
-theory containing that word as incomplete, even in a comment. Review the
-axioms and formal statement separately.
-
-ProofFriends checks one file per request. Isabelle starts a HOL session, uploads
-the theory, and stops the session after the check. Lean uses Kimina's
-`/api/check` API and the worker's pinned Mathlib. The workers are for trusted
-users because prover input can execute code.
-
-## Back up the project directory
-
-The commands below export everything under `/workspace/projects`, including
-notebooks, Git history, and saved reports. Restore that archive on a
-provisioned Sprite. Keep the archive wherever you keep your project backups.
-
-```sh
-fly sprites exec -o YOUR-ORG -s YOUR-SPRITE --no-stdin -- tar -C /workspace -czf - projects > projects.tar.gz
-fly sprites exec -o YOUR-ORG -s NEW-SPRITE --stdin -- tar -C /workspace -xzf - < projects.tar.gz
-```
-
-## Develop and test
-
-The [chat instructions](../sprite/chat.md) become `/workspace/projects/AGENTS.md`
-on the Sprite. On the first message OpenCode chooses a name and runs
-`pf overview --json` without waking workers. The Elixir CLI selects an endpoint
-on each invocation. BYOM owns remote worker creation and lifecycle.
-
-Build with Elixir 1.20, OTP 28+, Hex and Git. The provider test uses
-stand-ins for the cloud commands and real loopback SSH forwarding. It
-requires Bash, jq, curl, tmux, OpenSSH client and server, Python 3 and free
-ports 17881 and 17883. On Linux, ensure the OpenSSH runtime directory exists.
-
-```sh
-mix deps.get --check-locked
-mix format --check-formatted
-mix test
-MIX_ENV=prod mix escript.build
-./test/providers
-./test/lifecycle
-python3 test/uploads.py
-```
-
-For live checks, export a trusted endpoint file and run the smoke test
-for the configured engines. A Slurm endpoint must be reachable from the
-host running this test. Each check can consume worker resources.
-
-```sh
-set -a
-. "$HOME/.config/proof-friends/ada/managed-lean.env"
-set +a
-PATH="$PWD:$PATH" ./test/smoke examples
-```
-
-### Test a browser invitation
-
-Use a disposable workspace with a configured prover. For personal sign-in,
-set `OPENROUTER_KEY_FILE` to a test key file. Otherwise provision the key
-ahead of time.
-The [browser test](../test/browser.cjs) submits a paid chat request, uploads
-two examples and checks for both saved verdicts after reconnecting.
-It requires Node and Playwright only on the test machine. Run it from
-the repository root with the private login file. Replace `lean` with
-`isabelle` for Isabelle.
-
-```sh
-npm install --prefix tmp/browser playwright@1.66.1
-tmp/browser/node_modules/.bin/playwright install chromium
-NODE_PATH="$PWD/tmp/browser/node_modules" node test/browser.cjs ~/.config/proof-friends/ada/login lean
-```
+For permanent removal, export first. On the host run
+`pf retire --confirm "Space name"`. This deletes guests, shared files
+and managed engines. Parent apps, projects, borrowed endpoints and keys
+remain. If a deletion is pending, repeat the same command. PF checks
+progress before retrying. To remove the last host from outside it, use
+`bin/pf delete-host "Space name"` on the bootstrap computer or supply
+the host Sprite name from another computer. Use `--token FILE`
+or `SPRITE_TOKEN`, or enter the token when prompted. PF checks retirement first.

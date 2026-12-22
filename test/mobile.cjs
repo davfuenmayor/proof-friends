@@ -1,0 +1,53 @@
+// Exercise a disposable host and an existing invitation without sending a model request.
+const { chromium } = require('playwright')
+const { readFileSync } = require('node:fs')
+const assert = require('node:assert/strict')
+
+async function open(browser, login) {
+  const url = login.match(/^ProofFriends chat: (https:\/\/\S+)/m)[1]
+  const username = login.match(/^Username: (\S+)/m)[1]
+  const password = login.match(/^Password: (\S+)/m)[1]
+  const page = await browser.newPage({
+    httpCredentials: { username, password },
+    viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true
+  })
+  page.setDefaultTimeout(90000)
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  const prompt = page.frameLocator('iframe').getByLabel('Prompt', { exact: true })
+  await Promise.race([prompt.waitFor(), page.locator('#key').waitFor()])
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.locator('#pause').tap()
+  await page.locator('#retry').tap()
+  await Promise.race([prompt.waitFor(), page.locator('#key').waitFor()])
+  return page
+}
+
+async function main() {
+  const browser = await chromium.launch()
+  try {
+    const host = await open(browser, readFileSync(process.argv[2], 'utf8'))
+    await host.locator('#help').tap()
+    const backup = host.locator('#guide a[download]')
+    const [download] = await Promise.all([host.waitForEvent('download'), backup.tap()])
+    assert.equal(download.suggestedFilename(), 'space.gpg')
+    assert((await download.path()) && !await download.failure())
+    await host.locator('#space').tap()
+    assert(await host.locator('#guide').isHidden())
+    await host.locator('#people').getByText(process.argv[3], { exact: true }).tap()
+    await host.locator('#copy').waitFor()
+    const invitation = await host.locator('#preview').innerText()
+    assert(invitation.includes('Username: ' + process.argv[3]))
+    await host.locator('#secret').tap()
+    assert(await host.locator('#copy').isHidden())
+    assert.equal(await host.locator('#preview').textContent(), '')
+    await host.close()
+    const guest = await open(browser, invitation)
+    assert(await guest.locator('#space').isHidden())
+    assert(await guest.locator('#secret').isHidden())
+    console.log('Mobile host, backup, invitation and guest login passed')
+  } finally {
+    await browser.close()
+  }
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1 })

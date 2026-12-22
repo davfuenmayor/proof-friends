@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Include local BYOM command sources when bootstrapping from sibling checkouts.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+for repo in lean-byom isabelle-byom; do
+  [[ -f $repo/byom ]] || continue
+  files=("$repo"/{byom,providers/common.sh,providers/*/*.sh,providers/*/README.md}
+         "$repo"/providers/{fly/fly.toml,fly/machine.json,hetzner/Caddyfile,hetzner/firewall.json})
+  if [[ $repo == isabelle-byom ]]; then files+=("$repo"/server/{credentials,status}.sh); fi
+  # shellcheck disable=SC2016
+  tar -czf - "${files[@]}" | fly sprites exec -s "$1" --no-port-forward --stdin -- bash -ec 'tar -xzf - -C "$HOME"'
+done
