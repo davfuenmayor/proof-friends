@@ -548,8 +548,11 @@ def restore(space, archive, password):
 
 
 def bootstrap_context(name, token_file):
-    token = (token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN") or
-             getpass.getpass("Sprites token: ")).strip()
+    token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
+    if not token:
+        print("A Sprite is a cloud computer. Create a token with 'fly tokens create sprites' after signing in with 'fly auth login'.", flush=True)
+        token = getpass.getpass("Sprites token: ")
+    token = token.strip()
     require(token, "Supply a Sprites 2 token")
     os.environ["SPRITE_TOKEN"] = token
     org = json.loads(run("fly", "sprites", "list", "--json", capture=True))["org"]["name"]
@@ -578,8 +581,12 @@ def delete_host(args):
 
 
 def bootstrap(args):
+    if not args.name:
+        print("A space brings your guests, shared files and provers together.", flush=True)
+        print("Choose 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit.", flush=True)
     name = args.name or input("Space name: ").strip()
-    require(name and name.strip() == name and len(name) <= 100, "Choose a space name of up to 100 characters")
+    require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?", name),
+            "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit")
     require(not HOST.exists(), "Bootstrap from a separate computer")
     org, base = bootstrap_context(name, args.token)
     if (base / "manifest.json").exists():
@@ -588,7 +595,7 @@ def bootstrap(args):
     else:
         space = Space(base, dict(version=1, name=name, owner="pf-" + secrets.token_hex(12),
                                  sprites={}, workers={}, plan=dict(org=org, workers={}, endpoints=[])))
-    host = space.sprite("host", space.owner[:15] + "-host")
+    host = space.sprite("host", name)
     print("Setting up", host.name, "in", org, flush=True)
     host.install("host")
     run(SPRITE / "tools", host.name)
@@ -600,7 +607,8 @@ def bootstrap(args):
     payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"])
     recovery = host.exec("pf-host", "_init", payload=json.dumps(payload))
     print(login)
-    print("Save this recovery password separately from any downloaded backups:")
+    print("Host Sprite:", host.name)
+    print("Recovery password:")
     print(recovery.strip())
 
 

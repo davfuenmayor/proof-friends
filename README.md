@@ -61,11 +61,23 @@ access by default. Fly charges for the computers that run the space
 ### Create the space
 
 On Linux or macOS, have Python 3.10+, Bash, tar and a recent
-[Fly CLI](https://fly.io/docs/flyctl/install/) ready. You’ll need a
-Sprites 2 organization token that can manage Sprites, services and grants.
+[Fly CLI](https://fly.io/docs/flyctl/install/) ready.
+
+A **Sprites token** lets ProofFriends create and manage the Sprites for
+your space. To get one, sign in to [Fly.io](https://fly.io/dashboard),
+choose your organization and open **Sprites → Tokens**. Create a token
+with access to manage Sprites, services and grants, then copy it. You can
+also run `fly auth login` and `fly tokens create sprites` in a terminal. Your
+organization must have Sprites 2 enabled. A full-access token can manage
+all Sprites in that organization, so share it only with someone you trust.
+See the [Fly Sprites guide](https://docs.fly.io/sprites/quickstart) if you
+need help setting up your organization.
 
 Open a terminal in the `proof-friends` folder. Run this command and enter
-a space name and your Sprites token when prompted.
+a space name and your Sprites token when prompted. The space name is also
+the host Sprite name. Use 1–50 lowercase letters, digits or hyphens,
+starting and ending with a letter or digit. The name must be available
+in your Fly organization.
 
 ```sh
 bin/pf-host bootstrap
@@ -74,9 +86,8 @@ bin/pf-host bootstrap
 Setup can take several minutes. If interrupted, repeat the command on
 the same computer with the same space name.
 
-**Save the host link, username, password, Sprite name and recovery
-password** before closing the terminal. Keep the recovery password
-separate from your backups.
+**Save the host link, username, password and recovery password** before
+closing the terminal. The host Sprite name is your space name.
 
 ### Invite yourself first
 

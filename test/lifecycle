@@ -100,13 +100,20 @@ esac
         return proc.stdout
 
     env["SPRITE_TOKEN"] = "test"
-    bootstrap = pf("bootstrap", "Lab")
-    assert "Username: host" in bootstrap and pf("bootstrap", "Lab") == bootstrap
-    pf("delete-host", "Lab", fail=True)
+    for invalid in ("Lab", "-lab", "lab-", "a" * 51, "two words"):
+        pf("bootstrap", invalid, fail=True)
+    (base / "taken.row").write_text(json.dumps({"id":"foreign","name":"taken","labels":[],"status":"running"}))
+    pf("bootstrap", "taken", fail=True)
+    assert json.loads((base / "taken.row").read_text())["id"] == "foreign"
+    (base / "taken.row").unlink()
+    bootstrap = pf("bootstrap", "lab")
+    assert "Host Sprite: lab" in bootstrap
+    assert "Username: host" in bootstrap and pf("bootstrap", "lab") == bootstrap
+    pf("delete-host", "lab", fail=True)
     env["XDG_CONFIG_HOME"] = str(base / "host")
     state = base / "host/proof-friends"
     initial = (state / "space/manifest.json").read_text()
-    assert "Space: Lab" in pf("status")
+    assert "Space: lab" in pf("status")
     token = base / "test.key"
     token.write_text("test")
     config = base / "plan"
@@ -169,10 +176,10 @@ esac
     pf("destroy", "lean", fail=True)
     row = next(base.glob("*-ada.row"))
     row.rename(base / "hidden")
-    pf("resume", "--confirm", "Lab", fail=True)
+    pf("resume", "--confirm", "lab", fail=True)
     pf("start", fail=True)
     (base / "hidden").rename(row)
-    pf("resume", "--confirm", "Lab")
+    pf("resume", "--confirm", "lab")
     (base / "offline").touch()
     pf("destroy", "lean", fail=True)
     (base / "offline").unlink()
@@ -196,9 +203,9 @@ esac
     pf("start")
     pf("start")
     pf("retire", "--confirm", "other", fail=True)
-    pf("retire", "--confirm", "Lab")
+    pf("retire", "--confirm", "lab")
     env["XDG_CONFIG_HOME"] = tmp
-    pf("delete-host", "Lab")
-    pf("delete-host", "Lab")
+    pf("delete-host", "lab")
+    pf("delete-host", "lab")
     assert not list(base.glob("*.worker")) and not list(base.glob("*.row")) and not (base / "grants").exists()
     print("Space lifecycle passed")

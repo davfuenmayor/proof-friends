@@ -2,7 +2,7 @@
 
 ## Bootstrap options
 
-Run `bin/pf-host bootstrap "Space name"` on the setup computer. Supply
+Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
 The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
@@ -152,10 +152,10 @@ on the empty replacement. Remove that password file after use. Inspect
 with the replacement host’s recovery password.
 
 For permanent removal, export first. On the host run
-`pf-host retire --confirm "Space name"`. This deletes guests, shared files
+`pf-host retire --confirm "space-name"`. This deletes guests, shared files
 and managed engines. Parent apps, projects, borrowed endpoints and keys
 remain. If a deletion is pending, repeat the same command. PF checks
 progress before retrying. To remove the last host from outside it, use
-`bin/pf-host delete-host "Space name"` on the bootstrap computer or supply
+`bin/pf-host delete-host "space-name"` on the bootstrap computer or supply
 the host Sprite name from another computer. Use `--token FILE`
 or `SPRITE_TOKEN`, or enter the token when prompted. PF checks retirement first.
