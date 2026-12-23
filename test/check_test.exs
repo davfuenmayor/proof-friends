@@ -22,6 +22,14 @@ defmodule ProofFriends.CheckTest do
     %{path: file}
   end
 
+  test "an environment connection does not assume the host configured it" do
+    System.put_env("LEAN_PROVIDER", "hpc")
+    assert Connections.overview(:lean, :configured, []).connection == "configured (hpc)"
+
+    assert Connections.overview(:lean, :incomplete, []).connection ==
+             "incomplete connection settings"
+  end
+
   test "a named space destination applies to one check", %{tmp_dir: dir} do
     config = Path.join(dir, "proof-friends")
     File.mkdir_p!(config)

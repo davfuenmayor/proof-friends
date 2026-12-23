@@ -7,6 +7,12 @@ defmodule ProofFriends.ChatKeyTest do
     System.put_env("XDG_CONFIG_HOME", dir)
     File.mkdir_p!(Path.join(dir, "proof-friends"))
     File.write!(Path.join([dir, "proof-friends", "browser-password"]), "secret\n")
+    File.mkdir_p!(Path.join(dir, "opencode"))
+
+    File.write!(
+      Path.join([dir, "opencode", "opencode.json"]),
+      ~s({"agents":{"build":{"permissions":[]}}})
+    )
 
     on_exit(fn ->
       if previous,
@@ -24,7 +30,7 @@ defmodule ProofFriends.ChatKeyTest do
 
     server =
       Task.async(fn ->
-        for _ <- 1..4 do
+        for index <- 1..5 do
           {:ok, socket} = :gen_tcp.accept(listener)
           {:ok, data} = :gen_tcp.recv(socket, 0, 5_000)
           [headers | rest] = String.split(data, "\r\n\r\n", parts: 2)
@@ -47,14 +53,21 @@ defmodule ProofFriends.ChatKeyTest do
 
           send(parent, {:request, headers, body})
 
-          response =
-            if String.starts_with?(headers, "GET "),
-              do: ~s({"all":[{"id":"amazon-bedrock","models":{"model":{}}}]}),
-              else: "true"
+          {status, response} =
+            cond do
+              index == 3 ->
+                {"200 OK", ~s({"data":[]})}
+
+              String.starts_with?(headers, "GET ") ->
+                {"200 OK", ~s({"data":[{"providerID":"amazon-bedrock","id":"model"}]})}
+
+              true ->
+                {"204 No Content", ""}
+            end
 
           :gen_tcp.send(
             socket,
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: #{byte_size(response)}\r\n\r\n#{response}"
+            "HTTP/1.1 #{status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: #{byte_size(response)}\r\n\r\n#{response}"
           )
 
           :gen_tcp.close(socket)
@@ -62,19 +75,27 @@ defmodule ProofFriends.ChatKeyTest do
       end)
 
     input = JSON.encode!(%{model: "amazon-bedrock/model", key: "private", region: "us-east-1"})
-    assert :ok = ProofFriends.ChatKey.install(input, "ada", base: "http://127.0.0.1:#{port}")
-    assert_receive {:request, "GET /provider" <> _, ""}
-    assert_receive {:request, "PUT /auth/amazon-bedrock" <> _, auth}
-    assert JSON.decode!(auth) == %{"type" => "api", "key" => "private"}
-    assert_receive {:request, "PATCH /global/config" <> _, settings}
+    assert :ok = ProofFriends.ChatKey.install(input, base: "http://127.0.0.1:#{port}")
+    assert_receive {:request, headers, auth}
+    assert headers =~ "POST /api/integration/amazon-bedrock/connect/key"
+    assert headers =~ "Basic " <> Base.encode64("opencode:secret")
+    assert JSON.decode!(auth) == %{"key" => "private"}
+    assert_receive {:request, "POST /api/location/reload" <> _, _}
+    assert_receive {:request, "GET /api/model" <> _, ""}
+    assert_receive {:request, "GET /api/model" <> _, ""}, 3_000
+    assert_receive {:request, "PATCH /api/experimental/config" <> _, settings}
+    assert JSON.decode!(settings)["agents"]["build"]["model"] == "amazon-bedrock/model"
 
-    assert JSON.decode!(settings)["provider"]["amazon-bedrock"]["options"]["region"] ==
-             "us-east-1"
+    saved =
+      Path.join([System.fetch_env!("XDG_CONFIG_HOME"), "opencode", "opencode.json"])
+      |> File.read!()
+      |> JSON.decode!()
 
-    assert_receive {:request, "POST /instance/dispose" <> _, _}
+    assert saved["providers"]["amazon-bedrock"]["settings"]["region"] == "us-east-1"
+    assert saved["agents"]["build"]["permissions"] == []
     Task.await(server)
     :gen_tcp.close(listener)
-    assert {:error, message} = ProofFriends.ChatKey.install("not-json private", "ada")
+    assert {:error, message} = ProofFriends.ChatKey.install("not-json private")
     refute message =~ "private"
   end
 end

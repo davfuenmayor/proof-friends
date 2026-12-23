@@ -12,15 +12,15 @@ check proofs and show you exactly what the prover verified.
 
 1. Open your link in a browser and enter the username and password from
    your invitation. Keep the invitation private.
-2. If chat opens, you’re ready. Otherwise choose **Try free via OpenCode**
-   if available, sign in with your AI provider, or enter its API key.
-   Providers include ChatGPT, Claude and others.
+2. Chat opens in OpenCode. Use its model selector to choose a model;
+   connect an AI provider in OpenCode if needed. Providers include
+   OpenRouter, OpenAI, Anthropic and others. For demanding mathematics,
+   choose a capable reasoning model.
 3. Tell the assistant what you want to do. If you’re curious about what
    your host set up, ask *“What can you check for me here?”*
 
-For provider sign-in, follow the instructions shown and return to your
-workspace. You can switch later under **Help → Change AI provider**.
-The workspace saves your connection. Your provider bills your account for paid usage.
+For provider sign-in, follow OpenCode’s instructions. Your workspace
+saves the connection. Your provider bills your account for paid usage.
 
 ### Try a proof
 
@@ -39,18 +39,21 @@ to do with them. Start with a self-contained file. Each proof check sends
 one source file to the prover, so projects with extra dependencies may
 need more setup.
 
+The assistant can edit files and run commands without permission prompts.
 Your files stay in your workspace. If sharing is enabled, ask the assistant
 to publish selected files or fetch someone else’s work. Other guests can
 edit shared copies and keep what they download.
 
-Bookmark your link. Choose **Disconnect** when you finish to let your
-workspace sleep. Reopen the link or choose **Reconnect** to resume.
+Bookmark your link. Choose **More → Disconnect** when you finish to let
+your workspace sleep. Reopen the link or choose **More → Reconnect** to resume.
 The first check after a break may take longer while the prover wakes up.
 
 ## I want to host a space
 
-You’ll use a computer once to create the space. Then you can invite
-guests and manage it in a browser. Each guest gets a separate workspace.
+**Bootstrap:** use a computer once to create the space.
+**Administration:** use the host Sprite in a browser to invite guests,
+add or remove provers and manage the space whenever needed, including on
+mobile. Each guest gets a separate workspace.
 **Invite yourself as a guest to do mathematics.** Your host login gives
 you administrative access, so keep it private.
 
@@ -60,7 +63,7 @@ access by default. Fly charges for the computers that run the space
 
 ### Create the space
 
-On Linux or macOS, have Python 3.10+, Bash, tar and a recent
+On Linux or macOS, have Git, Python 3.10+, Bash, tar and a recent
 [Fly CLI](https://fly.io/docs/flyctl/install/) ready.
 
 A **Sprites token** lets ProofFriends create and manage the Sprites for
@@ -73,15 +76,18 @@ all Sprites in that organization, so share it only with someone you trust.
 See the [Fly Sprites guide](https://docs.fly.io/sprites/quickstart) if you
 need help setting up your organization.
 
-Open a terminal in the `proof-friends` folder. Run this command and enter
-a space name and your Sprites token when prompted. The space name is also
-the host Sprite name. Use 1–50 lowercase letters, digits or hyphens,
-starting and ending with a letter or digit. The name must be available
-in your Fly organization.
+Clone the repository if you have not already, then start bootstrap:
 
 ```sh
+git clone https://github.com/davfuenmayor/proof-friends.git
+cd proof-friends
 bin/pf-host bootstrap
 ```
+
+Enter a space name and your Sprites token when prompted. The space name is
+also the host Sprite name. Use 1–50 lowercase letters, digits or hyphens,
+starting and ending with a letter or digit. The name must be available in
+your Fly organization.
 
 Setup can take several minutes. If interrupted, repeat the command on
 the same computer with the same space name.
@@ -91,8 +97,8 @@ closing the terminal. The host Sprite name is your space name.
 
 ### Invite yourself first
 
-Open the host link, sign in and choose the free AI option if available
-or the suggested lightweight model. Try this in chat, replacing Ada
+Open the host link, sign in and use the suggested lightweight model
+or choose another in OpenCode. Try this in chat, replacing Ada
 with your name.
 
 > Invite me as Ada with my own AI access. Enable sharing and test my
@@ -113,11 +119,12 @@ Ada’s workspace.”* Use **Save token** for credentials and give the
 assistant the reference.
 
 See [provider setup](docs/PROVISIONING.md#configure-proof-engines) for
-the matching BYOM folder, provider account and image.
+the provider account and image. The BYOM management tools are installed
+on the host during bootstrap.
 
 ### Back up or close the space
 
-After changes, download the encrypted backup under **Help** and keep it
+After changes, download the encrypted backup under **More → Help** and keep it
 outside the space. **Projects need a separate export.** Ask the assistant
 to export them and download the files before removing guests.
 
@@ -131,9 +138,10 @@ Use non-sensitive examples with trusted collaborators. Hosts can
 administer guest workspaces. The AI provider receives the conversation
 and any files the assistant shares with it.
 
-We tested Lean on Fly and Isabelle on Hetzner together. The full provider
-browser sign-in and paid API requests still need testing. Personal Slurm
-access is experimental. Shared HPC is unavailable.
+Lean on Fly and Isabelle on Hetzner have been tested in a space. Since
+the OpenCode update, proof checks through its browser still need testing,
+as do paid provider sign-in and requests. Personal Slurm access is
+experimental. Shared HPC is unavailable.
 
 If something fails, tell your host what you tried and what appeared.
 Leave passwords and keys out of screenshots.

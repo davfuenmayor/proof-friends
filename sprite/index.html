@@ -4,32 +4,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ProofFriends</title>
 <style>
-*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#111719;color:#183b38;font:16px/1.5 system-ui,sans-serif}
-header,nav{display:flex;align-items:center;gap:1rem}header{justify-content:space-between;background:#faf9f2;padding:.65rem 1rem;flex-wrap:wrap}
-strong{font: bold 1.4rem Georgia,serif}nav{font-size:.9rem;flex-wrap:wrap}a,button{color:#165b55;font:inherit}button{cursor:pointer;background:none;border:1px solid #9cadab;border-radius:.5rem;padding:.3rem .65rem}
-aside{background:#e2f2eb;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#111719;color:#292435;font:16px/1.5 system-ui,sans-serif}
+header,nav{display:flex;align-items:center;gap:.75rem}header{justify-content:space-between;background:#fbf9ff;padding:.5rem 1rem;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:.6rem}.brand img{display:block;width:215px;height:auto;background:#000;border-radius:.5rem}.role{color:#655e70;font-size:.85rem;font-weight:500}nav{font-size:.9rem;flex-wrap:wrap}a,button{color:#563b82;font:inherit}button{cursor:pointer;background:none;border:1px solid #bdb1ca;border-radius:.6rem;padding:.3rem .65rem}
+aside{background:#f1eafa;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
 [hidden]{display:none!important}
 input,select,button,a{min-height:44px;font-size:16px}
 input,select{max-width:100%}a{display:inline-flex;align-items:center}
 aside{overflow:auto;max-height:45dvh}#result{overflow-wrap:anywhere}
+details{position:relative}summary{cursor:pointer;list-style:none;border:1px solid #bdb1ca;border-radius:.6rem;padding:.3rem .65rem;min-height:44px;display:flex;align-items:center;gap:.35rem;color:#563b82}summary::-webkit-details-marker{display:none}summary::after{content:"▾"}
+.more-menu{position:absolute;z-index:2;right:0;top:calc(100% + .25rem);min-width:10rem;padding:.3rem;background:#fbf9ff;border:1px solid #bdb1ca;border-radius:.5rem;box-shadow:0 .3rem .8rem #0003}
+.more-menu button,.more-menu a{display:flex;align-items:center;width:100%;border:0;text-align:left;padding:.4rem .6rem;text-decoration:none}.more-menu button:hover,.more-menu a:hover{background:#f1eafa}
+.short-label{display:none}
 @media(max-width:650px){
   header{gap:.25rem;padding:.25rem .55rem}
-  strong{font-size:1.08rem}
-  nav{gap:.3rem;width:100%}
-  nav button,nav a{font-size:.85rem;padding:.2rem .4rem}
+  .brand img{width:200px}
+  nav{gap:.3rem}
+  nav button,nav a,nav summary{font-size:.85rem;padding:.2rem .4rem}
+  .long-label{display:none}.short-label{display:inline}
   iframe{min-height:0}
 }
+@media(max-width:350px){.brand img{width:165px}}
 </style>
 <body data-role="guest">
-<header><strong>ProofFriends</strong><nav>
+<header><div class="brand"><img src="/brand.png" alt="ProofFriends"><span class="role" id="role" hidden>Host</span></div><nav>
 <input id="files" type="file" multiple hidden>
-<button id="upload">Upload files</button>
-<button id="secret" hidden>Save token</button>
-<button id="space" hidden>Invitations</button>
-<button id="pause">Disconnect</button>
+<button id="upload" aria-label="Upload files"><span class="long-label">Upload files</span><span class="short-label" aria-hidden="true">Upload</span></button>
+<button id="secret" aria-label="Save token" hidden><span class="long-label">Save token</span><span class="short-label" aria-hidden="true">Token</span></button>
+<button id="space" aria-label="Invitations" hidden><span class="long-label">Invitations</span><span class="short-label" aria-hidden="true">Invites</span></button>
+<details id="more"><summary>More</summary><div class="more-menu">
 <button id="help" aria-controls="guide">Help</button>
-<button id="retry">Reconnect</button>
+<button id="pause" hidden>Disconnect</button>
+<button id="retry" hidden>Reconnect</button>
 <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+</div></details>
 </nav></header>
 <aside id="receipt" role="status" hidden></aside>
 <aside id="result" role="status" hidden></aside>
@@ -48,29 +56,17 @@ aside{overflow:auto;max-height:45dvh}#result{overflow-wrap:anywhere}
 <button id="copy" hidden>Copy invitation</button>
 <button id="send" hidden>Share…</button>
 </aside>
-<aside id="signin" hidden>
-<button id="trial" hidden>Try free via OpenCode</button>
-<button id="chatgpt">Sign in with ChatGPT</button>
-<p id="device" role="status"></p>
-<form id="keyForm">
-<p>Or use an API key. This workspace saves your key and uses its credit.</p>
-<label>Provider <select id="provider"></select></label>
-<label>Model <select id="model" required></select></label>
-<label hidden id="regionLabel">AWS region <input id="region" value="us-east-1"></label>
-<label>API key <input id="key" type="password" autocomplete="off" required></label>
-<button>Connect</button>
-<span id="feedback" role="status"></span>
-</form>
-</aside>
 <iframe title="ProofFriends chat" allow="clipboard-read; clipboard-write; web-share"></iframe>
 <script>
 const byId=id=>document.getElementById(id);
 const invites=byId('invites'), preview=byId('preview');
 const result=byId('result');
 const host=document.body.dataset.role==='host';
+const more=byId('more');
+more.addEventListener('click',event=>{if(event.target.closest('button, a'))more.open=false;});
 if(host){
   document.title='ProofFriends host';
-  document.querySelector('header strong').textContent='ProofFriends · Host';
+  byId('role').hidden=false;
   byId('guide').textContent='Tell the assistant whom to invite or what to change. Save token keeps credentials out of chat. Share only the individual invitations.';
   byId('secret').hidden=byId('space').hidden=false;
 }
@@ -187,153 +183,33 @@ byId('help').onclick=async()=>{
     info.append(link);
   }catch{info.textContent='Backup details unavailable. Ask the assistant to check.';}
 };
-async function api(path, body, method='POST', retries=12){
-  const res=await fetch(path,body && {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  // On wake Caddy can answer before OpenCode is listening. Retry only reads.
-  if(!body && retries && [502,503,504].includes(res.status)){
-    await new Promise(resolve=>setTimeout(resolve,1000));
-    return api(path,body,method,retries-1);
-  }
-  if(!res.ok) throw Error();
-  return res.json();
-}
-const change=document.createElement('button');
-change.textContent='Change AI provider';
-byId('guide').append(' ',change);
-change.onclick=async()=>{
-  byId('guide').hidden=true;
-  await connect(true);
-};
-const provider=byId('provider'), model=byId('model');
-const gpt=host?'gpt-6.1-terra':'gpt-6.1-sol';
-const claude=host?'claude-haiku-5-5':'claude-opus-5-5';
-const favorites={
-  openrouter:['openai/'+gpt], openai:[gpt],
-  deepseek:[host?'deepseek-v4-flash':'deepseek-v4-pro'],
-  google:[host?'gemini-4-hydrogen':'gemini-4-carbon'],
-  anthropic:host?[claude]:['claude-opus-5-6',claude],
-  alibaba:host?['qwen3.8-flash']:['qwen4-max','qwen3.8-max'],
-  'amazon-bedrock':['us.anthropic.'+claude]
-};
-function choices(all){
-  const catalog=new Map(all.map(p=>[p.id,{name:p.name,models:Object.values(p.models)
-    .filter(m=>m.capabilities?.toolcall && (host || m.capabilities.reasoning))}]));
-  const ids=new Set([...Object.keys(favorites),...Array.from(catalog.keys()).sort()]);
-  const free=(catalog.get('opencode')?.models||[]).filter(m=>
-    m.id.endsWith('-free') && m.cost?.input===0 && m.cost.output===0 &&
-    m.capabilities.reasoning);
-  const trial=free.find(m=>m.id.startsWith('deepseek-'))||free[0];
-  const button=byId('trial');
-  button.hidden=!trial;
-  if(trial){
-    button.textContent='Try free via OpenCode · '+trial.name;
-    button.onclick=()=>selectModel('opencode',trial.id).catch(()=>{
-      byId('device').textContent='Trial unavailable. Choose another provider.';
-    });
-  }
-  provider.replaceChildren();
-  for(const id of ids){
-    const p=catalog.get(id);
-    if(p?.models.length)provider.add(new Option(p.name,id));
-  }
-  provider.onchange=()=>{
-    const id=provider.value;
-    byId('regionLabel').hidden=id!=='amazon-bedrock';
-    byId('key').value='';
-    byId('feedback').textContent='';
-    model.replaceChildren();
-    const names=catalog.get(id).models.map(m=>m.id).sort();
-    for(const name of names)model.add(new Option(name,name));
-    const preferred=favorites[id]?.find(name=>names.includes(name));
-    if(preferred)model.value=preferred;
-    else model.add(new Option('Choose a model','',true,true),0);
-  };
-  provider.onchange();
-}
-async function selectModel(id,name){
-  const settings={model:id+'/'+name};
-  if(id==='amazon-bedrock')settings.provider={[id]:{options:{region:byId('region').value.trim()}}};
-  await api('/global/config',settings,'PATCH');
-  await api('/instance/dispose',{});
-  await connect();
-}
-byId('chatgpt').onclick=async()=>{
-  const device=byId('device'),button=byId('chatgpt');
-  button.disabled=true;
-  device.textContent='Starting ChatGPT sign-in…';
-  try{
-    const method=(await api('/provider/auth')).openai.findIndex(m=>m.label.includes('headless'));
-    if(method<0)throw Error();
-    const path='/provider/openai/oauth/';
-    const {url,instructions}=await api(path+'authorize',{method});
-    const link=document.createElement('a');
-    link.href=url;
-    link.target='_blank';
-    link.rel='noopener';
-    link.textContent='Open ChatGPT';
-    device.replaceChildren(link,' · '+instructions+' Then return here.');
-    if(!await api(path+'callback',{method}))throw Error();
-    device.replaceChildren();
-    await selectModel('openai',gpt);
-  }catch{device.textContent='Sign-in did not finish. Try again or use an API key.';}
-  finally{button.disabled=false;}
-};
-byId('keyForm').onsubmit=async event=>{
-  event.preventDefault();
-  const key=byId('key').value.trim(), feedback=byId('feedback');
-  const submit=event.target.querySelector('button');
-  submit.disabled=true;
-  feedback.textContent='Checking your key…';
-  try{
-    const id=provider.value;
-    if(key.startsWith('{') || /\s/.test(key) || (id==='openrouter')!==key.startsWith('sk-or-')){
-      feedback.textContent='Check your provider and enter just its API key.';
-      return;
-    }
-    if(id==='openrouter'){
-      const check=await fetch('https://openrouter.ai/api/v1/key',{headers:{Authorization:'Bearer '+key}});
-      if(!check.ok){
-        feedback.textContent='OpenRouter could not verify this key. Check it and try again.';
-        return;
-      }
-    }
-    const name=model.value;
-    await api('/auth/'+encodeURIComponent(id),{type:'api',key},'PUT');
-    byId('key').value='';
-    await selectModel(id,name);
-  }catch{
-    feedback.textContent='Could not connect. Try again in a moment.';
-  }finally{submit.disabled=false;}
-};
-async function connect(changeProvider=false){
+async function connect(){
+  byId('pause').hidden=byId('retry').hidden=true;
   byId('retry').disabled=true;
   result.textContent='Opening your project…';
   result.hidden=false;
   try{
-    const [{directory},config]=await Promise.all([api('/path'),api('/config')]);
-    if(changeProvider || !config.model){
-      choices((await api('/provider')).all);
-      byId('signin').hidden=false;
-      result.hidden=true;
-      return;
+    let response;
+    for(let attempt=0;attempt<12;attempt++){
+      response=await fetch('/api/location').catch(()=>null);
+      if(response?.ok)break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
     }
-    byId('signin').hidden=true;
-    const path='/session?directory='+encodeURIComponent(directory);
-    const sessions=await api(path+'&roots=true');
-    const current=sessions.filter(s=>s.directory===directory && !s.parentID && !s.time.archived)
-      .sort((a,b)=>b.time.updated-a.time.updated)[0] || await api(path,{title:'ProofFriends'});
+    if(!response?.ok)throw Error();
+    document.querySelector('iframe').src='/chat/';
+    byId('pause').hidden=false;
     result.hidden=true;
-    document.querySelector('iframe').src='/'+btoa(directory).replace(/=+$/,'')+'/session/'+current.id;
   }catch{
-    result.textContent='Chat is still starting or could not connect. Try Reconnect in a moment.';
-  }finally{
-    byId('retry').disabled=false;
-  }
+    byId('retry').hidden=false;
+    result.textContent='Chat is still starting or could not connect. Choose More → Reconnect in a moment.';
+  }finally{byId('retry').disabled=false;}
 }
 byId('pause').onclick=()=>{
+  byId('pause').hidden=true;
+  byId('retry').hidden=false;
   document.querySelector('iframe').src='about:blank';
   result.hidden=false;
-  result.textContent='Disconnected. Tap Reconnect to return to your chat.';
+  result.textContent='Disconnected. Choose More → Reconnect to return to your chat.';
 };
 byId('retry').onclick=()=>connect();
 connect();

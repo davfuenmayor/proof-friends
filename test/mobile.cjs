@@ -13,12 +13,15 @@ async function open(browser, login) {
   })
   page.setDefaultTimeout(90000)
   await page.goto(url, { waitUntil: 'domcontentloaded' })
-  const prompt = page.frameLocator('iframe').getByLabel('Prompt', { exact: true })
-  await Promise.race([prompt.waitFor(), page.locator('#key').waitFor()])
+  const app = page.frameLocator('iframe').getByRole('button', { name: /Choose model/ }).first()
+  await app.waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert(await page.locator('.brand img').evaluate(image => image.complete && image.naturalWidth > 0))
+  await page.locator('#more summary').tap()
   await page.locator('#pause').tap()
+  await page.locator('#more summary').tap()
   await page.locator('#retry').tap()
-  await Promise.race([prompt.waitFor(), page.locator('#key').waitFor()])
+  await app.waitFor()
   return page
 }
 
@@ -26,6 +29,7 @@ async function main() {
   const browser = await chromium.launch()
   try {
     const host = await open(browser, readFileSync(process.argv[2], 'utf8'))
+    await host.locator('#more summary').tap()
     await host.locator('#help').tap()
     const backup = host.locator('#guide a[download]')
     const [download] = await Promise.all([host.waitForEvent('download'), backup.tap()])

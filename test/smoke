@@ -7,7 +7,7 @@ if [[ ${1:-} == --workspace ]]; then
   config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
   base=http://127.0.0.1:8080
   [[ $(curl --retry 5 --retry-connrefused -sS -o /dev/null -w '%{http_code}' "$base/") == 401 ]]
-  curl --retry 5 --retry-connrefused -fsS -u "$2:$(cat "$config/browser-password")" "$base/path" |
+  curl --retry 5 --retry-connrefused -fsS -u "$2:$(cat "$config/browser-password")" "$base/api/location" |
     jq -e '.directory == "/workspace/projects"' >/dev/null
   echo "Browser login and OpenCode passed."
   if [[ $3 == shared ]]; then

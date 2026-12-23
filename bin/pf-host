@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -26,6 +27,11 @@ SPACE = HOME / "space"
 HOST = HOME / "host.json"
 ENGINES = ("lean", "isabelle")
 PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}}
+BYOM_REVISIONS = {
+    "isabelle": "ea0b1798104e2a4593b469b43a5add632bb151ee",
+    "lean": "6f7b8e1710eb775e9e60effacdc18e4574d9defe",
+}
+SPACE_NAME = r"[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?"
 
 
 def require(ok, message):
@@ -80,6 +86,41 @@ def inventory(org):
     result = json.loads(fly("list", "--json", capture=True))
     require(result["org"]["name"] == org, "Wrong Sprites organization")
     return {r["name"]: r for r in result["sprites"]}
+
+
+def compatible_byom(directory):
+    cli = directory / "byom"
+    common = directory / "providers/common.sh"
+    if not os.access(cli, os.X_OK) or not common.is_file():
+        return False
+    source = common.read_text()
+    if "BYOM_OWNER" not in source or "check_deployment" not in source:
+        return False
+    for provider in PROVIDERS:
+        result = subprocess.run([cli, provider, "--help"], text=True, capture_output=True)
+        if result.returncode or "--inventory" not in result.stdout:
+            return False
+    return True
+
+
+def ensure_byom(engine):
+    directory = ROOT.parent / f"{engine}-byom"
+    if directory.exists() or directory.is_symlink():
+        require(compatible_byom(directory), f"Incompatible {engine}-byom tools at {directory}; update them on this host")
+        return directory / "byom"
+    print(f"Installing {engine.capitalize()} management tools on this host...", file=sys.stderr, flush=True)
+    with tempfile.TemporaryDirectory(prefix=f".{engine}-byom-", dir=ROOT.parent) as temporary:
+        checkout = Path(temporary) / "checkout"
+        try:
+            run("git", "init", "--quiet", checkout)
+            run("git", "-C", checkout, "fetch", "--quiet", "--depth=1",
+                f"https://github.com/davfuenmayor/{engine}-byom.git", BYOM_REVISIONS[engine])
+            run("git", "-C", checkout, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise ValueError(f"Could not download {engine}-byom tools on this host; check network access and retry") from error
+        require(compatible_byom(checkout), f"Downloaded {engine}-byom tools are incompatible")
+        os.rename(checkout, directory)
+    return directory / "byom"
 
 
 class Sprite:
@@ -174,6 +215,7 @@ class Worker:
 
     def request(self, action):
         spec = self.spec
+        self.cli = ensure_byom(self.engine)
         args = [self.cli, self.provider, action]
         if action == "create":
             args.append(spec["image"])
@@ -275,8 +317,6 @@ class Space:
         for engine, spec in config.get("workers", {}).items():
             require(engine in ENGINES and isinstance(spec, dict) and spec.get("provider") in PROVIDERS,
                     "Use Fly or Hetzner for managed space workers. HPC is personal for now.")
-            require(os.access(ROOT.parent / f"{engine}-byom/byom", os.X_OK),
-                    f"Missing {engine}-byom. Repeat bootstrap with the matching sibling checkout.")
             require(set(spec) == PROVIDERS[spec["provider"]] | {"provider"}, "Invalid worker fields")
             require(re.fullmatch(r"[\w./:-]+@sha256:[a-f0-9]{64}", spec["image"]), "Pin image by digest")
             require(Path(spec["token"]).is_absolute() and Path(spec["token"]).is_file(), "Missing token file")
@@ -290,6 +330,8 @@ class Space:
             require(Path(config["chat_key"]).is_absolute() and Path(config["chat_key"]).is_file(), "Missing shared key")
         workers = {**self.plan["workers"], **config.get("workers", {})}
         require(len({w["app"] for w in workers.values() if "app" in w}) <= 1, "Use one Fly app per space")
+        for engine in workers:
+            ensure_byom(engine)
         self.plan.update(config, workers=workers)
         for engine in workers:
             self.data["workers"].setdefault(engine, {"state": "new"})
@@ -550,7 +592,7 @@ def restore(space, archive, password):
 def bootstrap_context(name, token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
     if not token:
-        print("A Sprite is a cloud computer. Create a token with 'fly tokens create sprites' after signing in with 'fly auth login'.", flush=True)
+        print("Sprites are cloud computers for your host and guests. After 'fly auth login', get a token with 'fly tokens create sprites'.", flush=True)
         token = getpass.getpass("Sprites token: ")
     token = token.strip()
     require(token, "Supply a Sprites 2 token")
@@ -566,9 +608,11 @@ def delete_host(args):
         host = space.sprite("host")
         require(space.data["name"] == args.name, "Wrong space")
     else:
-        require(re.fullmatch(r"pf-[a-f0-9]{12}-host", args.name), "Use the host Sprite name")
+        require(re.fullmatch(SPACE_NAME, args.name), "Use the space name")
         row = inventory(org).get(args.name)
-        require(row, "Host missing")
+        if not row:
+            print("Host already absent.")
+            return
         identity = SimpleNamespace(plan={"org": org}, data={"sprites": {"host": row}})
         host = Sprite(identity, "host")
     status = host.inspect()
@@ -577,15 +621,24 @@ def delete_host(args):
     elif status != "destroyed":
         require(host.exec("pf-host", "_retired").strip() == host.data["id"], "Retire the space from the browser first")
         host.destroy()
-    (state / "host/login").unlink(missing_ok=True)
+    if state.exists():
+        shutil.rmtree(state)
 
 
 def bootstrap(args):
+    print(r"""
+ ____                  __ _____     _                _
+|  _ \ _ __ ___   ___ / _|  ___| __(_) ___ _ __   __| |___
+| |_) | '__/ _ \ / _ \ |_| |_ | '__| |/ _ \ '_ \ / _` / __|
+|  __/| | | (_) | (_) |  _|  _|| |  | |  __/ | | | (_| \__ \
+|_|   |_|  \___/ \___/|_| |_|  |_|  |_|\___|_| |_|\__,_|___/
+                         ( ^_^ )
+""", flush=True)
     if not args.name:
-        print("A space brings your guests, shared files and provers together.", flush=True)
+        print("A space brings your guests together with shared files and the provers you choose.", flush=True)
         print("Choose 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit.", flush=True)
     name = args.name or input("Space name: ").strip()
-    require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?", name),
+    require(re.fullmatch(SPACE_NAME, name),
             "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit")
     require(not HOST.exists(), "Bootstrap from a separate computer")
     org, base = bootstrap_context(name, args.token)
@@ -596,9 +649,11 @@ def bootstrap(args):
         space = Space(base, dict(version=1, name=name, owner="pf-" + secrets.token_hex(12),
                                  sprites={}, workers={}, plan=dict(org=org, workers={}, endpoints=[])))
     host = space.sprite("host", name)
+    if host.data.get("id") and host.inspect() == "destroyed":
+        command = shlex.join([sys.argv[0], "delete-host", name])
+        raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
     print("Setting up", host.name, "in", org, flush=True)
     host.install("host")
-    run(SPRITE / "tools", host.name)
     host.publish("host", [])
     login = (base / "host/login").read_text()
     metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name,
@@ -622,6 +677,8 @@ def initialize():
         save(HOME / "recovery.key", secrets.token_hex(24))
     if not (SPACE / "manifest.json").exists():
         Space(SPACE, setup["manifest"])
+    for engine in ENGINES:
+        ensure_byom(engine)
     print((HOME / "recovery.key").read_text())
 
 

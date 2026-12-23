@@ -1,6 +1,6 @@
 defmodule ProofFriends.CLI do
-  def main(["_chat_key", username]) do
-    case ProofFriends.ChatKey.install(IO.read(:stdio, :eof), username) do
+  def main(["_chat_key"]) do
+    case ProofFriends.ChatKey.install(IO.read(:stdio, :eof)) do
       :ok ->
         :ok
 

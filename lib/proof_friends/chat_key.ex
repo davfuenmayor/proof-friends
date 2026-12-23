@@ -1,30 +1,30 @@
 defmodule ProofFriends.ChatKey do
   @moduledoc false
 
-  def install(input, username, opts \\ []) do
+  def install(input, opts \\ []) do
     config = System.get_env("XDG_CONFIG_HOME") || Path.expand("~/.config")
     password_file = Path.join([config, "proof-friends", "browser-password"])
     base = Keyword.get(opts, :base, "http://127.0.0.1:4096")
 
     with {:ok, credential} <- parse(input),
          {:ok, password} <- File.read(password_file),
-         auth = "Basic " <> Base.encode64(username <> ":" <> String.trim(password)),
+         auth = "Basic " <> Base.encode64("opencode:" <> String.trim(password)),
          [provider, model] <- String.split(credential["model"], "/", parts: 2),
-         {:ok, response} <- request(:get, base <> "/provider", auth, nil),
-         {:ok, catalog} <- JSON.decode(response),
-         true <-
-           Enum.any?(
-             catalog["all"] || [],
-             &(&1["id"] == provider and is_map(&1["models"]) and Map.has_key?(&1["models"], model))
-           ),
          {:ok, _} <-
-           request(:put, base <> "/auth/" <> URI.encode(provider), auth, %{
-             type: "api",
-             key: credential["key"]
-           }),
-         settings = settings(credential, provider),
-         {:ok, _} <- request(:patch, base <> "/global/config", auth, settings),
-         {:ok, _} <- request(:post, base <> "/instance/dispose", auth, nil) do
+           request(
+             :post,
+             base <> "/api/integration/" <> URI.encode(provider) <> "/connect/key",
+             auth,
+             %{
+               key: credential["key"]
+             }
+           ),
+         :ok <- configure_region(config, credential, provider, base, auth),
+         :ok <- await_model(base, auth, provider, model),
+         {:ok, _} <-
+           request(:patch, base <> "/api/experimental/config", auth, %{
+             agents: %{build: %{model: credential["model"]}}
+           }) do
       :ok
     else
       _ ->
@@ -38,7 +38,7 @@ defmodule ProofFriends.ChatKey do
 
     result =
       if String.starts_with?(value, "sk-or-"),
-        do: {:ok, %{"model" => "openrouter/openai/gpt-6.1-sol", "key" => value}},
+        do: {:ok, %{"model" => "openrouter/openai/gpt-6.3-astra", "key" => value}},
         else: JSON.decode(value)
 
     with {:ok, %{"model" => model, "key" => key} = credential} <- result,
@@ -51,12 +51,47 @@ defmodule ProofFriends.ChatKey do
     end
   end
 
-  defp settings(credential, provider) do
-    base = %{model: credential["model"]}
+  defp configure_region(_config, %{"region" => nil}, _provider, _base, _auth), do: :ok
 
-    if credential["region"],
-      do: Map.put(base, :provider, %{provider => %{options: %{region: credential["region"]}}}),
-      else: base
+  defp configure_region(_config, credential, _provider, _base, _auth)
+       when not is_map_key(credential, "region"), do: :ok
+
+  defp configure_region(config, credential, provider, base, auth) do
+    path = Path.join([config, "opencode", "opencode.json"])
+
+    with {:ok, content} <- File.read(path),
+         {:ok, settings} when is_map(settings) <- JSON.decode(content),
+         providers = Map.get(settings, "providers", %{}),
+         current = Map.get(providers, provider, %{}),
+         options = Map.put(Map.get(current, "settings", %{}), "region", credential["region"]),
+         settings =
+           Map.put(
+             settings,
+             "providers",
+             Map.put(providers, provider, Map.put(current, "settings", options))
+           ),
+         :ok <- File.write(path, JSON.encode!(settings)),
+         {:ok, _} <- request(:post, base <> "/api/location/reload", auth, nil) do
+      :ok
+    end
+  end
+
+  defp await_model(base, auth, provider, model, attempts \\ 6) do
+    id = model |> String.split("#", parts: 2) |> hd()
+
+    with {:ok, response} <- request(:get, base <> "/api/model", auth, nil),
+         {:ok, catalog} <- JSON.decode(response),
+         true <-
+           Enum.any?(catalog["data"] || [], &(&1["providerID"] == provider and &1["id"] == id)) do
+      :ok
+    else
+      _ when attempts > 1 ->
+        Process.sleep(1000)
+        await_model(base, auth, provider, model, attempts - 1)
+
+      _ ->
+        :error
+    end
   end
 
   defp request(method, url, auth, body, attempts \\ 6) do
@@ -71,6 +106,10 @@ defmodule ProofFriends.ChatKey do
     case :httpc.request(method, request, [timeout: 20_000], body_format: :binary) do
       {:ok, {{_, status, _}, _, response}} when status in 200..299 ->
         {:ok, response}
+
+      {:ok, {{_, status, _}, _, _}} when status in [502, 503, 504] and attempts > 1 ->
+        Process.sleep(1000)
+        request(method, url, auth, body, attempts - 1)
 
       {:error, _} when attempts > 1 ->
         Process.sleep(1000)

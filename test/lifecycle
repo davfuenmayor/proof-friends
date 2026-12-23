@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the space CLI on fresh processes with isolated provider inventories."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -64,7 +65,6 @@ case $2 in
  *) exit 5 ;;
 esac
 """)
-    script(repo / "sprite/tools", ":")
     script(repo / "sprite/install", '[[ ! -e "$STATE/pause" ]] && echo "$1" >> "$STATE/installed"')
     script(repo / "sprite/provision", r"""
 jq -e 'type == "array"' >/dev/null
@@ -72,7 +72,11 @@ echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE" >> "$STATE/published"
 printf 'ProofFriends chat: https://%s\nUsername: %s\nPassword: example\n' "$1" "$PF_USERNAME"
 """)
     for engine in ("lean", "isabelle"):
+        common = base / (engine + "-byom/providers/common.sh")
+        common.parent.mkdir(parents=True)
+        common.write_text("BYOM_OWNER check_deployment\n")
         script(base / (engine + "-byom/byom"), r"""
+if [[ ${2:-} == --help ]]; then echo --inventory; exit 0; fi
 cd "$STATE"
 file=$(basename "$(dirname "$0")").worker
 case $2 in
@@ -205,7 +209,14 @@ esac
     pf("retire", "--confirm", "other", fail=True)
     pf("retire", "--confirm", "lab")
     env["XDG_CONFIG_HOME"] = tmp
+    state_record = base / "proof-friends/bootstrap/org" / hashlib.sha256(b"lab").hexdigest()[:16]
+    state_record.rename(base / "saved-bootstrap")
     pf("delete-host", "lab")
+    (base / "saved-bootstrap").rename(state_record)
+    retry = subprocess.run([cli, "bootstrap", "lab"], env=env, capture_output=True, text=True)
+    assert retry.returncode and "delete-host lab" in retry.stderr
     pf("delete-host", "lab")
+    assert not state_record.exists()
+    assert "already absent" in pf("delete-host", "lab")
     assert not list(base.glob("*.worker")) and not list(base.glob("*.row")) and not (base / "grants").exists()
     print("Space lifecycle passed")

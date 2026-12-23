@@ -79,10 +79,10 @@ defmodule ProofFriends.Connections do
     connection =
       cond do
         state == :not_configured -> "no connection configured"
-        state != :configured -> "incomplete host settings"
+        state != :configured -> "incomplete connection settings"
         names != [] -> "configured on " <> Enum.join(names, ", ")
-        provider in ["fly", "hetzner", "hpc"] -> "configured by host (#{provider})"
-        true -> "configured by host"
+        provider in ["fly", "hetzner", "hpc"] -> "configured (#{provider})"
+        true -> "configured"
       end
 
     %{connection: connection, destinations: names}

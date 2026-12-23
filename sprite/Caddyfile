@@ -27,12 +27,21 @@
     }
   }
 
-  handle / {
+  @landing path / /brand.png
+  handle @landing {
     root * /usr/local/share/proof-friends
     file_server
   }
 
+  handle_path /chat/* {
+    reverse_proxy 127.0.0.1:4096 {
+      header_up Authorization "Basic {env.PF_OPENCODE_AUTH}"
+    }
+  }
+
   handle {
-    reverse_proxy 127.0.0.1:4096
+    reverse_proxy 127.0.0.1:4096 {
+      header_up Authorization "Basic {env.PF_OPENCODE_AUTH}"
+    }
   }
 }

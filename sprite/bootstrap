@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on a fresh, private Sprites 2 workstation.
 set -euo pipefail
-tools=(npm git curl openssl)
+tools=(git curl openssl)
 if [[ $PF_ROLE == guest ]]; then tools+=(elixir mix); fi
 for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "Install $tool on the workstation first." >&2; exit 1; }
@@ -12,13 +12,12 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends "${packages[@]}"
 sudo systemctl disable --now caddy ttyd
 [[ $(uname -m) == x86_64 ]]
-version=1.19.6
-curl -fsSL --retry 3 "https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-$version.tgz" -o opencode.tgz
-echo '378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff  opencode.tgz' | sha256sum -c -
+version=2.6.6
+curl -fsSL --retry 3 "https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-$version.tgz" -o opencode.tgz
+echo '9523a559ceaedf0479e3c41e4ab9c1e35d4ad979b63d9389266e9a1b064638a5  opencode.tgz' | sha256sum -c -
 tar -xzf opencode.tgz package/bin/opencode
 sudo install -m755 package/bin/opencode /usr/local/bin/
-# Avoid a background plugin install blocking the first browser session.
-npm install --prefix "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" --no-audit --no-fund --ignore-scripts --save-exact "@opencode-ai/plugin@$version"
+install -Dm644 config/opencode-v2.json "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
 sudo install -m755 sprite/service /usr/local/bin/pf-service
 sudo install -d -o "$(id -un)" /workspace /workspace/projects
 if [[ $PF_ROLE == host ]]; then
@@ -27,7 +26,7 @@ if [[ $PF_ROLE == host ]]; then
     sudo install -m755 "$HOME/.fly/bin/fly" /usr/local/bin/fly
   fi
   mkdir -p "$HOME/proof-friends"
-  cp -r bin sprite test docs lib examples AGENTS.md mix.exs mix.lock "$HOME/proof-friends/"
+  cp -r bin config sprite test docs lib examples AGENTS.md mix.exs mix.lock "$HOME/proof-friends/"
   sudo ln -sf "$HOME/proof-friends/bin/pf-host" /usr/local/bin/pf-host
   cp sprite/host.md /workspace/projects/AGENTS.md
   sed -i 's/data-role="guest"/data-role="host"/' sprite/index.html
@@ -55,5 +54,6 @@ else
 fi
 install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
+sudo install -m644 sprite/brand.png /usr/local/share/proof-friends/brand.png
 sudo install -m644 sprite/upload.py /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$HOME/.local/lib/proof-friends/Caddyfile"

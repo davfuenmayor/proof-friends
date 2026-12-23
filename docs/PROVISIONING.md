@@ -57,19 +57,25 @@ Services requiring extra setup such as AWS profiles need separate configuration.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
-OpenRouter key or a JSON file with an OpenCode model ID and API key.
-For example, use `{"model":"openai/gpt-6.1-sol","key":"YOUR_KEY"}`.
+OpenRouter key or a JSON file with an OpenCode model ID and API key. A plain
+OpenRouter key selects `openrouter/openai/gpt-6.3-astra`; use JSON to choose
+a different model. For example, use `{"model":"openai/gpt-6.3-astra","key":"YOUR_KEY"}`.
 Bedrock also accepts `"region":"us-east-1"`. Use a separate credential
 for guests. A saved key can be copied. Confirm access with a chat
 message. The workspace test itself sends no model requests.
 
 ### Configure proof engines
 
-For a managed worker, put `lean-byom` or `isabelle-byom` beside
-`proof-friends` on the setup computer. Bootstrap copies the management
-tools to the host. Use a checkout supporting `--inventory` and
-`BYOM_OWNER`. To add the tools later, repeat bootstrap on the original
-computer with the same space name. Build images from the full checkout.
+Bootstrap installs the BYOM management tools on the host Sprite.
+If needed, `pf-host configure` installs the matching tools again. It downloads
+a tested revision from the public BYOM repository and reuses a compatible
+existing checkout.
+No access to the bootstrap computer is needed. If the download fails,
+check the host's network access and retry. Building an image requires a
+full BYOM checkout and the relevant provider's build tools. The installed
+checkout is on the host; follow the BYOM build guide there if no suitable
+image exists. Fly builds remotely. Ask the host only for the necessary
+provider access and decisions.
 
 Keep provider tokens, endpoint files and model keys inside
 `~/.config/proof-friends/space/` so they travel with the encrypted backup.
@@ -98,8 +104,8 @@ The following example adds a Fly worker. Replace the image digest and
 token path. One space can manage a Lean and an Isabelle worker. They can
 run on different providers. Workers on the same provider share an app
 or project. Supply an existing app token or a
-project token with write access. For Hetzner use provider `hetzner`, omit
-`app`, and install hcloud and OpenSSH on the host. Hetzner charges for stopped
+project token with write access. For Hetzner use provider `hetzner` and
+omit `app`. The host assistant can install hcloud and OpenSSH if needed. Hetzner charges for stopped
 VMs. Caddy on the VM handles guest traffic. For a private registry,
 set `BYOM_REGISTRY_AUTH_FILE` on the host for `pf-host configure`. Point it to
 a registry auth file. Large images can take several minutes to download.
@@ -159,3 +165,31 @@ progress before retrying. To remove the last host from outside it, use
 `bin/pf-host delete-host "space-name"` on the bootstrap computer or supply
 the host Sprite name from another computer. Use `--token FILE`
 or `SPRITE_TOKEN`, or enter the token when prompted. PF checks retirement first.
+
+## Development checks
+
+From the repository root, install Elixir dependencies with `mix deps.get`,
+then run the local checks. The lifecycle test uses simulated provider
+commands; it does not create cloud resources. It also needs Python, Bash,
+`jq`, tar and GnuPG.
+
+```sh
+mix test
+mix format --check-formatted
+python3 test/byom_install
+python3 test/lifecycle
+python3 test/uploads.py
+shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke
+```
+
+For a live space, `pf-host test USERNAME` checks its guest workspace and
+configured provers. This can wake workers; it does not send a chat message.
+The browser tests need Playwright and Chromium on the test computer. Supply
+private files containing the host login and the guest invitation. The first
+test emulates a mobile browser and uses the guest username; the second sends
+a model request and may incur charges.
+
+```sh
+node test/mobile.cjs HOST_LOGIN_FILE GUEST_USERNAME
+node test/browser.cjs GUEST_INVITATION_FILE
+```

@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Check BYOM tool installation without cloud resources."""
+import importlib.machinery
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+module = importlib.machinery.SourceFileLoader(
+    "pf_host", str(Path(__file__).resolve().parents[1] / "bin/pf-host")
+).load_module()
+
+
+class ToolInstallation(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.root = self.base / "proof-friends"
+        self.root.mkdir()
+        self.source = self.base / "source"
+        subprocess.run(["git", "init", "-q", self.source], check=True)
+        (self.source / "providers").mkdir()
+        (self.source / "providers/common.sh").write_text("BYOM_OWNER check_deployment\n")
+        cli = self.source / "byom"
+        cli.write_text("#!/bin/sh\necho --inventory\n")
+        cli.chmod(0o755)
+        self.revision = self.commit("initial")
+        self.original_run = module.run
+        self.root_patch = patch.object(module, "ROOT", self.root)
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+        self.revision_patch = patch.dict(module.BYOM_REVISIONS, isabelle=self.revision)
+        self.revision_patch.start()
+        self.addCleanup(self.revision_patch.stop)
+
+    def commit(self, message):
+        subprocess.run(["git", "-C", self.source, "add", "."], check=True)
+        subprocess.run(["git", "-C", self.source, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-qm", message], check=True)
+        return subprocess.check_output(["git", "-C", self.source, "rev-parse", "HEAD"], text=True).strip()
+
+    def local_git(self, *args, **kwargs):
+        args = tuple(str(self.source) if str(arg).startswith("https://github.com/") else arg for arg in args)
+        return self.original_run(*args, **kwargs)
+
+    def test_download_and_reuse(self):
+        with patch.object(module, "run", side_effect=self.local_git):
+            cli = module.ensure_byom("isabelle")
+        self.assertTrue(module.compatible_byom(cli.parent))
+        (cli.parent / "keep").write_text("existing")
+        with patch.object(module, "run", side_effect=AssertionError("must reuse the existing tools")):
+            self.assertEqual(module.ensure_byom("isabelle"), cli)
+        self.assertEqual((cli.parent / "keep").read_text(), "existing")
+
+    def test_failed_download_leaves_no_installation(self):
+        with patch.object(module, "run", side_effect=subprocess.CalledProcessError(1, "git")):
+            with self.assertRaisesRegex(ValueError, "check network access and retry"):
+                module.ensure_byom("isabelle")
+        self.assertFalse((self.base / "isabelle-byom").exists())
+
+    def test_incompatible_download_leaves_no_installation(self):
+        (self.source / "providers/common.sh").write_text("old tools\n")
+        module.BYOM_REVISIONS["isabelle"] = self.commit("old")
+        with patch.object(module, "run", side_effect=self.local_git):
+            with self.assertRaisesRegex(ValueError, "incompatible"):
+                module.ensure_byom("isabelle")
+        self.assertFalse((self.base / "isabelle-byom").exists())
+
+    def test_existing_incompatible_tools_are_not_replaced(self):
+        directory = self.base / "isabelle-byom"
+        directory.mkdir()
+        (directory / "keep").write_text("existing")
+        with patch.object(module, "run", side_effect=AssertionError("must not replace existing files")):
+            with self.assertRaisesRegex(ValueError, "Incompatible"):
+                module.ensure_byom("isabelle")
+        self.assertEqual((directory / "keep").read_text(), "existing")
+
+
+if __name__ == "__main__":
+    unittest.main()

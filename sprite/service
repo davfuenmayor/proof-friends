@@ -3,17 +3,19 @@
 set -euo pipefail
 export PATH="/opt/s2-default/bin:/usr/local/share/mise/shims:$HOME/.local/bin:/.sprite/bin:/usr/local/bin:$PATH"
 cd /workspace/projects
+config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
 case "$1" in
   opencode)
-    config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
     OPENCODE_SERVER_PASSWORD=$(cat "$config/browser-password")
-    export OPENCODE_SERVER_USERNAME="$2" OPENCODE_SERVER_PASSWORD
+    export OPENCODE_SERVER_PASSWORD
     exec opencode serve --hostname 127.0.0.1 --port 4096 ;;
   terminal)
     exec ttyd -i 127.0.0.1 -p 7682 -W -b /terminal -- /bin/bash ;;
   upload)
     exec python3 /usr/local/share/proof-friends/upload.py ;;
   http)
-    exec caddy run --config "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/Caddyfile" --adapter caddyfile ;;
+    export PF_OPENCODE_AUTH
+    PF_OPENCODE_AUTH=$(printf 'opencode:%s' "$(cat "$config/browser-password")" | base64 | tr -d '\n')
+    exec caddy run --config "$config/Caddyfile" --adapter caddyfile ;;
   *) exit 2 ;;
 esac
