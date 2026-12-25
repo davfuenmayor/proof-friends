@@ -17,7 +17,9 @@ defmodule ProofFriends.ChatKey do
              auth,
              %{
                key: credential["key"]
-             }
+             },
+             30,
+             true
            ),
          :ok <- configure_region(config, credential, provider, base, auth),
          :ok <- await_model(base, auth, provider, model),
@@ -38,7 +40,7 @@ defmodule ProofFriends.ChatKey do
 
     result =
       if String.starts_with?(value, "sk-or-"),
-        do: {:ok, %{"model" => "openrouter/openai/gpt-6.3-astra", "key" => value}},
+        do: {:ok, %{"model" => "openrouter/~openai/gpt-terra-latest", "key" => value}},
         else: JSON.decode(value)
 
     with {:ok, %{"model" => model, "key" => key} = credential} <- result,
@@ -94,7 +96,7 @@ defmodule ProofFriends.ChatKey do
     end
   end
 
-  defp request(method, url, auth, body, attempts \\ 6) do
+  defp request(method, url, auth, body, attempts \\ 6, retry_not_found \\ false) do
     headers = [{~c"authorization", String.to_charlist(auth)}]
     target = String.to_charlist(url)
 
@@ -107,13 +109,14 @@ defmodule ProofFriends.ChatKey do
       {:ok, {{_, status, _}, _, response}} when status in 200..299 ->
         {:ok, response}
 
-      {:ok, {{_, status, _}, _, _}} when status in [502, 503, 504] and attempts > 1 ->
+      {:ok, {{_, status, _}, _, _}}
+      when attempts > 1 and (status in [502, 503, 504] or (status == 404 and retry_not_found)) ->
         Process.sleep(1000)
-        request(method, url, auth, body, attempts - 1)
+        request(method, url, auth, body, attempts - 1, retry_not_found)
 
       {:error, _} when attempts > 1 ->
         Process.sleep(1000)
-        request(method, url, auth, body, attempts - 1)
+        request(method, url, auth, body, attempts - 1, retry_not_found)
 
       _ ->
         :error

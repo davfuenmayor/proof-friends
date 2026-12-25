@@ -1,8 +1,8 @@
-Subject: Your ProofFriends invitation
+Subject: Your invitation to [space] on ProofFriends
 
 Hi [name],
 
-Open your workspace in your browser and sign in.
+Open your workspace in the [space] space and sign in.
 
 [login]
 
@@ -16,3 +16,5 @@ and any files the assistant shares. Proof checks send the selected file
 to the remote prover.
 
 I’d love to hear how it goes!
+
+[host]

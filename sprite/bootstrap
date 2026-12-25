@@ -6,11 +6,17 @@ if [[ $PF_ROLE == guest ]]; then tools+=(elixir mix); fi
 for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "Install $tool on the workstation first." >&2; exit 1; }
 done
+quiet() {
+  local output status
+  if output=$("$@" 2>&1); then return 0; else status=$?; fi
+  printf '%s\n' "$output" >&2
+  return "$status"
+}
 packages=(ttyd caddy jq python3)
 if [[ $PF_ROLE == host ]]; then packages+=(gnupg tmux); fi
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends "${packages[@]}"
-sudo systemctl disable --now caddy ttyd
+quiet sudo apt-get update
+quiet sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+quiet sudo systemctl --quiet disable --now caddy ttyd
 [[ $(uname -m) == x86_64 ]]
 version=2.6.6
 curl -fsSL --retry 3 "https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-$version.tgz" -o opencode.tgz
@@ -33,12 +39,16 @@ if [[ $PF_ROLE == host ]]; then
   sed -i 's/^  #host /  /' sprite/Caddyfile
   sudo install -d -o "$(id -un)" /workspace/downloads
 else
-  mix local.hex --if-missing --force
-  mix local.rebar --force
+  # Let OpenCode select a default for the guest's connected provider.
+  jq 'del(.model)' "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json" > opencode-guest.json
+  install -m644 opencode-guest.json "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
+  install -Dm644 config/guest-models.js "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/proof-friends-guest-models.js"
+  quiet mix local.hex --if-missing --force
+  quiet mix local.rebar --force
   sudo install -m755 sprite/share /usr/local/bin/pf-share
   export MIX_ENV=prod
-  mix deps.get --only prod --check-locked
-  mix escript.build
+  quiet mix deps.get --only prod --check-locked
+  quiet mix escript.build
   sudo install -m755 bin/pf-guest /usr/local/bin/
   if [[ ! -d /workspace/projects/.git ]]; then
     git -C /workspace/projects init -q
@@ -55,5 +65,6 @@ fi
 install -Dm755 sprite/personalize "$HOME/.local/lib/proof-friends/personalize"
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
 sudo install -m644 sprite/brand.png /usr/local/share/proof-friends/brand.png
+sudo install -m644 examples/assets/ProofFriends.png /usr/local/share/proof-friends/welcome.png
 sudo install -m644 sprite/upload.py /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$HOME/.local/lib/proof-friends/Caddyfile"

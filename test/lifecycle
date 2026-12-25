@@ -68,7 +68,8 @@ esac
     script(repo / "sprite/install", '[[ ! -e "$STATE/pause" ]] && echo "$1" >> "$STATE/installed"')
     script(repo / "sprite/provision", r"""
 jq -e 'type == "array"' >/dev/null
-echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE" >> "$STATE/published"
+echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE ${REFRESH_ONLY:-0}" >> "$STATE/published"
+if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then printf "%s" "$PF_SPACE_CONTEXT" > "$STATE/context-$PF_USERNAME"; fi
 printf 'ProofFriends chat: https://%s\nUsername: %s\nPassword: example\n' "$1" "$PF_USERNAME"
 """)
     for engine in ("lean", "isabelle"):
@@ -107,17 +108,19 @@ esac
     for invalid in ("Lab", "-lab", "lab-", "a" * 51, "two words"):
         pf("bootstrap", invalid, fail=True)
     (base / "taken.row").write_text(json.dumps({"id":"foreign","name":"taken","labels":[],"status":"running"}))
-    pf("bootstrap", "taken", fail=True)
+    pf("bootstrap", "taken", "--host-name", "Chris", fail=True)
     assert json.loads((base / "taken.row").read_text())["id"] == "foreign"
     (base / "taken.row").unlink()
-    bootstrap = pf("bootstrap", "lab")
-    assert "Host Sprite: lab" in bootstrap
-    assert "Username: host" in bootstrap and pf("bootstrap", "lab") == bootstrap
+    bootstrap = pf("bootstrap", "lab", stdin="Chris Smith\n")
+    assert "Your name:" in bootstrap and "Host Sprite: lab" in bootstrap
+    assert "Username: chriss" in bootstrap
+    assert "Username: chriss" in pf("bootstrap", "lab")
+    pf("bootstrap", "lab", "--host-name", "Other", fail=True)
     pf("delete-host", "lab", fail=True)
     env["XDG_CONFIG_HOME"] = str(base / "host")
     state = base / "host/proof-friends"
     initial = (state / "space/manifest.json").read_text()
-    assert "Space: lab" in pf("status")
+    assert "Space: lab" in pf("status") and "Host: Chris Smith" in pf("status")
     token = base / "test.key"
     token.write_text("test")
     config = base / "plan"
@@ -149,10 +152,15 @@ esac
     pf("invite", "Gottlob Frege")
     assert "unfinished" not in pf("status")
     assert not json.loads((downloads / "backup.json").read_text())["stale"]
+    pf("invite", "Ada", "--personal", "--about", "Loves number theory")
     pf("invite", "Ada", "--personal")
-    pf("invite", "Ada", "--personal")
+    context = json.loads((base / "context-ada").read_text())
+    assert context == {"space": "lab", "host": "Chris Smith", "guest": "Ada", "about": "Loves number theory"}
+    assert (downloads / "ada.txt").read_text().rstrip().endswith("Chris")
     assert len((base / "published").read_text().splitlines()) == 3
     assert "Username: gottlobf" in (downloads / "gottlobf.txt").read_text()
+    assert "invitation to lab" in (downloads / "gottlobf.txt").read_text()
+    login = (state / "space/guest-gottlobf/login").read_text()
     assert "use your own API key" in (downloads / "ada.txt").read_text()
     personal = state / "space/chris.key"
     personal.write_text("dedicated")
@@ -163,6 +171,13 @@ esac
     pf("start")
     publications = (base / "published").read_text().splitlines()
     assert len(publications) == 5 and publications[-1].startswith("gottlobf ")
+    assert publications[-1].endswith(" 1")  # Update the existing workspace, not its services.
+    assert (state / "space/guest-gottlobf/login").read_text() == login
+    before = len((base / "published").read_text().splitlines())
+    pf("invite", "Ada", "--personal", "--about", "Also enjoys logic")
+    assert json.loads((base / "context-ada").read_text())["about"] == "Also enjoys logic"
+    pf("invite", "Ada", "--personal")
+    assert len((base / "published").read_text().splitlines()) == before + 1
     pf("sharing")
     pf("sharing")
     assert "git://" in (base / "published").read_text()

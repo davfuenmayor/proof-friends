@@ -30,7 +30,7 @@ defmodule ProofFriends.ChatKeyTest do
 
     server =
       Task.async(fn ->
-        for index <- 1..5 do
+        for index <- 1..6 do
           {:ok, socket} = :gen_tcp.accept(listener)
           {:ok, data} = :gen_tcp.recv(socket, 0, 5_000)
           [headers | rest] = String.split(data, "\r\n\r\n", parts: 2)
@@ -55,7 +55,10 @@ defmodule ProofFriends.ChatKeyTest do
 
           {status, response} =
             cond do
-              index == 3 ->
+              index == 1 ->
+                {"404 Not Found", ""}
+
+              index == 4 ->
                 {"200 OK", ~s({"data":[]})}
 
               String.starts_with?(headers, "GET ") ->
@@ -80,6 +83,7 @@ defmodule ProofFriends.ChatKeyTest do
     assert headers =~ "POST /api/integration/amazon-bedrock/connect/key"
     assert headers =~ "Basic " <> Base.encode64("opencode:secret")
     assert JSON.decode!(auth) == %{"key" => "private"}
+    assert_receive {:request, "POST /api/integration/amazon-bedrock/connect/key" <> _, _}, 3_000
     assert_receive {:request, "POST /api/location/reload" <> _, _}
     assert_receive {:request, "GET /api/model" <> _, ""}
     assert_receive {:request, "GET /api/model" <> _, ""}, 3_000

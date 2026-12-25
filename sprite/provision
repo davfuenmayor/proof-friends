@@ -10,6 +10,12 @@ target=(-s "$1")
 remote() { fly sprites exec "${target[@]}" --no-port-forward "$@"; }
 # shellcheck disable=SC2016
 remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1"' bash "$username"
+if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
+  # Names and notes are data, never shell code.
+  remote --stdin -- python3 -c 'import json, os, pathlib, sys
+path = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "proof-friends/space-context.json"
+path.write_text(json.dumps(json.load(sys.stdin), ensure_ascii=False) + "\n")' <<< "$PF_SPACE_CONTEXT"
+fi
 # shellcheck disable=SC2016
 remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
 configure_chat() {

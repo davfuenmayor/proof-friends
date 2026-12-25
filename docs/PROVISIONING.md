@@ -4,6 +4,8 @@
 
 Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
+Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
+The host username is derived from it, just like guest usernames.
 The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
 
@@ -18,6 +20,7 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | --- | --- |
 | Enable the private Git service for this space | `pf-host sharing` |
 | Invite using the shared key, or personal sign-in if none | `pf-host invite "Ada Lovelace"` |
+| Give a guest’s assistant context the host wants to share | `pf-host invite "Ada" --about "Interested in number theory"` |
 | Use a dedicated key or require personal sign-in at invitation | `pf-host invite Chris --key FILE` or `pf-host invite Chris --personal` |
 | Check login, OpenCode, sharing and all active proof destinations from a guest | `pf-host test adal` |
 | Prepare shared workers from a JSON plan | `pf-host configure FILE` |
@@ -32,6 +35,9 @@ The workspace test may wake workers. It checks guest login, OpenCode,
 shared repository access when enabled and each active proof destination.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
+
+Adding or removing a prover updates existing guest workspaces. Guests keep their
+link, login and conversation; there is no need to resend their invitations.
 
 Offer an archive before deleting data. Use the generated username for
 removal. PF lowercases the first name and adds the surname initial when
@@ -58,8 +64,8 @@ Services requiring extra setup such as AWS profiles need separate configuration.
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
 OpenRouter key or a JSON file with an OpenCode model ID and API key. A plain
-OpenRouter key selects `openrouter/openai/gpt-6.3-astra`; use JSON to choose
-a different model. For example, use `{"model":"openai/gpt-6.3-astra","key":"YOUR_KEY"}`.
+OpenRouter key selects `openrouter/~openai/gpt-terra-latest`; use JSON to choose
+a different model. For example, use `{"model":"openai/gpt-6.1-terra","key":"YOUR_KEY"}`.
 Bedrock also accepts `"region":"us-east-1"`. Use a separate credential
 for guests. A saved key can be copied. Confirm access with a chat
 message. The workspace test itself sends no model requests.
@@ -79,14 +85,14 @@ provider access and decisions.
 
 Keep provider tokens, endpoint files and model keys inside
 `~/.config/proof-friends/space/` so they travel with the encrypted backup.
-Use absolute paths. For **Save token**, confirm the purpose and move the matching file from
+Use absolute paths. For **Tokens**, confirm the purpose and move the matching file from
 `~/.config/proof-friends/inbox/<reference>.token` to its intended location
 without displaying the value.
 
 For an existing Fly app, run the following in a terminal signed in to
 Fly. Replace `byom` with the app name. The token grants access to all
 Machines in that app for four hours. Copy the full output, including
-`FlyV1 `, into **Save token** on the host. Tell the assistant the app
+`FlyV1 `, into **Tokens** on the host. Tell the assistant the app
 name and token reference. Renew it when you next need to manage workers
 after expiry. Guest proofs use separate credentials.
 
@@ -145,21 +151,25 @@ and managed Hetzner SSH keys. It excludes host access, chat history and
 guest and shared project data. With consent, use `pf-host export` for each
 project snapshot. These are encrypted tar archives using the same recovery
 password. They contain the personal projects folder or the shared Git
-repository. Download them before retiring anyone. A copy on the host
+repository stored on the host Sprite. Sharing wakes the host on access; everyone
+in the space can read and change shared files. Download exports before retiring anyone. A copy on the host
 will disappear when the host is deleted.
 
 If the host is lost, bootstrap a replacement with a new name in the same
 organization. This avoids reusing the lost host’s local retry record.
-Upload the archive and use **Save token** for the original recovery
+Upload the archive and use **Tokens** for the original recovery
 password. Have the assistant run `pf-host restore ARCHIVE --password-file FILE`
 on the empty replacement. Remove that password file after use. Inspect
 `pf-host status`, check surviving identities and missing credentials, then run
 `pf-host resume --confirm "Original space name"` and `pf-host start`. Save a new backup
-with the replacement host’s recovery password.
+with the replacement host’s recovery password. Restoring the separate shared-project
+export and reconnecting its grant to a replacement host are not yet automated;
+shared files may be unavailable after host loss.
 
 For permanent removal, export first. On the host run
-`pf-host retire --confirm "space-name"`. This deletes guests, shared files
-and managed engines. Parent apps, projects, borrowed endpoints and keys
+`pf-host retire --confirm "space-name"`. This deletes guests and managed engines,
+and disables access to shared files. The shared repository remains on the host
+until the host is deleted. Parent apps, projects, borrowed endpoints and keys
 remain. If a deletion is pending, repeat the same command. PF checks
 progress before retrying. To remove the last host from outside it, use
 `bin/pf-host delete-host "space-name"` on the bootstrap computer or supply

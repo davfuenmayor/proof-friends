@@ -14,8 +14,9 @@ check proofs and show you exactly what the prover verified.
    your invitation. Keep the invitation private.
 2. Chat opens in OpenCode. Use its model selector to choose a model;
    connect an AI provider in OpenCode if needed. Providers include
-   OpenRouter, OpenAI, Anthropic and others. For demanding mathematics,
-   choose a capable reasoning model.
+   OpenRouter, OpenAI, Anthropic and others. OpenAI and OpenRouter default
+   to the latest available GPT Terra; Anthropic defaults to Claude Sonnet.
+   You can choose another model.
 3. Tell the assistant what you want to do. If you’re curious about what
    your host set up, ask *“What can you check for me here?”*
 
@@ -42,10 +43,12 @@ need more setup.
 The assistant can edit files and run commands without permission prompts.
 Your files stay in your workspace. If sharing is enabled, ask the assistant
 to publish selected files or fetch someone else’s work. Other guests can
-edit shared copies and keep what they download.
+edit shared copies and keep what they download. Shared projects live on the
+host Sprite; accessing them wakes it when needed. They are visible to everyone
+in the space.
 
-Bookmark your link. Choose **More → Disconnect** when you finish to let
-your workspace sleep. Reopen the link or choose **More → Reconnect** to resume.
+Bookmark your link. Choose **Disconnect** when you finish to let
+your workspace sleep. Reopen the link or choose **Reconnect** to resume.
 The first check after a break may take longer while the prover wakes up.
 
 ## I want to host a space
@@ -84,7 +87,9 @@ cd proof-friends
 bin/pf-host bootstrap
 ```
 
-Enter a space name and your Sprites token when prompted. The space name is
+Enter a space name, your Sprites token and your name when prompted. Your name
+becomes your host login (for example, Chris → `chris`, Ada Lovelace → `adal`)
+and is shared with your guests’ assistants. The space name is
 also the host Sprite name. Use 1–50 lowercase letters, digits or hyphens,
 starting and ending with a letter or digit. The name must be available in
 your Fly organization.
@@ -93,7 +98,10 @@ Setup can take several minutes. If interrupted, repeat the command on
 the same computer with the same space name.
 
 **Save the host link, username, password and recovery password** before
-closing the terminal. The host Sprite name is your space name.
+closing the terminal. The host Sprite name is your space name. The recovery
+password unlocks encrypted space backups and separately exported projects;
+it is not your browser login password. To recover a lost host, give the
+backup and recovery password to the assistant on a replacement host.
 
 ### Invite yourself first
 
@@ -115,8 +123,8 @@ with your name.
 
 Ask the host assistant to set up Lean or Isabelle on Fly or Hetzner.
 For example, *“Set up Lean on Fly. Tell me what you need, then test
-Ada’s workspace.”* Use **Save token** for credentials and give the
-assistant the reference.
+Ada’s workspace.”* Use **Tokens** to save and label credentials, then give the assistant the
+reference. Removing a saved entry removes only that inbox copy.
 
 See [provider setup](docs/PROVISIONING.md#configure-proof-engines) for
 the provider account and image. The BYOM management tools are installed
@@ -124,7 +132,7 @@ on the host during bootstrap.
 
 ### Back up or close the space
 
-After changes, download the encrypted backup under **More → Help** and keep it
+After changes, download the encrypted backup under **Help** and keep it
 outside the space. **Projects need a separate export.** Ask the assistant
 to export them and download the files before removing guests.
 
@@ -138,10 +146,10 @@ Use non-sensitive examples with trusted collaborators. Hosts can
 administer guest workspaces. The AI provider receives the conversation
 and any files the assistant shares with it.
 
-Lean on Fly and Isabelle on Hetzner have been tested in a space. Since
-the OpenCode update, proof checks through its browser still need testing,
-as do paid provider sign-in and requests. Personal Slurm access is
-experimental. Shared HPC is unavailable.
+Lean and Isabelle have been tested in a space on Fly and Hetzner. A guest
+used OpenCode with OpenRouter to check an Isabelle proof on Fly. Personal
+Slurm access is experimental; shared HPC is not yet available. Recovery on
+a replacement host still needs a live test.
 
 If something fails, tell your host what you tried and what appeared.
 Leave passwords and keys out of screenshots.

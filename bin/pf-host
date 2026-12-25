@@ -179,19 +179,20 @@ class Sprite:
             self.data["installed"] = True
             self.space.save()
 
-    def publish(self, login, entries, ai=None, share="", refresh=False):
+    def publish(self, login, entries, ai=None, share="", refresh=False, context=None):
         directory = self.space.dir / self.key
         bundle = json.dumps(entries)
         key = Path(ai).read_bytes() if ai else b""
         key_hash = hashlib.sha256(key).hexdigest() if key else None
-        digest = hashlib.sha256(bundle.encode() + key + share.encode()).hexdigest()
+        context_json = json.dumps(context, ensure_ascii=False) if context else ""
+        digest = hashlib.sha256(bundle.encode() + key + share.encode() + context_json.encode()).hexdigest()
         initial = not (directory / "login").exists()
         if not initial and not refresh and self.data.get("published") == digest:
             return
         require(self.inspect() != "destroyed", "Missing Sprite")
         changed = initial or self.data.get("key_hash") != key_hash
         require(not (changed and not ai and self.data.get("key_hash")), "Remove the old chat credential first")
-        env = dict(os.environ, PF_USERNAME=login, PF_SHARE=share,
+        env = dict(os.environ, PF_USERNAME=login, PF_SHARE=share, PF_SPACE_CONTEXT=context_json,
                    PF_CHAT_KEY_FILE=str(ai or "") if changed else "", REFRESH_ONLY="" if initial else "1")
         output = run(SPRITE / "provision", self.name, env=env, capture=True, payload=bundle)
         if initial:
@@ -347,11 +348,14 @@ class Space:
         login = guest.key.removeprefix("guest-")
         ai = guest.data.get("key", self.plan.get("chat_key"))
         share = self.data.get("share", "")
-        guest.publish(login, entries, ai, share, refresh)
+        context = dict(space=self.data["name"], host=self.data["host"],
+                       guest=guest.data["person"], about=guest.data.get("about", ""))
+        guest.publish(login, entries, ai, share, refresh, context)
         details = (self.dir / guest.key / "login").read_text().strip()
         names = [f'{d["engine"].capitalize()} on {d["name"]}' for d in entries]
         template = (ROOT / "docs/templates/invitation.md").read_text()
-        text = template.replace("[name]", guest.data["person"]).replace("[login]", details)
+        text = template.replace("[name]", guest.data["person"]).replace("[space]", self.data["name"])
+        text = text.replace("[host]", self.data["host"].split()[0]).replace("[login]", details)
         text = text.replace("[engines]", "Available for proof checks: " + ", ".join(names) + "." if names else "")
         text = text.replace("[chat]", "Chat is configured." if ai else
                             "Try the free option if offered, sign in with ChatGPT or use your own API key.")
@@ -367,6 +371,8 @@ class Space:
             require(args.key.is_file() and args.key.read_bytes().strip(), "Missing or empty key file")
         guest = self.sprite("guest-" + login, self.owner[:15] + "-" + login)
         require(guest.data.setdefault("person", args.name) == args.name, "Username taken")
+        if args.about is not None:
+            guest.data["about"] = args.about.strip()
         if args.key:
             guest.data["key"] = str(args.key.resolve())
         elif args.personal:
@@ -407,49 +413,47 @@ class Space:
         print("Review any shared credentials the guest could retain.")
 
     def sharing(self, destroy=False):
+        host = json.loads(HOST.read_text())
         grant = self.owner + "-files"
-        if destroy and "files" not in self.data["sprites"]:
-            return
-        files = self.sprite("files", self.owner[:15] + "-files")
         grants = json.loads(fly("grants", "list", "--service", "projects", "--json", capture=True))
         current = next((g for g in grants["grants"] if g["id"] == grant), None)
-        source = self.owner + "-members"
+        source, target = self.owner + "-members", host["label"]
         if current:
             require(current["source"]["labels_all"] == [source] and
-                    current["target"]["labels_all"] == [files.data["label"]], "Grant mismatch")
+                    current["target"]["labels_all"] == [target], "Grant mismatch")
         if destroy:
             if current:
                 fly("grants", "delete", grant, "--service", "projects", "--yes")
-            files.destroy()
-            del self.data["sprites"]["files"]
+            if self.data.pop("sharing_installed", False):
+                fly("services", "unregister", "-s", host["sprite"], "projects", "--yes")
             self.data.pop("share", None)
         else:
-            files.create()
-            if not files.data.get("installed"):
-                files.exec("bash", "-ec", """
-                    git init --bare --initial-branch=main "$HOME/projects.git"
-                    cd "$HOME/projects.git"
-                    git config receive.denyNonFastForwards true
-                    git config receive.denyDeletes true
-                    if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
-                      tree=$(git mktree </dev/null)
-                      git update-ref HEAD "$(git -c user.name=PF -c user.email=pf@localhost commit-tree "$tree" -m Start)"
-                    fi
-                """)
-                fly("services", "register", "-s", files.name, "projects", "--port", "9418",
+            repo = Path.home() / "projects.git"
+            if not repo.exists():
+                run("git", "init", "--bare", "--initial-branch=main", repo)
+                run("git", "-C", repo, "config", "receive.denyNonFastForwards", "true")
+                run("git", "-C", repo, "config", "receive.denyDeletes", "true")
+                tree = run("git", "-C", repo, "mktree", payload="", capture=True).strip()
+                commit = run("git", "-C", repo, "-c", "user.name=PF", "-c", "user.email=pf@localhost",
+                             "commit-tree", tree, "-m", "Start", capture=True).strip()
+                run("git", "-C", repo, "update-ref", "HEAD", commit)
+            if not self.data.get("sharing_installed"):
+                fly("services", "register", "-s", host["sprite"], "projects", "--port", "9418",
                     "--protocol", "tcp", "--restart", "always", "--", "bash", "-ec",
                     'exec git daemon --reuseaddr --base-path="$HOME" --export-all --strict-paths --enable=receive-pack "$HOME/projects.git"')
-                files.data["installed"] = True
+                self.data["sharing_installed"] = True
+                self.save()
             if not current:
                 fly("grants", "create", grant, "--service", "projects", "--source-label", source,
-                    "--target-label", files.data["label"])
-            self.data["share"] = f"git://projects--{files.name}.sprite.internal:9418/projects.git"
+                    "--target-label", target)
+            self.data["share"] = f"git://projects--{host['sprite']}.sprite.internal:9418/projects.git"
         self.save()
 
     def manage(self, args):
         action = args.action
         if action == "status":
             print("Space:", self.data["name"])
+            print("Host:", self.data["host"])
             if self.data.get("retired"):
                 print("Retired. Only the administrative Sprite remains under PF management.")
             missing = []
@@ -540,16 +544,18 @@ def encrypt(space, source, name):
 
 def export_projects(space, args):
     key = "files" if args.shared else "guest-" + username(args.name)
-    sprite = space.sprite(key)
-    require(sprite.inspect() != "destroyed", "Missing project source")
-    command = ('cd "$HOME" && tar czf - projects.git' if args.shared
-               else 'cd /workspace && tar czf - projects')
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "projects.tar.gz"
-        with path.open("wb") as stream:
-            subprocess.run(["fly", "sprites", "exec", "-o", sprite.org, "-s", sprite.name,
-                            "--no-port-forward", "--no-stdin", "--", "bash", "-ec", command],
-                           check=True, stdout=stream)
+        if args.shared:
+            require((Path.home() / "projects.git").is_dir(), "No shared projects")
+            run("tar", "czf", path, "-C", Path.home(), "projects.git")
+        else:
+            sprite = space.sprite(key)
+            require(sprite.inspect() != "destroyed", "Missing project source")
+            with path.open("wb") as stream:
+                subprocess.run(["fly", "sprites", "exec", "-o", sprite.org, "-s", sprite.name,
+                                "--no-port-forward", "--no-stdin", "--", "bash", "-ec",
+                                'cd /workspace && tar czf - projects'], check=True, stdout=stream)
         run("tar", "tzf", path)
         encrypt(space, path, key + ".gpg")
 
@@ -645,26 +651,35 @@ def bootstrap(args):
     if (base / "manifest.json").exists():
         space = Space(base)
         require(space.data["name"] == name, "Use a different space name")
+        require(not args.host_name or args.host_name.strip() == space.data["host"], "Use the original host name when retrying")
     else:
-        space = Space(base, dict(version=1, name=name, owner="pf-" + secrets.token_hex(12),
+        if not args.host_name:
+            print("Your name is used for your login and to introduce you to your guests.", flush=True)
+        person = (args.host_name or input("Your name: ")).strip()
+        require(person and len(person) <= 100 and all(c.isprintable() for c in person), "Supply your name on one line")
+        username(person)
+        space = Space(base, dict(version=1, name=name, host=person, owner="pf-" + secrets.token_hex(12),
                                  sprites={}, workers={}, plan=dict(org=org, workers={}, endpoints=[])))
     host = space.sprite("host", name)
     if host.data.get("id") and host.inspect() == "destroyed":
         command = shlex.join([sys.argv[0], "delete-host", name])
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
     print("Setting up", host.name, "in", org, flush=True)
+    print("Preparing the host and its tools; this may take a few minutes.", flush=True)
     host.install("host")
-    host.publish("host", [])
+    host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
     login = (base / "host/login").read_text()
-    metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name,
+    metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name, label=host.data["label"],
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
     payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"])
     recovery = host.exec("pf-host", "_init", payload=json.dumps(payload))
     print(login)
     print("Host Sprite:", host.name)
-    print("Recovery password:")
-    print(recovery.strip())
+    print("Recovery password:", recovery.strip())
+    print("This unlocks encrypted space backups and exported projects; it is not your login password.")
+    print("Ask the assistant for a backup and download it from Help.")
+    print("To recover the space, give the backup and this password to a replacement host.")
 
 
 def initialize():
@@ -688,6 +703,7 @@ def main():
     boot = commands.add_parser("bootstrap", help="Create a space host from this computer")
     boot.add_argument("name", nargs="?")
     boot.add_argument("--token", type=Path)
+    boot.add_argument("--host-name", help="Your name (used to create your host login)")
 
     commands.add_parser("status", help="List space resources without waking them")
     commands.add_parser("test", help="Check a guest workspace and its proof engines").add_argument("name")
@@ -700,6 +716,7 @@ def main():
     commands.add_parser("configure", help="Prepare engines and chat settings from a JSON file").add_argument("config", type=Path)
     invite = commands.add_parser("invite", help="Create a guest workstation and invitation")
     invite.add_argument("name")
+    invite.add_argument("--about", help="Context about the guest to share with their assistant")
     keys = invite.add_mutually_exclusive_group()
     keys.add_argument("--key", type=Path)
     keys.add_argument("--personal", action="store_true")

@@ -1,217 +1,638 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ProofFriends</title>
-<style>
-*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#111719;color:#292435;font:16px/1.5 system-ui,sans-serif}
-header,nav{display:flex;align-items:center;gap:.75rem}header{justify-content:space-between;background:#fbf9ff;padding:.5rem 1rem;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:.6rem}.brand img{display:block;width:215px;height:auto;background:#000;border-radius:.5rem}.role{color:#655e70;font-size:.85rem;font-weight:500}nav{font-size:.9rem;flex-wrap:wrap}a,button{color:#563b82;font:inherit}button{cursor:pointer;background:none;border:1px solid #bdb1ca;border-radius:.6rem;padding:.3rem .65rem}
-aside{background:#f1eafa;padding:.8rem 1rem}p{margin:.25rem 0;max-width:76ch}iframe{min-height:240px;width:100%;border:0;flex:1}
-[hidden]{display:none!important}
-input,select,button,a{min-height:44px;font-size:16px}
-input,select{max-width:100%}a{display:inline-flex;align-items:center}
-aside{overflow:auto;max-height:45dvh}#result{overflow-wrap:anywhere}
-details{position:relative}summary{cursor:pointer;list-style:none;border:1px solid #bdb1ca;border-radius:.6rem;padding:.3rem .65rem;min-height:44px;display:flex;align-items:center;gap:.35rem;color:#563b82}summary::-webkit-details-marker{display:none}summary::after{content:"▾"}
-.more-menu{position:absolute;z-index:2;right:0;top:calc(100% + .25rem);min-width:10rem;padding:.3rem;background:#fbf9ff;border:1px solid #bdb1ca;border-radius:.5rem;box-shadow:0 .3rem .8rem #0003}
-.more-menu button,.more-menu a{display:flex;align-items:center;width:100%;border:0;text-align:left;padding:.4rem .6rem;text-decoration:none}.more-menu button:hover,.more-menu a:hover{background:#f1eafa}
-.short-label{display:none}
-@media(max-width:650px){
-  header{gap:.25rem;padding:.25rem .55rem}
-  .brand img{width:200px}
-  nav{gap:.3rem}
-  nav button,nav a,nav summary{font-size:.85rem;padding:.2rem .4rem}
-  .long-label{display:none}.short-label{display:inline}
-  iframe{min-height:0}
-}
-@media(max-width:350px){.brand img{width:165px}}
-</style>
-<body data-role="guest">
-<header><div class="brand"><img src="/brand.png" alt="ProofFriends"><span class="role" id="role" hidden>Host</span></div><nav>
-<input id="files" type="file" multiple hidden>
-<button id="upload" aria-label="Upload files"><span class="long-label">Upload files</span><span class="short-label" aria-hidden="true">Upload</span></button>
-<button id="secret" aria-label="Save token" hidden><span class="long-label">Save token</span><span class="short-label" aria-hidden="true">Token</span></button>
-<button id="space" aria-label="Invitations" hidden><span class="long-label">Invitations</span><span class="short-label" aria-hidden="true">Invites</span></button>
-<details id="more"><summary>More</summary><div class="more-menu">
-<button id="help" aria-controls="guide">Help</button>
-<button id="pause" hidden>Disconnect</button>
-<button id="retry" hidden>Reconnect</button>
-<a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
-</div></details>
-</nav></header>
-<aside id="receipt" role="status" hidden></aside>
-<aside id="result" role="status" hidden></aside>
-<aside id="guide" hidden>Tell me what you’d like to work on. Use Upload files to save a project here. Your invitation password opens this workspace. Chat uses credit from the selected provider.</aside>
-<aside id="vault" hidden>
-<form id="credential">
-<label>Token or key <input id="value" type="password" required autocomplete="off"></label>
-<button>Save privately</button>
-<p>The host assistant can use this token. Its value stays out of the conversation.</p>
-</form>
-</aside>
-<aside id="invites" hidden>
-<p>Choose an invitation to copy or share privately.</p>
-<div id="people"></div>
-<pre id="preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
-<button id="copy" hidden>Copy invitation</button>
-<button id="send" hidden>Share…</button>
-</aside>
-<iframe title="ProofFriends chat" allow="clipboard-read; clipboard-write; web-share"></iframe>
-<script>
-const byId=id=>document.getElementById(id);
-const invites=byId('invites'), preview=byId('preview');
-const result=byId('result');
-const host=document.body.dataset.role==='host';
-const more=byId('more');
-more.addEventListener('click',event=>{if(event.target.closest('button, a'))more.open=false;});
-if(host){
-  document.title='ProofFriends host';
-  byId('role').hidden=false;
-  byId('guide').textContent='Tell the assistant whom to invite or what to change. Save token keeps credentials out of chat. Share only the individual invitations.';
-  byId('secret').hidden=byId('space').hidden=false;
-}
-const batchId=()=>crypto.randomUUID().replaceAll('-','');
-async function uploadFile(batch,name,body,extra={}){
-  const response=await fetch('/upload',{method:'POST',body,
-    headers:{...extra,'X-PF-Batch':batch,'X-PF-Name':encodeURIComponent(name)}});
-  if(!response.ok) throw Error();
-}
-let selection=0;
-function toggle(id){
-  selection++;
-  for(const panel of ['guide','vault','invites']){
-    const el=byId(panel);
-    el.hidden=panel!==id||!el.hidden;
-  }
-  preview.textContent='';
-  byId('copy').hidden=byId('send').hidden=true;
-}
-byId('secret').onclick=()=>toggle('vault');
-byId('credential').onsubmit=async event=>{
-  event.preventDefault();
-  const field=byId('value');
-  const receipt=byId('receipt'), submit=event.target.querySelector('button');
-  submit.disabled=true;
-  receipt.hidden=false;
-  receipt.textContent='Saving…';
-  try{
-    const batch=batchId();
-    await uploadFile(batch,'token',field.value.trim(),{'X-PF-Token':'1'});
-    field.value='';
-    byId('vault').hidden=true;
-    receipt.textContent='Saved. Tell the assistant what token '+batch.slice(0,8)+' is for.';
-  }catch{receipt.textContent='Could not save your token. Please try again.';}
-  finally{submit.disabled=false;}
-};
-byId('space').onclick=async()=>{
-  toggle('invites');
-  const current=selection;
-  const people=byId('people');
-  people.replaceChildren();
-  if(invites.hidden)return;
-  let names;
-  try{
-    const list=await fetch('/space/people.json',{cache:'no-store'});
-    names=list.status===404?[]:await list.json();
-  }catch{people.textContent='Could not load invitations. Open Invitations again to retry.';return;}
-  if(current!==selection)return;
-  for(const name of names){
-    const button=document.createElement('button');
-    button.textContent=name;
-    button.onclick=async()=>{
-      const request=++selection;
-      preview.textContent='Loading…';
-      byId('copy').hidden=byId('send').hidden=true;
-      const reply=await fetch('/space/'+encodeURIComponent(name)+'.txt',{cache:'no-store'}).catch(()=>null);
-      const body=reply?.ok?await reply.text().catch(()=>null):null;
-      if(request!==selection)return;
-      preview.textContent=body||'Invitation unavailable.';
-      byId('copy').hidden=!body;
-      byId('copy').textContent='Copy invitation';
-      byId('send').hidden=!body||!navigator.share;
-    };
-    people.append(button);
-  }
-  if(!people.childElementCount) people.textContent='Ask the assistant to invite someone first.';
-};
-byId('copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText(preview.textContent);byId('copy').textContent='Copied';}
-  catch{byId('copy').textContent='Select the text above to copy';}
-};
-byId('send').onclick=()=>navigator.share({text:preview.textContent}).catch(()=>{});
-const files=byId('files'), upload=byId('upload');
-upload.onclick=()=>files.click();
-files.onchange=async()=>{
-  const batch=batchId();
-  upload.disabled=true;
-  result.hidden=false;
-  const saved=[], failed=[];
-  for(const file of files.files){
-    result.textContent='Uploading '+file.name+'…';
-    if(file.size>50*1024*1024){failed.push(file.name+' (over 50 MiB)');continue;}
-    try{
-      await uploadFile(batch,file.name,file);
-      saved.push(file.name);
-    }catch{failed.push(file.name);}
-  }
-  result.textContent=[
-    saved.length?'Uploaded '+saved.join(', ')+'. Tell your assistant what to do with your latest upload.':'',
-    failed.length?'Couldn’t upload '+failed.join(', ')+'.':''
-  ].join(' ');
-  upload.disabled=false;
-  files.value='';
-};
-byId('help').onclick=async()=>{
-  toggle('guide');
-  const guide=byId('guide');
-  if(guide.hidden||!host)return;
-  const info=document.createElement('p');
-  guide.querySelector('p')?.remove();
-  guide.append(info);
-  try{
-    const reply=await fetch('/space/backup.json',{cache:'no-store'});
-    if(reply.status===404){
-      info.textContent='Ask for a backup after setting up your space.';
-      return;
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ProofFriends</title>
+  <style>
+    * {
+      box-sizing: border-box;
     }
-    const {created,stale}=await reply.json();
-    const link=document.createElement('a');
-    link.href='/space/space.gpg';
-    link.download='space.gpg';
-    link.textContent='Download encrypted backup · '+new Date(created*1000).toLocaleString();
-    if(stale)info.append('This backup may be out of date. Ask for a new one. ');
-    info.append(link);
-  }catch{info.textContent='Backup details unavailable. Ask the assistant to check.';}
-};
-async function connect(){
-  byId('pause').hidden=byId('retry').hidden=true;
-  byId('retry').disabled=true;
-  result.textContent='Opening your project…';
-  result.hidden=false;
-  try{
-    let response;
-    for(let attempt=0;attempt<12;attempt++){
-      response=await fetch('/api/location').catch(()=>null);
-      if(response?.ok)break;
-      await new Promise(resolve=>setTimeout(resolve,1000));
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #111719;
+      color: #292435;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
     }
-    if(!response?.ok)throw Error();
-    document.querySelector('iframe').src='/chat/';
-    byId('pause').hidden=false;
-    result.hidden=true;
-  }catch{
-    byId('retry').hidden=false;
-    result.textContent='Chat is still starting or could not connect. Choose More → Reconnect in a moment.';
-  }finally{byId('retry').disabled=false;}
-}
-byId('pause').onclick=()=>{
-  byId('pause').hidden=true;
-  byId('retry').hidden=false;
-  document.querySelector('iframe').src='about:blank';
-  result.hidden=false;
-  result.textContent='Disconnected. Choose More → Reconnect to return to your chat.';
-};
-byId('retry').onclick=()=>connect();
-connect();
-</script>
+    header,
+    nav,
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    header {
+      justify-content: space-between;
+      background: #fbf9ff;
+      padding: 0.5rem 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      min-width: 0;
+    }
+    .brand img {
+      display: block;
+      width: 215px;
+      height: auto;
+      background: #000;
+      border-radius: 0.5rem;
+    }
+    .space-name {
+      font-size: 0.9rem;
+      font-weight: 650;
+      color: #563b82;
+      max-width: min(35vw, 18rem);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .role {
+      color: #655e70;
+      font-size: 0.85rem;
+    }
+    nav {
+      flex-wrap: wrap;
+    }
+    a,
+    button {
+      color: #563b82;
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      border: 1px solid #bdb1ca;
+      border-radius: 0.6rem;
+      padding: 0.3rem 0.65rem;
+    }
+    input,
+    select,
+    button,
+    a {
+      min-height: 44px;
+      font-size: 16px;
+    }
+    input,
+    select {
+      max-width: 100%;
+    }
+    a {
+      display: inline-flex;
+      align-items: center;
+    }
+    aside {
+      background: #f1eafa;
+      padding: 0.8rem 1rem;
+      overflow: auto;
+      max-height: 45dvh;
+    }
+    p {
+      margin: 0.25rem 0;
+      max-width: 80ch;
+    }
+    iframe {
+      min-height: 240px;
+      width: 100%;
+      border: 0;
+      flex: 1;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .status button {
+      border: 0;
+      min-height: 32px;
+      padding: 0 0.4rem;
+    }
+    .panel-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-title h2 {
+      font-size: 1rem;
+      margin: 0;
+    }
+    .panel-title button {
+      border: 0;
+    }
+    #preview {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #files-list,
+    #tokens-list {
+      padding-left: 1.2rem;
+    }
+    #files-list li,
+    #tokens-list li {
+      overflow-wrap: anywhere;
+      margin: 0.3rem 0;
+    }
+    #tokens-list button {
+      min-height: 32px;
+      margin-left: 0.5rem;
+    }
+    #people button {
+      margin: 0.25rem 0.35rem 0.25rem 0;
+    }
+    #welcome {
+      background: #fbf9ff;
+      flex: 1;
+      overflow: auto;
+      text-align: center;
+      padding: 1rem;
+    }
+    #welcome img {
+      width: min(360px, 70vw);
+      max-height: 40dvh;
+      object-fit: contain;
+      border-radius: 0.6rem;
+    }
+    #welcome p {
+      margin: 0.6rem auto;
+    }
+    .primary {
+      background: #563b82;
+      color: white;
+    }
+    @media (max-width: 650px) {
+      header {
+        gap: 0.25rem;
+        padding: 0.25rem 0.55rem;
+      }
+      .brand img {
+        width: 165px;
+      }
+      nav {
+        gap: 0.3rem;
+      }
+      nav button,
+      nav a {
+        font-size: 0.85rem;
+        padding: 0.2rem 0.4rem;
+      }
+      iframe {
+        min-height: 0;
+      }
+    }
+  </style>
+  <body data-role="guest">
+    <header>
+      <div class="brand">
+        <img src="/brand.png" alt="ProofFriends" /><span
+          class="space-name"
+          id="space-name"
+          aria-label="Space"
+          >Space</span
+        ><span class="role" id="role" hidden>Host</span>
+      </div>
+      <nav>
+        <input id="files" type="file" multiple hidden />
+        <button id="upload">Upload</button
+        ><button id="list-files">Files</button>
+        <button id="secret" hidden>Tokens</button
+        ><button id="space" hidden>Invitations</button>
+        <button id="help">Help</button
+        ><a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+        <button id="pause" hidden>Disconnect</button
+        ><button id="retry" hidden>Reconnect</button>
+      </nav>
+    </header>
+    <aside id="result" class="status" role="status" hidden>
+      <span></span><button aria-label="Dismiss message">×</button>
+    </aside>
+    <aside id="guide" hidden>
+      <div class="panel-title">
+        <h2>Help</h2>
+        <button data-close="guide" aria-label="Close help">×</button>
+      </div>
+      <p>
+        <strong>Chat:</strong> Tell your assistant what you want. Choose a model
+        in the chat; connect your AI provider there if needed.
+      </p>
+      <p>
+        <strong>Upload:</strong> Add files (up to 50 MiB each), then ask the
+        assistant to work with them. <strong>Files:</strong> see their paths.
+        Use <strong>Terminal</strong> to view or manage files with ordinary
+        shell commands.
+      </p>
+      <p>
+        <strong>Disconnect:</strong> let your workspace sleep;
+        <strong>Reconnect:</strong> return to the same chat.
+      </p>
+      <div id="host-help" hidden>
+        <p>
+          <strong>Tokens:</strong> save and identify credentials for the host
+          assistant. <strong>Invitations:</strong> view and share a guest’s
+          login.
+        </p>
+        <p>
+          <strong>Backup:</strong> the .gpg file is an encrypted copy of the
+          space’s administrative settings, not guest projects. It opens with the
+          recovery password shown at bootstrap. Give both to the assistant on a
+          replacement host to restore the space.
+        </p>
+        <p id="backup"></p>
+      </div>
+    </aside>
+    <aside id="file-panel" hidden>
+      <div class="panel-title">
+        <h2>Uploaded files</h2>
+        <button data-close="file-panel" aria-label="Close files">×</button>
+      </div>
+      <p>
+        Tell the assistant a file name or path. For more control, open Terminal
+        and use <code>ls uploads</code> or ask the assistant.
+      </p>
+      <ul id="files-list"></ul>
+    </aside>
+    <aside id="vault" hidden>
+      <div class="panel-title">
+        <h2>Tokens and keys</h2>
+        <button data-close="vault" aria-label="Close tokens">×</button>
+      </div>
+      <form id="credential">
+        <label
+          >Kind
+          <select id="kind">
+            <option>Fly</option>
+            <option>Hetzner</option>
+            <option>Sprites</option>
+            <option>AI provider</option>
+            <option>SSH key</option>
+            <option>Recovery password</option>
+            <option>Other</option>
+          </select></label
+        >
+        <label
+          >Purpose
+          <input id="purpose" maxlength="200" placeholder="e.g. Isabelle app"
+        /></label>
+        <label
+          >Token or key
+          <input
+            id="value"
+            type="password"
+            required
+            autocomplete="off" /></label
+        ><button>Save</button>
+      </form>
+      <p>
+        The assistant can use these saved credentials. Removing an entry deletes
+        this copy, not the provider’s token or copies already in use.
+      </p>
+      <ul id="tokens-list"></ul>
+    </aside>
+    <aside id="invites" hidden>
+      <div class="panel-title">
+        <h2>Invitations</h2>
+        <button data-close="invites" aria-label="Close invitations">×</button>
+      </div>
+      <p>Choose an invitation to copy or share.</p>
+      <div id="people"></div>
+      <pre id="preview"></pre>
+      <button id="copy" hidden>Copy invitation</button>
+      <button id="send" hidden>Share…</button>
+    </aside>
+    <section id="welcome" hidden>
+      <img src="/welcome.png" alt="ProofFriends" />
+      <h1>Welcome to your space</h1>
+      <p>
+        This is your host workspace. Ask the assistant to invite friends, set up
+        provers, or change the space whenever you like.
+      </p>
+      <p>
+        Use the buttons above for files, credentials and invitations; Help
+        explains each one. Terminal opens a shell.
+      </p>
+      <button class="primary" id="begin">Open administration chat</button>
+    </section>
+    <iframe
+      title="ProofFriends chat"
+      allow="clipboard-read; clipboard-write; web-share"
+      hidden
+    ></iframe>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        host = document.body.dataset.role === "host";
+      const panels = ["guide", "file-panel", "vault", "invites"],
+        preview = $("preview"),
+        result = $("result");
+      let selection = 0,
+        selected = null,
+        statusTimer;
+      function status(message, timeout = 0) {
+        clearTimeout(statusTimer);
+        result.querySelector("span").textContent = message;
+        result.hidden = false;
+        if (timeout)
+          statusTimer = setTimeout(() => (result.hidden = true), timeout);
+      }
+      result.querySelector("button").onclick = () => {
+        clearTimeout(statusTimer);
+        result.hidden = true;
+      };
+      function closePanels() {
+        selection++;
+        for (const id of panels) $(id).hidden = true;
+        preview.textContent = "";
+        selected = null;
+        $("copy").hidden = $("send").hidden = true;
+      }
+      function toggle(id) {
+        const open = $(id).hidden;
+        closePanels();
+        result.hidden = true;
+        $(id).hidden = !open;
+        return open;
+      }
+      document
+        .querySelectorAll("[data-close]")
+        .forEach((button) => (button.onclick = () => closePanels()));
+      if (host) {
+        $("role").hidden = false;
+        $("host-help").hidden = false;
+        $("secret").hidden = $("space").hidden = false;
+      }
+      fetch("/space-info", { cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        })
+        .then((info) => {
+          const label = $("space-name");
+          label.textContent = info.space;
+          label.title = `Space: ${info.space}`;
+          label.setAttribute("aria-label", `Space: ${info.space}`);
+          document.title = `${info.space} · ProofFriends${host ? " host" : ""}`;
+        })
+        .catch(() => ($("space-name").textContent = "Space unavailable"));
+      const batchId = () => crypto.randomUUID().replaceAll("-", "");
+      async function uploadFile(batch, name, body, extra = {}) {
+        const response = await fetch("/upload", {
+          method: "POST",
+          body,
+          headers: {
+            ...extra,
+            "X-PF-Batch": batch,
+            "X-PF-Name": encodeURIComponent(name),
+          },
+        });
+        if (!response.ok) throw Error();
+      }
+      $("upload").onclick = () => $("files").click();
+      $("files").onchange = async () => {
+        const batch = batchId(),
+          saved = [],
+          failed = [];
+        $("upload").disabled = true;
+        status("Uploading…");
+        for (const file of $("files").files) {
+          if (file.size > 50 * 1024 * 1024) {
+            failed.push(file.name + " (over 50 MiB)");
+            continue;
+          }
+          try {
+            await uploadFile(batch, file.name, file);
+            saved.push(file.name);
+          } catch {
+            failed.push(file.name);
+          }
+        }
+        status(
+          [
+            saved.length
+              ? "Uploaded " +
+                saved.join(", ") +
+                ". Ask the assistant to work with your latest upload."
+              : "",
+            failed.length ? "Couldn’t upload " + failed.join(", ") + "." : "",
+          ].join(" "),
+          15000,
+        );
+        $("upload").disabled = false;
+        $("files").value = "";
+      };
+      $("list-files").onclick = async () => {
+        if (!toggle("file-panel")) return;
+        const list = $("files-list");
+        list.replaceChildren();
+        try {
+          const response = await fetch("/files", { cache: "no-store" });
+          if (!response.ok) throw Error();
+          const files = await response.json();
+          for (const file of files) {
+            const li = document.createElement("li");
+            li.textContent = file;
+            list.append(li);
+          }
+          if (!files.length) list.textContent = "No files uploaded yet.";
+        } catch {
+          list.textContent = "Could not list uploads.";
+        }
+      };
+      async function tokens() {
+        const list = $("tokens-list");
+        list.replaceChildren();
+        try {
+          const response = await fetch("/tokens", { cache: "no-store" });
+          if (!response.ok) throw Error();
+          for (const token of await response.json()) {
+            const li = document.createElement("li"),
+              remove = document.createElement("button");
+            li.textContent = `${token.kind} · ${token.id}${token.purpose ? " — " + token.purpose : ""}`;
+            remove.textContent = "Remove";
+            remove.setAttribute(
+              "aria-label",
+              "Remove " + token.kind + " " + token.id,
+            );
+            remove.onclick = async () => {
+              const r = await fetch("/tokens/" + token.id, {
+                method: "DELETE",
+                headers: { "X-PF-Token": "1" },
+              });
+              if (r.ok) tokens();
+              else status("Could not remove the saved copy.");
+            };
+            li.append(remove);
+            list.append(li);
+          }
+          if (!list.childElementCount) list.textContent = "No saved tokens.";
+        } catch {
+          list.textContent = "Could not list saved tokens.";
+        }
+      }
+      $("secret").onclick = () => {
+        if (toggle("vault")) tokens();
+      };
+      $("credential").onsubmit = async (event) => {
+        event.preventDefault();
+        const submit = event.target.querySelector("button"),
+          batch = batchId();
+        submit.disabled = true;
+        try {
+          await uploadFile(batch, "token", $("value").value.trim(), {
+            "X-PF-Token": "1",
+            "X-PF-Kind": encodeURIComponent($("kind").value),
+            "X-PF-Purpose": encodeURIComponent($("purpose").value.trim()),
+          });
+          $("value").value = "";
+          $("purpose").value = "";
+          await tokens();
+          status(
+            "Saved. Tell the assistant to use " + batch.slice(0, 8) + ".",
+            12000,
+          );
+        } catch {
+          status("Could not save the token. Please try again.");
+        } finally {
+          submit.disabled = false;
+        }
+      };
+      $("space").onclick = async () => {
+        if (!toggle("invites")) return;
+        const current = selection,
+          people = $("people");
+        people.replaceChildren();
+        try {
+          const response = await fetch("/space/people.json", {
+            cache: "no-store",
+          });
+          const names = response.status === 404 ? [] : await response.json();
+          if (current !== selection) return;
+          for (const name of names) {
+            const button = document.createElement("button");
+            button.textContent = name;
+            button.onclick = async () => {
+              if (selected === name) {
+                selection++;
+                selected = null;
+                preview.textContent = "";
+                $("copy").hidden = $("send").hidden = true;
+                return;
+              }
+              selected = name;
+              const request = ++selection;
+              preview.textContent = "Loading…";
+              $("copy").hidden = $("send").hidden = true;
+              const reply = await fetch(
+                "/space/" + encodeURIComponent(name) + ".txt",
+                { cache: "no-store" },
+              ).catch(() => null);
+              const body = reply?.ok
+                ? await reply.text().catch(() => null)
+                : null;
+              if (request !== selection) return;
+              preview.textContent = body || "Invitation unavailable.";
+              $("copy").hidden = !body;
+              $("copy").textContent = "Copy invitation";
+              $("send").hidden = !body || !navigator.share;
+            };
+            people.append(button);
+          }
+          if (!names.length)
+            people.textContent = "Ask the assistant to invite someone first.";
+        } catch {
+          people.textContent = "Could not load invitations. Try again.";
+        }
+      };
+      $("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(preview.textContent);
+          $("copy").textContent = "Copied";
+        } catch {
+          $("copy").textContent = "Select the text above to copy";
+        }
+      };
+      $("send").onclick = () =>
+        navigator.share({ text: preview.textContent }).catch(() => {});
+      $("help").onclick = async () => {
+        if (!toggle("guide") || !host) return;
+        const info = $("backup");
+        info.textContent = "";
+        try {
+          const reply = await fetch("/space/backup.json", {
+            cache: "no-store",
+          });
+          if (reply.status === 404) {
+            info.textContent = "Ask the assistant to create a backup.";
+            return;
+          }
+          if (!reply.ok) throw Error();
+          const { created, stale } = await reply.json(),
+            link = document.createElement("a");
+          link.href = "/space/space.gpg";
+          link.download = "space.gpg";
+          link.textContent =
+            "Download backup · " + new Date(created * 1000).toLocaleString();
+          if (stale)
+            info.append("This backup may be out of date. Ask for a new one. ");
+          info.append(link);
+        } catch {
+          info.textContent =
+            "Backup details unavailable. Ask the assistant to check.";
+        }
+      };
+      async function connect() {
+        $("pause").hidden = $("retry").hidden = true;
+        $("retry").disabled = true;
+        status("Opening your project…");
+        try {
+          let response;
+          for (let attempt = 0; attempt < 12; attempt++) {
+            response = await fetch("/api/location").catch(() => null);
+            if (response?.ok) break;
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+          if (!response?.ok) throw Error();
+          const frame = document.querySelector("iframe");
+          frame.hidden = false;
+          frame.src = "/chat/";
+          $("pause").hidden = false;
+          result.hidden = true;
+        } catch {
+          $("retry").hidden = false;
+          status(
+            "Chat is still starting or could not connect. Choose Reconnect in a moment.",
+          );
+        } finally {
+          $("retry").disabled = false;
+        }
+      }
+      $("pause").onclick = () => {
+        $("pause").hidden = true;
+        $("retry").hidden = false;
+        document.querySelector("iframe").src = "about:blank";
+        status("Disconnected. Choose Reconnect to return to your chat.");
+      };
+      $("retry").onclick = connect;
+      let welcome = false;
+      try {
+        welcome = host && !localStorage.getItem("pf-welcome");
+      } catch {
+        welcome = host;
+      }
+      if (welcome) {
+        $("welcome").hidden = false;
+        $("begin").onclick = () => {
+          try {
+            localStorage.setItem("pf-welcome", "1");
+          } catch {}
+          $("welcome").hidden = true;
+          connect();
+        };
+      } else connect();
+    </script>
+  </body>
 </html>

@@ -21,13 +21,14 @@
   #host   file_server
   #host }
 
-  handle /upload {
+  @pf-service path /upload /space-info /files /tokens /tokens/*
+  handle @pf-service {
     reverse_proxy 127.0.0.1:8091 {
       header_up -Authorization
     }
   }
 
-  @landing path / /brand.png
+  @landing path / /brand.png /welcome.png
   handle @landing {
     root * /usr/local/share/proof-friends
     file_server

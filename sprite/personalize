@@ -28,4 +28,7 @@ if [[ ! -s "$config/browser-password" ]]; then
 fi
 hash=$(caddy hash-password < "$config/browser-password")
 sed "s|BROWSER_USERNAME|$1|;s|BROWSER_PASSWORD_HASH|$hash|" "$lib/Caddyfile" > "$config/Caddyfile"
-caddy validate --config "$config/Caddyfile" --adapter caddyfile
+if ! validation=$(caddy validate --config "$config/Caddyfile" --adapter caddyfile 2>&1); then
+  printf '%s\n' "$validation" >&2
+  exit 1
+fi
