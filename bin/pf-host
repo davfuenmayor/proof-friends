@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Manage a ProofFriends space."""
 import argparse
+import base64
 import fcntl
 import getpass
 import hashlib
@@ -17,6 +18,9 @@ import tarfile
 import tempfile
 import time
 import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +66,21 @@ def username(name):
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", login),
             "Supply a username using letters a-z, digits and hyphens")
     return login
+
+
+def guest_sprite_name(space, login, taken):
+    # Keep names readable within the same 50-character limit used for spaces.
+    space, login = (re.sub(r"-+", "-", part).strip("-") for part in (space, login))
+    if len(space) + len(login) > 49:
+        login = login[:24].rstrip("-")
+        space = space[:49 - len(login)].rstrip("-")
+    base = f"{space}-{login}"
+    candidate, number = base, 2
+    while candidate in taken:
+        suffix = f"-{number}"
+        candidate = base[:50 - len(suffix)].rstrip("-") + suffix
+        number += 1
+    return candidate
 
 
 def record(path, data):
@@ -192,7 +211,8 @@ class Sprite:
         require(self.inspect() != "destroyed", "Missing Sprite")
         changed = initial or self.data.get("key_hash") != key_hash
         require(not (changed and not ai and self.data.get("key_hash")), "Remove the old chat credential first")
-        env = dict(os.environ, PF_USERNAME=login, PF_SHARE=share, PF_SPACE_CONTEXT=context_json,
+        env = dict(os.environ, PF_ROLE="host" if self.key == "host" else "guest",
+                   PF_USERNAME=login, PF_SHARE=share, PF_SPACE_CONTEXT=context_json,
                    PF_CHAT_KEY_FILE=str(ai or "") if changed else "", REFRESH_ONLY="" if initial else "1")
         output = run(SPRITE / "provision", self.name, env=env, capture=True, payload=bundle)
         if initial:
@@ -307,6 +327,26 @@ class Space:
             if key.startswith("guest-"):
                 yield self.sprite(key)
 
+    def update_members(self):
+        guests = [g for g in self.members() if not g.data.get("pending")]
+        names = sorted((g.data["person"] for g in guests), key=str.casefold)
+        payload = json.dumps(names, ensure_ascii=False)
+        digest = hashlib.sha256(payload.encode()).hexdigest()
+        changed = [guest for guest in guests if guest.data.get("members_hash") != digest]
+        rows = inventory(self.plan["org"]) if changed else {}
+        for guest in changed:
+            require(guest.inspect(rows) not in ("destroyed", "deleting"), "Guest unavailable; retry membership update")
+            guest.exec("python3", "-c", '''import json, os, pathlib, sys
+path = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "proof-friends/space-context.json"
+data = json.loads(path.read_text())
+data["members"] = json.load(sys.stdin)
+tmp = path.with_suffix(".tmp")
+tmp.write_text(json.dumps(data, ensure_ascii=False) + "\\n")
+tmp.chmod(0o600)
+os.replace(tmp, path)''', payload=payload)
+            guest.data["members_hash"] = digest
+            self.save()
+
     def workers(self):
         for engine, row in self.data["workers"].items():
             yield Worker(self, engine, row)
@@ -358,7 +398,7 @@ class Space:
         text = text.replace("[host]", self.data["host"].split()[0]).replace("[login]", details)
         text = text.replace("[engines]", "Available for proof checks: " + ", ".join(names) + "." if names else "")
         text = text.replace("[chat]", "Chat is configured." if ai else
-                            "Try the free option if offered, sign in with ChatGPT or use your own API key.")
+                            "Try the free option if offered, or connect your own AI provider.")
         save(DOWNLOADS / f"{login}.txt", text)
         self.index()
 
@@ -369,7 +409,12 @@ class Space:
         login = username(args.name)
         if args.key:
             require(args.key.is_file() and args.key.read_bytes().strip(), "Missing or empty key file")
-        guest = self.sprite("guest-" + login, self.owner[:15] + "-" + login)
+        key = "guest-" + login
+        if key in self.data["sprites"]:
+            guest = self.sprite(key)
+        else:
+            taken = set(inventory(self.plan["org"])) | {row["name"] for row in self.data["sprites"].values()}
+            guest = self.sprite(key, guest_sprite_name(self.data["name"], login, taken))
         require(guest.data.setdefault("person", args.name) == args.name, "Username taken")
         if args.about is not None:
             guest.data["about"] = args.about.strip()
@@ -384,6 +429,7 @@ class Space:
         self.sync(guest, self.destinations())
         del guest.data["pending"]
         self.save()
+        self.update_members()
         print("Private invitation:", self.link(login + ".txt"))
 
     def test(self, name):
@@ -410,6 +456,8 @@ class Space:
             self.index()
             del self.data["sprites"][key]
             self.save()
+        if not self.data.get("retiring"):
+            self.update_members()
         print("Review any shared credentials the guest could retain.")
 
     def sharing(self, destroy=False):
@@ -505,6 +553,7 @@ class Space:
             entries = self.destinations()
             for guest in guests:
                 self.sync(guest, entries, getattr(args, "refresh", False))
+            self.update_members()
         if action == "retire":
             self.sharing(destroy=True)
             self.data["retired"] = True
@@ -597,14 +646,35 @@ def restore(space, archive, password):
 
 def bootstrap_context(name, token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
-    if not token:
-        print("Sprites are cloud computers for your host and guests. After 'fly auth login', get a token with 'fly tokens create sprites'.", flush=True)
-        token = getpass.getpass("Sprites token: ")
-    token = token.strip()
-    require(token, "Supply a Sprites 2 token")
-    os.environ["SPRITE_TOKEN"] = token
-    org = json.loads(run("fly", "sprites", "list", "--json", capture=True))["org"]["name"]
-    return org, HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+    prompted = not token and token_file is None
+    if prompted:
+        print("I need a Sprites token to create and manage the cloud computers for your space.")
+        print("After 'fly auth login', get one with 'fly tokens create sprites'.", flush=True)
+    while True:
+        if prompted:
+            try:
+                token = getpass.getpass("Sprites token (one line): ")
+            except (EOFError, KeyboardInterrupt):
+                raise ValueError("No Sprites token provided") from None
+        token = "".join((token or "").split())
+        if not token:
+            message = "Supply a Sprites token"
+        else:
+            os.environ["SPRITE_TOKEN"] = token
+            try:
+                result = subprocess.run(["fly", "sprites", "list", "--json"],
+                                        text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=30)
+            except subprocess.TimeoutExpired:
+                raise ValueError("Could not check Sprites access. Check your connection and try again.") from None
+            if result.returncode == 0:
+                org = json.loads(result.stdout)["org"]["name"]
+                return org, HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+            if not re.search(r"authentication|unauthori[sz]ed|forbidden|\b40[13]\b", result.stderr, re.I):
+                raise ValueError("Could not check Sprites access. Check your connection and try again.")
+            message = "Sprites token not accepted or lacks access. Check it or run 'fly tokens create sprites' for a new one"
+        if not prompted or not sys.stdin.isatty():
+            raise ValueError(message)
+        print(message + ". Try again.", file=sys.stderr, flush=True)
 
 
 def delete_host(args):
@@ -631,6 +701,59 @@ def delete_host(args):
         shutil.rmtree(state)
 
 
+def wizard_credentials():
+    # Scripted bootstrap remains noninteractive beyond the required fields.
+    if not sys.stdin.isatty():
+        return {}
+    print("\n── AI for your host assistant ──")
+    print("The host uses a free model by default. Connect another AI provider now or later in the browser.")
+    print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Another API-key provider  0. Later")
+    print("Later, connect in chat or save a key under Tokens. Subscription and cloud IAM sign-ins use chat.")
+    while True:
+        choice = input("AI provider [0]: ").strip() or "0"
+        if choice in ("0", "1", "2", "3", "4"):
+            break
+        print("Choose 0, 1, 2, 3 or 4.")
+    credentials = {}
+    if choice != "0":
+        provider = {"1": "openrouter", "2": "openai", "3": "anthropic"}.get(choice)
+        if not provider:
+            provider = input("OpenCode provider ID (or Enter to do this later): ").strip()
+        if provider:
+            require(re.fullmatch(r"[a-zA-Z0-9_-]+", provider), "Invalid provider ID")
+            key = getpass.getpass("AI API key (or Enter to do this later): ").strip()
+            if key:
+                credentials["ai"] = {"provider": provider, "key": key}
+
+    print("\n── Prover hosting ──")
+    print("BYOM runs Lean or Isabelle on a remote computer for your space.")
+    print("1. Fly  2. Hetzner  3. Personal HPC/Slurm (experimental)  0. Later")
+    print("You can also provide credentials later using Tokens in the host interface.")
+    while True:
+        choice = input("Where might you run provers? [0]: ").strip() or "0"
+        if choice in ("0", "1", "2", "3"):
+            break
+        print("Choose 0, 1, 2 or 3.")
+    if choice == "1":
+        print("Fly uses an existing app and an app-scoped deploy token.")
+        app = input("Fly app name (or Enter to do this later): ").strip()
+        if app:
+            require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", app), "Use a valid Fly app name")
+            print(f"Create a token (valid for 4 hours) with: {shlex.join(['fly', 'tokens', 'create', 'deploy', '--app', app, '--expiry', '4h'])}")
+            token = getpass.getpass("Fly deploy token (or Enter to do this later): ").strip()
+            if token:
+                credentials["byom"] = {"kind": "Fly", "purpose": f"BYOM app {app}", "token": token}
+    elif choice == "2":
+        print("Hetzner uses a project API token with read and write access.")
+        print("In your Hetzner Cloud project, open Security → API tokens to create one.")
+        token = getpass.getpass("Hetzner project token (or Enter to do this later): ").strip()
+        if token:
+            credentials["byom"] = {"kind": "Hetzner", "purpose": "BYOM project", "token": token}
+    elif choice == "3":
+        print("HPC is personal and experimental for now; guests configure their own cluster access later.")
+    return credentials
+
+
 def bootstrap(args):
     print(r"""
  ____                  __ _____     _                _
@@ -640,6 +763,8 @@ def bootstrap(args):
 |_|   |_|  \___/ \___/|_| |_|  |_|  |_|\___|_| |_|\__,_|___/
                          ( ^_^ )
 """, flush=True)
+    print("Let’s set up your space. I’ll ask for a few details; the optional keys can wait.")
+    print("\n── Your space ──")
     if not args.name:
         print("A space brings your guests together with shared files and the provers you choose.", flush=True)
         print("Choose 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit.", flush=True)
@@ -647,6 +772,7 @@ def bootstrap(args):
     require(re.fullmatch(SPACE_NAME, name),
             "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit")
     require(not HOST.exists(), "Bootstrap from a separate computer")
+    print("\n── Sprites access (required) ──", flush=True)
     org, base = bootstrap_context(name, args.token)
     if (base / "manifest.json").exists():
         space = Space(base)
@@ -654,7 +780,7 @@ def bootstrap(args):
         require(not args.host_name or args.host_name.strip() == space.data["host"], "Use the original host name when retrying")
     else:
         if not args.host_name:
-            print("Your name is used for your login and to introduce you to your guests.", flush=True)
+            print("\nYour name is used for your login and to introduce you to your guests.", flush=True)
         person = (args.host_name or input("Your name: ")).strip()
         require(person and len(person) <= 100 and all(c.isprintable() for c in person), "Supply your name on one line")
         username(person)
@@ -664,7 +790,8 @@ def bootstrap(args):
     if host.data.get("id") and host.inspect() == "destroyed":
         command = shlex.join([sys.argv[0], "delete-host", name])
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
-    print("Setting up", host.name, "in", org, flush=True)
+    credentials = wizard_credentials()
+    print(f"\n── Creating {host.name} in {org} ──", flush=True)
     print("Preparing the host and its tools; this may take a few minutes.", flush=True)
     host.install("host")
     host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
@@ -672,14 +799,68 @@ def bootstrap(args):
     metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name, label=host.data["label"],
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
-    payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"])
-    recovery = host.exec("pf-host", "_init", payload=json.dumps(payload))
-    print(login)
+    payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"], credentials=credentials)
+    result = json.loads(host.exec("pf-host", "_init", payload=json.dumps(payload)))
+    lines = login.splitlines()
+    print(f"\n── Host administration: {name} ──")
+    print("Open this link to configure your space and invite guests:")
+    print("URL:", metadata["url"])
+    print("\n".join(lines[1:]))
     print("Host Sprite:", host.name)
-    print("Recovery password:", recovery.strip())
-    print("This unlocks encrypted space backups and exported projects; it is not your login password.")
-    print("Ask the assistant for a backup and download it from Help.")
-    print("To recover the space, give the backup and this password to a replacement host.")
+    if result.get("ai") == "connected":
+        print("AI provider configured in OpenCode; choose its model in the chat.")
+    elif result.get("ai") == "saved":
+        print("AI key saved under Tokens, but could not be connected. Retry connecting it in the chat.")
+    if credentials.get("byom"):
+        print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
+    print("\n── Recovery ──")
+    print("Recovery password:", result["recovery"])
+    print("Use it to unlock encrypted space backups and project exports; it is not your login password.")
+    print("In host administration, ask the assistant to create a backup, then download it from Help.")
+    print("From this computer, sign in with fly auth login (or set SPRITE_TOKEN), then run:")
+    print("  " + shlex.join(["fly", "sprites", "exec", "-o", org, "-s", name, "--no-port-forward", "--no-stdin", "--", "pf-host", "backup"]))
+    print("  " + shlex.join(["fly", "sprites", "file", "pull", "-o", org, "-s", name, "/workspace/downloads/space.gpg", "./space.gpg"]))
+    print("To recover, give the backup and recovery password to a replacement host.")
+
+
+def save_inbox(kind, purpose, token):
+    folder = HOME / "inbox"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for metadata in folder.glob("[a-f0-9]" * 8 + ".json"):
+        try:
+            if json.loads(metadata.read_text()) == {"kind": kind, "purpose": purpose} and metadata.with_suffix(".token").read_text() == token:
+                return
+        except (OSError, ValueError):
+            pass
+    reference = secrets.token_hex(4)
+    save(folder / (reference + ".token"), token)
+    record(folder / (reference + ".json"), {"kind": kind, "purpose": purpose})
+
+
+def connect_host_ai(provider, key):
+    try:
+        password = (HOME / "browser-password").read_text().strip()
+    except OSError:
+        return False
+    auth = base64.b64encode(("opencode:" + password).encode()).decode()
+    request = urllib.request.Request(
+        "http://127.0.0.1:4096/api/integration/" + urllib.parse.quote(provider, safe="") + "/connect/key",
+        data=json.dumps({"key": key}).encode(),
+        headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"},
+        method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for attempt in range(6):
+        try:
+            with opener.open(request, timeout=20) as response:
+                return 200 <= response.status < 300
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 502, 503, 504):
+                return False
+        except OSError:
+            pass
+        if attempt < 5:
+            time.sleep(1)
+    return False
 
 
 def initialize():
@@ -694,8 +875,19 @@ def initialize():
         Space(SPACE, setup["manifest"])
     for engine in ENGINES:
         ensure_byom(engine)
-    print((HOME / "recovery.key").read_text())
-
+    credentials = setup.get("credentials", {})
+    byom = credentials.get("byom")
+    if byom:
+        save_inbox(byom["kind"], byom["purpose"], byom["token"])
+    ai = credentials.get("ai")
+    status = None
+    if ai:
+        if connect_host_ai(ai["provider"], ai["key"]):
+            status = "connected"
+        else:
+            save_inbox("AI provider", ai["provider"], ai["key"])
+            status = "saved"
+    print(json.dumps({"recovery": (HOME / "recovery.key").read_text().strip(), "ai": status}))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

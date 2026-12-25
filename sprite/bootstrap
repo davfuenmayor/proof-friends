@@ -39,10 +39,24 @@ if [[ $PF_ROLE == host ]]; then
   sed -i 's/^  #host /  /' sprite/Caddyfile
   sudo install -d -o "$(id -un)" /workspace/downloads
 else
-  # Let OpenCode select a default for the guest's connected provider.
-  jq 'del(.model)' "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json" > opencode-guest.json
+  # The editor uses the same project files and browser login as chat.
+  editor=4.151.0
+  curl -fsSL --retry 3 "https://github.com/coder/code-server/releases/download/v$editor/code-server-$editor-linux-amd64.tar.gz" -o editor.tar.gz
+  echo '91df6a8166151ff511b353a9e6b55eb07ac510c72f22d1ec2b6283e97a3bdd1a  editor.tar.gz' | sha256sum -c -
+  sudo tar -xzf editor.tar.gz -C /opt
+  sudo ln -sf "/opt/code-server-$editor-linux-amd64/bin/code-server" /usr/local/bin/code-server
+  for extension in leanprover/lean4/0.0.247 yfprojects/vscode-isabelle/2026.12.0; do
+    IFS=/ read -r publisher name version <<< "$extension"
+    curl -fsSL --retry 3 "https://open-vsx.org/api/$extension/file/$publisher.$name-$version.vsix" -o "$name.vsix"
+  done
+  echo '4d15c8a6820977ad7691a94baa3a80bada2efb844e277b21d608bcd220fc25f4  lean4.vsix' | sha256sum -c -
+  echo '9c379b46ed2a8c72bb5ce07af8d49c29bd2fd256c29df09161fe744cbc1ef90b  vscode-isabelle.vsix' | sha256sum -c -
+  quiet code-server --install-extension lean4.vsix --install-extension vscode-isabelle.vsix
+  install -Dm644 config/editor-settings.json "$HOME/.local/share/code-server/User/settings.json"
+  sed -i 's/^  #guest /  /' sprite/Caddyfile
+  # Guests can select another model or use a host-provided provider.
+  jq '.model = "opencode/big-pickle"' "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json" > opencode-guest.json
   install -m644 opencode-guest.json "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
-  install -Dm644 config/guest-models.js "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/proof-friends-guest-models.js"
   quiet mix local.hex --if-missing --force
   quiet mix local.rebar --force
   sudo install -m755 sprite/share /usr/local/bin/pf-share

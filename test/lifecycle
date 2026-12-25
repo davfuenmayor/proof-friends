@@ -3,12 +3,20 @@
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
+name = runpy.run_path(str(root / "bin/pf-host"))["guest_sprite_name"]
+assert name("my-space", "chris", set()) == "my-space-chris"
+assert name("my-space", "chris", {"my-space-chris"}) == "my-space-chris-2"
+assert name("my--space", "long--name-", set()) == "my-space-long-name"
+long_name = name("a" * 50, "b" * 50, set())
+assert len(long_name) <= 50 and long_name.startswith("a") and long_name.endswith("b")
+assert len(name("a" * 50, "b" * 50, {long_name})) <= 50
 
 
 def script(path, body):
@@ -36,6 +44,10 @@ with tempfile.TemporaryDirectory() as tmp:
 cd "$STATE"
 case $2 in
  list)
+    case ${SPRITE_TOKEN:-} in
+      invalid-token) echo 'authentication failed' >&2; exit 1 ;;
+      offline-token) echo 'connection timed out' >&2; exit 1 ;;
+    esac
     if [[ -e deleting ]]; then
       if [[ -e seen ]]; then unlink "$(cat deleting)"; unlink deleting; else touch seen; fi
     fi
@@ -46,6 +58,16 @@ case $2 in
  info) cat "$4.row" ;;
  destroy) [[ ! -e deleting ]] && unlink "$4.row" ;;
  exec)
+    if [[ " $* " == *" -- python3 -c "* ]]; then
+      if [[ -e fail-members && $(cat fail-members) == "$4" ]]; then unlink fail-members; exit 1; fi
+      sprite=$4
+      cat > "members-$sprite"
+      while [[ $1 != -- ]]; do shift; done
+      shift
+      XDG_CONFIG_HOME="$STATE/workstations/$sprite" "$@" < "members-$sprite"
+      echo "$sprite" >> member-updates
+      exit 0
+    fi
     if [[ " $* " == *" --workspace "* ]]; then
       cat >/dev/null
       echo "$*"
@@ -69,7 +91,15 @@ esac
     script(repo / "sprite/provision", r"""
 jq -e 'type == "array"' >/dev/null
 echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE ${REFRESH_ONLY:-0}" >> "$STATE/published"
-if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then printf "%s" "$PF_SPACE_CONTEXT" > "$STATE/context-$PF_USERNAME"; fi
+if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
+  printf "%s" "$PF_SPACE_CONTEXT" > "$STATE/context-$PF_USERNAME"
+  mkdir -p "$STATE/workstations/$1/proof-friends"
+  XDG_CONFIG_HOME="$STATE/workstations/$1" python3 -c 'import json,os,pathlib
+p=pathlib.Path(os.environ["XDG_CONFIG_HOME"])/"proof-friends/space-context.json"
+d=json.loads(os.environ["PF_SPACE_CONTEXT"])
+if p.exists(): d["members"]=json.loads(p.read_text()).get("members",[])
+p.write_text(json.dumps(d))'
+fi
 printf 'ProofFriends chat: https://%s\nUsername: %s\nPassword: example\n' "$1" "$PF_USERNAME"
 """)
     for engine in ("lean", "isabelle"):
@@ -104,7 +134,15 @@ esac
         assert bool(proc.returncode) == fail, (args, proc.stdout, proc.stderr)
         return proc.stdout
 
-    env["SPRITE_TOKEN"] = "test"
+    env["SPRITE_TOKEN"] = "invalid-token"
+    invalid_token = subprocess.run([cli, "bootstrap", "lab", "--host-name", "Chris"], env=env, capture_output=True, text=True)
+    assert invalid_token.returncode and "token not accepted" in invalid_token.stderr
+    assert "invalid-token" not in invalid_token.stderr and not (base / "proof-friends").exists()
+    env["SPRITE_TOKEN"] = "offline-token"
+    offline = subprocess.run([cli, "bootstrap", "lab", "--host-name", "Chris"], env=env, capture_output=True, text=True)
+    assert offline.returncode and "Could not check Sprites access" in offline.stderr
+    assert "token not accepted" not in offline.stderr
+    env["SPRITE_TOKEN"] = "  te \n st \t"
     for invalid in ("Lab", "-lab", "lab-", "a" * 51, "two words"):
         pf("bootstrap", invalid, fail=True)
     (base / "taken.row").write_text(json.dumps({"id":"foreign","name":"taken","labels":[],"status":"running"}))
@@ -113,14 +151,36 @@ esac
     (base / "taken.row").unlink()
     bootstrap = pf("bootstrap", "lab", stdin="Chris Smith\n")
     assert "Your name:" in bootstrap and "Host Sprite: lab" in bootstrap
-    assert "Username: chriss" in bootstrap
-    assert "Username: chriss" in pf("bootstrap", "lab")
+    assert "Host administration: lab" in bootstrap and "Username: chriss" in bootstrap
+    assert "Recovery password:" in bootstrap and "fly sprites file pull" in bootstrap
+    assert "ProofFriends chat:" not in bootstrap
+    token_file = base / "sprite-token"
+    token_file.write_text("  t e\ns t  \n")
+    assert "Username: chriss" in pf("bootstrap", "lab", "--token", token_file)
+    token_file.write_text("  invalid-\ntoken \n")
+    invalid_token = subprocess.run([cli, "bootstrap", "lab", "--token", token_file], env=env, capture_output=True, text=True)
+    assert invalid_token.returncode and "token not accepted" in invalid_token.stderr
     pf("bootstrap", "lab", "--host-name", "Other", fail=True)
     pf("delete-host", "lab", fail=True)
     env["XDG_CONFIG_HOME"] = str(base / "host")
     state = base / "host/proof-friends"
     initial = (state / "space/manifest.json").read_text()
     assert "Space: lab" in pf("status") and "Host: Chris Smith" in pf("status")
+    # Bootstrap stores provider credentials for the host without altering FlyV1 tokens.
+    setup = dict(host=json.loads((state / "host.json").read_text()),
+                 manifest=json.loads(initial), token=(state / "sprites.token").read_text(),
+                 credentials={"byom": {"kind": "Fly", "purpose": "BYOM app demo", "token": "FlyV1 test"}})
+    pf("_init", stdin=json.dumps(setup))
+    pf("_init", stdin=json.dumps(setup))
+    saved = list((state / "inbox").glob("*.token"))
+    assert len(saved) == 1 and saved[0].read_text() == "FlyV1 test"
+    assert saved[0].stat().st_mode & 0o777 == 0o600
+    assert json.loads(saved[0].with_suffix(".json").read_text())["purpose"] == "BYOM app demo"
+    setup["credentials"]["ai"] = {"provider": "openrouter", "key": "example-ai-key"}
+    assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "saved"
+    assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "saved"
+    saved = list((state / "inbox").glob("*.token"))
+    assert len(saved) == 2 and {path.read_text() for path in saved} == {"FlyV1 test", "example-ai-key"}
     token = base / "test.key"
     token.write_text("test")
     config = base / "plan"
@@ -154,17 +214,34 @@ esac
     assert not json.loads((downloads / "backup.json").read_text())["stale"]
     pf("invite", "Ada", "--personal", "--about", "Loves number theory")
     pf("invite", "Ada", "--personal")
+    manifest = json.loads((state / "space/manifest.json").read_text())
+    assert manifest["sprites"]["guest-ada"]["name"] == "lab-ada"
+    assert "https://lab-ada" in (downloads / "ada.txt").read_text()
     context = json.loads((base / "context-ada").read_text())
     assert context == {"space": "lab", "host": "Chris Smith", "guest": "Ada", "about": "Loves number theory"}
+    assert json.loads((base / "members-lab-ada").read_text()) == ["Ada", "Gottlob Frege"]
+    assert json.loads((base / "members-lab-gottlobf").read_text()) == ["Ada", "Gottlob Frege"]
+    published_context = json.loads((base / "workstations/lab-ada/proof-friends/space-context.json").read_text())
+    assert published_context["members"] == ["Ada", "Gottlob Frege"]
+    assert published_context["about"] == "Loves number theory"
+    count = len((base / "member-updates").read_text().splitlines())
+    pf("invite", "Ada", "--personal")
+    assert len((base / "member-updates").read_text().splitlines()) == count
     assert (downloads / "ada.txt").read_text().rstrip().endswith("Chris")
     assert len((base / "published").read_text().splitlines()) == 3
     assert "Username: gottlobf" in (downloads / "gottlobf.txt").read_text()
     assert "invitation to lab" in (downloads / "gottlobf.txt").read_text()
     login = (state / "space/guest-gottlobf/login").read_text()
-    assert "use your own API key" in (downloads / "ada.txt").read_text()
+    assert "connect your own AI provider" in (downloads / "ada.txt").read_text()
     personal = state / "space/chris.key"
     personal.write_text("dedicated")
+    foreign = base / "lab-chris.row"
+    foreign.write_text(json.dumps({"id": "foreign", "name": "lab-chris", "labels": [], "status": "running"}))
     pf("invite", "Chris", "--key", personal)
+    manifest = json.loads((state / "space/manifest.json").read_text())
+    assert manifest["sprites"]["guest-chris"]["name"] == "lab-chris-2"
+    assert json.loads(foreign.read_text())["id"] == "foreign"
+    foreign.unlink()
     pf("invite", "Chris", "--personal", fail=True)
     pf("invite", "Gottlob Finch", fail=True)
     token.write_text("rotated")
@@ -214,7 +291,13 @@ esac
     assert not (base / "orphan").exists()
     row.write_text(json.dumps({**json.loads(row.read_text()), "status": "deleting"}))
     (base / "deleting").write_text(row.name)
-    pf("remove", "ada")
+    (base / "fail-members").write_text("lab-chris-2")
+    pf("remove", "ada", fail=True)
+    assert json.loads((base / "members-lab-gottlobf").read_text()) == ["Chris", "Gottlob Frege"]
+    count = len((base / "member-updates").read_text().splitlines())
+    pf("remove", "ada")  # A retry repairs an interrupted membership update.
+    assert (base / "member-updates").read_text().splitlines()[count:] == ["lab-chris-2"]
+    assert json.loads((base / "members-lab-gottlobf").read_text()) == ["Chris", "Gottlob Frege"]
     assert not (downloads / "ada.txt").exists()
     assert (base / "isabelle-byom.worker").exists()
     pf("stop")

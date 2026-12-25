@@ -5,10 +5,43 @@ from pathlib import Path
 import json
 import os
 import re
+import subprocess
 from tempfile import NamedTemporaryFile
 from urllib.parse import unquote
 
 LIMIT = 50 * 1024 * 1024
+
+
+def shared_files(home, manifest):
+    if manifest is not None:
+        if not manifest.get("share"):
+            return {"state": "disabled"}
+        repo, ref = Path.home() / "projects.git", "HEAD"
+    else:
+        try:
+            if not (home / "share").read_text().strip():
+                return {"state": "disabled"}
+        except FileNotFoundError:
+            return {"state": "disabled"}
+        except OSError:
+            return {"state": "unavailable"}
+        repo, ref = Path("shared/.git"), "refs/proof-friends/shared"
+        if not repo.is_dir():
+            return {"state": "not_synced"}
+
+    try:
+        if manifest is None:
+            present = subprocess.run(["git", f"--git-dir={repo}", "show-ref", "--verify", "--quiet", ref],
+                                     timeout=5)
+            if present.returncode == 1:
+                return {"state": "not_synced"}
+            present.check_returncode()
+        result = subprocess.run(["git", f"--git-dir={repo}", "ls-tree", "-rz", "--name-only", ref],
+                                capture_output=True, check=True, timeout=5)
+        files = [name.decode("utf-8", errors="replace") for name in result.stdout.split(b"\0") if name]
+        return {"state": "ready", "files": files}
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "unavailable"}
 
 
 class Upload(BaseHTTPRequestHandler):
@@ -22,7 +55,16 @@ class Upload(BaseHTTPRequestHandler):
                 name = data["name" if context == manifest else "space"]
                 if not isinstance(name, str) or not name:
                     raise ValueError("Missing space name")
-                data = {"space": name}
+                host = data.get("host", "")
+                if context == manifest:
+                    members = [row.get("person") for key, row in data.get("sprites", {}).items()
+                               if key.startswith("guest-") and not row.get("pending")]
+                else:
+                    members = data.get("members", [])
+                if not isinstance(host, str) or not isinstance(members, list) or not all(isinstance(x, str) for x in members):
+                    raise ValueError("Invalid space information")
+                data = {"space": name, "host": host, "members": sorted(members, key=str.casefold),
+                        "sharing": shared_files(home, data if context == manifest else None)}
             except (OSError, ValueError, KeyError, TypeError):
                 return self.send_error(503, "Space name unavailable")
         elif self.path == "/files":

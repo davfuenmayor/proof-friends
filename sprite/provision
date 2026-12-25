@@ -14,7 +14,10 @@ if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
   # Names and notes are data, never shell code.
   remote --stdin -- python3 -c 'import json, os, pathlib, sys
 path = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "proof-friends/space-context.json"
-path.write_text(json.dumps(json.load(sys.stdin), ensure_ascii=False) + "\n")' <<< "$PF_SPACE_CONTEXT"
+data = json.load(sys.stdin)
+if path.is_file():
+    data["members"] = json.loads(path.read_text()).get("members", [])
+path.write_text(json.dumps(data, ensure_ascii=False) + "\n")' <<< "$PF_SPACE_CONTEXT"
 fi
 # shellcheck disable=SC2016
 remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
@@ -32,6 +35,10 @@ register pf-opencode --restart always -- /usr/local/bin/pf-service opencode
 register pf-terminal --restart always -- /usr/local/bin/pf-service terminal
 needs=pf-opencode,pf-terminal,pf-upload
 register pf-upload --restart always -- /usr/local/bin/pf-service upload
+if [[ ${PF_ROLE:-guest} == guest ]]; then
+  register pf-editor --restart always -- /usr/local/bin/pf-service editor
+  needs+=,pf-editor
+fi
 register http --port 8080 --needs "$needs" --restart always -- /usr/local/bin/pf-service http
 # shellcheck disable=SC2016
 password=$(remote --no-stdin -- bash -c 'cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password"')
@@ -54,6 +61,7 @@ if ! remote --no-stdin -- bash -ec '
   url=$1 username=$2
   password=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password")
   paths=(/ /api/info /api/location)
+  if [[ $3 == guest ]]; then paths+=(/editor/); fi
   for path in "${paths[@]}" /chat/ /terminal/ /upload /api/pty /terminal/ws /api/event; do
     [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w "%{http_code}" "$url$path") == 401 ]] || exit 1
   done
@@ -63,7 +71,7 @@ if ! remote --no-stdin -- bash -ec '
   # The terminal page bundles its entire client. A HEAD request verifies access.
   curl --retry 3 -fsSI --max-time 20 -u "$username:$password" -o /dev/null "$url/terminal/" || exit 1
   curl --retry 3 -fsS --max-time 20 -u "$username:$password" "$url/api/location" | jq -e ".directory == \"/workspace/projects\"" >/dev/null
-' bash "$url" "$username"; then
+' bash "$url" "$username" "${PF_ROLE:-guest}"; then
   fly sprites config update "${target[@]}" --url-auth sprite
   echo "Browser check failed. Check the http service and Caddy logs." >&2
   exit 1

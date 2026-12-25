@@ -18,8 +18,7 @@ async function open(browser, login) {
   await app.waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert(await page.locator('.brand img').evaluate(image => image.complete && image.naturalWidth > 0))
-  await page.locator('#pause').tap()
-  await page.locator('#retry').tap()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await app.waitFor()
   return page
 }
@@ -50,6 +49,11 @@ async function main() {
     const guest = await open(browser, invitation)
     assert(await guest.locator('#space').isHidden())
     assert(await guest.locator('#secret').isHidden())
+    await guest.getByRole('button', { name: 'Space', exact: true }).tap()
+    await guest.locator('#space-members').getByText(/Host:/).waitFor()
+    await guest.locator('#space-panel').getByRole('heading', { name: 'Shared files' }).waitFor()
+    await guest.getByRole('button', { name: 'Files', exact: true }).tap()
+    assert(await guest.getByRole('button', { name: 'Import files', exact: true }).isVisible())
     console.log('Mobile host, backup, invitation and guest login passed')
   } finally {
     await browser.close()

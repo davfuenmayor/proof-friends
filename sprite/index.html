@@ -126,15 +126,53 @@
     .panel-title button {
       border: 0;
     }
+    #guide {
+      background: #f7f3fc;
+    }
+    #guide .panel-title {
+      position: sticky;
+      top: -0.8rem;
+      z-index: 1;
+      background: #f7f3fc;
+    }
+    #guide .panel-title h2 {
+      font-size: 1.1rem;
+    }
+    .help-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    .help-card {
+      background: #fff;
+      border: 1px solid #e4d9ef;
+      border-radius: 0.65rem;
+      padding: 0.65rem 0.8rem;
+    }
+    .help-card h3 {
+      color: #563b82;
+      font-size: 0.95rem;
+      margin: 0 0 0.2rem;
+    }
+    .help-card p {
+      font-size: 0.9rem;
+      margin: 0;
+    }
+    #backup:not(:empty) {
+      margin-top: 0.4rem;
+    }
     #preview {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     #files-list,
+    #shared-files-list,
     #tokens-list {
       padding-left: 1.2rem;
     }
     #files-list li,
+    #shared-files-list li,
     #tokens-list li {
       overflow-wrap: anywhere;
       margin: 0.3rem 0;
@@ -175,12 +213,15 @@
         width: 165px;
       }
       nav {
-        gap: 0.3rem;
+        gap: 0.2rem;
       }
       nav button,
       nav a {
-        font-size: 0.85rem;
-        padding: 0.2rem 0.4rem;
+        font-size: 0.8rem;
+        padding: 0.2rem 0.35rem;
+      }
+      #guide {
+        max-height: 58dvh;
       }
       iframe {
         min-height: 0;
@@ -198,63 +239,108 @@
         ><span class="role" id="role" hidden>Host</span>
       </div>
       <nav>
-        <input id="files" type="file" multiple hidden />
-        <button id="upload">Upload</button
-        ><button id="list-files">Files</button>
+        <button id="space-details">Space</button>
+        <a id="editor-link" href="/editor/" target="_blank" rel="noopener">Editor ↗</a>
+        <button id="list-files">Files</button>
         <button id="secret" hidden>Tokens</button
         ><button id="space" hidden>Invitations</button>
         <button id="help">Help</button
         ><a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
-        <button id="pause" hidden>Disconnect</button
-        ><button id="retry" hidden>Reconnect</button>
       </nav>
     </header>
     <aside id="result" class="status" role="status" hidden>
       <span></span><button aria-label="Dismiss message">×</button>
     </aside>
-    <aside id="guide" hidden>
+    <aside id="guide" aria-labelledby="help-title" hidden>
       <div class="panel-title">
-        <h2>Help</h2>
+        <h2 id="help-title">Your space, at a glance</h2>
         <button data-close="guide" aria-label="Close help">×</button>
       </div>
-      <p>
-        <strong>Chat:</strong> Tell your assistant what you want. Choose a model
-        in the chat; connect your AI provider there if needed.
-      </p>
-      <p>
-        <strong>Upload:</strong> Add files (up to 50 MiB each), then ask the
-        assistant to work with them. <strong>Files:</strong> see their paths.
-        Use <strong>Terminal</strong> to view or manage files with ordinary
-        shell commands.
-      </p>
-      <p>
-        <strong>Disconnect:</strong> let your workspace sleep;
-        <strong>Reconnect:</strong> return to the same chat.
-      </p>
-      <div id="host-help" hidden>
-        <p>
-          <strong>Tokens:</strong> save and identify credentials for the host
-          assistant. <strong>Invitations:</strong> view and share a guest’s
-          login.
-        </p>
-        <p>
-          <strong>Backup:</strong> the .gpg file is an encrypted copy of the
-          space’s administrative settings, not guest projects. It opens with the
-          recovery password shown at bootstrap. Give both to the assistant on a
-          replacement host to restore the space.
-        </p>
-        <p id="backup"></p>
+      <div class="help-grid">
+        <section class="help-card">
+          <h3>Chat</h3>
+          <p>
+            Choose a model and connect an AI provider in chat if needed. Then
+            ask your assistant to help.
+          </p>
+        </section>
+        <section class="help-card">
+          <h3>Your files</h3>
+          <p>
+            Attach an image or document in chat, or use
+            <strong>Files</strong> to import files into your workspace. Ask your
+            assistant to work on them, or use <strong>Terminal</strong>.
+          </p>
+        </section>
       </div>
+      <div id="guest-help" class="help-grid">
+        <section class="help-card">
+          <h3>Proofs</h3>
+          <p>
+            Ask which provers are available, or ask your assistant to check an
+            Isabelle or Lean proof. Use <strong>Editor</strong> to view and edit
+            your workspace files. A proof check sends the selected file to the
+            prover.
+          </p>
+        </section>
+        <section class="help-card">
+          <h3>People &amp; sharing</h3>
+          <p>
+            See your fellow guests and shared files under
+            <strong>Space</strong>. Ask your assistant to share or fetch work.
+          </p>
+        </section>
+      </div>
+      <div id="host-help" class="help-grid" hidden>
+        <section class="help-card">
+          <h3>Manage the space</h3>
+          <p>
+            Ask your assistant to invite guests, add or remove provers, or
+            change settings. Guests keep their existing link when provers
+            change.
+          </p>
+        </section>
+        <section class="help-card">
+          <h3>Tokens &amp; invitations</h3>
+          <p>
+            Use <strong>Tokens</strong> to save credentials for the assistant,
+            and <strong>Invitations</strong> to share guest logins.
+          </p>
+        </section>
+        <section class="help-card">
+          <h3>Backups</h3>
+          <p>
+            Ask the assistant to create a backup, then download it here. The
+            encrypted backup contains administrative settings, not guest
+            projects. Restore it with your recovery password.
+          </p>
+          <p id="backup"></p>
+        </section>
+      </div>
+    </aside>
+    <aside id="space-panel" hidden>
+      <div class="panel-title">
+        <h2>Your space</h2>
+        <button data-close="space-panel" aria-label="Close space">×</button>
+      </div>
+      <p id="space-members">Loading space members…</p>
+      <h3>Shared files</h3>
+      <p id="shared-files-status"></p>
+      <ul id="shared-files-list"></ul>
     </aside>
     <aside id="file-panel" hidden>
       <div class="panel-title">
-        <h2>Uploaded files</h2>
+        <h2>Files</h2>
         <button data-close="file-panel" aria-label="Close files">×</button>
       </div>
       <p>
-        Tell the assistant a file name or path. For more control, open Terminal
-        and use <code>ls uploads</code> or ask the assistant.
+        Import files into your workspace (up to 50 MiB each), then tell your
+        assistant what to do. To send an attachment just for this conversation,
+        use chat.
       </p>
+      <input id="files" type="file" multiple hidden />
+      <button id="import-files">Import files</button>
+      <p>Imported files (private until shared):</p>
       <ul id="files-list"></ul>
     </aside>
     <aside id="vault" hidden>
@@ -326,7 +412,7 @@
     <script>
       const $ = (id) => document.getElementById(id),
         host = document.body.dataset.role === "host";
-      const panels = ["guide", "file-panel", "vault", "invites"],
+      const panels = ["guide", "space-panel", "file-panel", "vault", "invites"],
         preview = $("preview"),
         result = $("result");
       let selection = 0,
@@ -361,8 +447,10 @@
         .querySelectorAll("[data-close]")
         .forEach((button) => (button.onclick = () => closePanels()));
       if (host) {
+        $("editor-link").hidden = true;
         $("role").hidden = false;
         $("host-help").hidden = false;
+        $("guest-help").hidden = true;
         $("secret").hidden = $("space").hidden = false;
       }
       fetch("/space-info", { cache: "no-store" })
@@ -391,13 +479,14 @@
         });
         if (!response.ok) throw Error();
       }
-      $("upload").onclick = () => $("files").click();
+      $("import-files").onclick = () => $("files").click();
       $("files").onchange = async () => {
         const batch = batchId(),
           saved = [],
           failed = [];
-        $("upload").disabled = true;
-        status("Uploading…");
+        if (!$("files").files.length) return;
+        $("import-files").disabled = true;
+        status("Importing…");
         for (const file of $("files").files) {
           if (file.size > 50 * 1024 * 1024) {
             failed.push(file.name + " (over 50 MiB)");
@@ -413,19 +502,58 @@
         status(
           [
             saved.length
-              ? "Uploaded " +
+              ? "Imported " +
                 saved.join(", ") +
-                ". Ask the assistant to work with your latest upload."
+                ". Ask the assistant to work with your latest import."
               : "",
-            failed.length ? "Couldn’t upload " + failed.join(", ") + "." : "",
+            failed.length ? "Couldn’t import " + failed.join(", ") + "." : "",
           ].join(" "),
           15000,
         );
-        $("upload").disabled = false;
+        $("import-files").disabled = false;
         $("files").value = "";
+        await showFiles();
+        if (saved.length && !failed.length && !$("file-panel").hidden) closePanels();
       };
-      $("list-files").onclick = async () => {
-        if (!toggle("file-panel")) return;
+      async function showSpace() {
+        const list = $("shared-files-list"),
+          message = $("shared-files-status");
+        list.replaceChildren();
+        try {
+          const response = await fetch("/space-info", { cache: "no-store" });
+          if (!response.ok) throw Error();
+          const info = await response.json(),
+            sharing = info.sharing;
+          $("space-members").textContent =
+            `Host: ${info.host}. Guests: ${info.members.join(", ") || "none yet"}.`;
+          if (sharing.state === "disabled") {
+            message.textContent = "Sharing is not enabled for this space.";
+          } else if (sharing.state === "not_synced") {
+            message.textContent =
+              "Ask your assistant to fetch the shared files.";
+          } else if (sharing.state === "ready") {
+            message.textContent = host
+              ? "Published in this space."
+              : "Last checked shared files; ask your assistant to fetch the latest.";
+            for (const file of sharing.files) {
+              const li = document.createElement("li");
+              li.textContent = file;
+              list.append(li);
+            }
+            if (!sharing.files.length)
+              list.textContent = "No shared files yet.";
+          } else {
+            message.textContent = "Could not list shared files.";
+          }
+        } catch {
+          $("space-members").textContent = "Space members are unavailable.";
+          message.textContent = "Could not list shared files.";
+        }
+      }
+      $("space-details").onclick = () => {
+        if (toggle("space-panel")) showSpace();
+      };
+      async function showFiles() {
         const list = $("files-list");
         list.replaceChildren();
         try {
@@ -437,10 +565,13 @@
             li.textContent = file;
             list.append(li);
           }
-          if (!files.length) list.textContent = "No files uploaded yet.";
+          if (!files.length) list.textContent = "No files imported yet.";
         } catch {
-          list.textContent = "Could not list uploads.";
+          list.textContent = "Could not list imported files.";
         }
+      }
+      $("list-files").onclick = () => {
+        if (toggle("file-panel")) showFiles();
       };
       async function tokens() {
         const list = $("tokens-list");
@@ -558,7 +689,8 @@
       $("send").onclick = () =>
         navigator.share({ text: preview.textContent }).catch(() => {});
       $("help").onclick = async () => {
-        if (!toggle("guide") || !host) return;
+        if (!toggle("guide")) return;
+        if (!host) return;
         const info = $("backup");
         info.textContent = "";
         try {
@@ -566,7 +698,7 @@
             cache: "no-store",
           });
           if (reply.status === 404) {
-            info.textContent = "Ask the assistant to create a backup.";
+            info.textContent = "No backup yet.";
             return;
           }
           if (!reply.ok) throw Error();
@@ -575,7 +707,8 @@
           link.href = "/space/space.gpg";
           link.download = "space.gpg";
           link.textContent =
-            "Download backup · " + new Date(created * 1000).toLocaleString();
+            "Download backup · " +
+            new Date(created * 1000).toLocaleDateString();
           if (stale)
             info.append("This backup may be out of date. Ask for a new one. ");
           info.append(link);
@@ -584,9 +717,7 @@
             "Backup details unavailable. Ask the assistant to check.";
         }
       };
-      async function connect() {
-        $("pause").hidden = $("retry").hidden = true;
-        $("retry").disabled = true;
+      async function openChat() {
         status("Opening your project…");
         try {
           let response;
@@ -598,25 +729,14 @@
           if (!response?.ok) throw Error();
           const frame = document.querySelector("iframe");
           frame.hidden = false;
-          frame.src = "/chat/";
-          $("pause").hidden = false;
+          frame.src = "/chat/?directory=%2Fworkspace%2Fprojects";
           result.hidden = true;
         } catch {
-          $("retry").hidden = false;
           status(
-            "Chat is still starting or could not connect. Choose Reconnect in a moment.",
+            "Chat is still starting or unavailable. Reload the page in a moment.",
           );
-        } finally {
-          $("retry").disabled = false;
         }
       }
-      $("pause").onclick = () => {
-        $("pause").hidden = true;
-        $("retry").hidden = false;
-        document.querySelector("iframe").src = "about:blank";
-        status("Disconnected. Choose Reconnect to return to your chat.");
-      };
-      $("retry").onclick = connect;
       let welcome = false;
       try {
         welcome = host && !localStorage.getItem("pf-welcome");
@@ -630,9 +750,9 @@
             localStorage.setItem("pf-welcome", "1");
           } catch {}
           $("welcome").hidden = true;
-          connect();
+          openChat();
         };
-      } else connect();
+      } else openChat();
     </script>
   </body>
 </html>

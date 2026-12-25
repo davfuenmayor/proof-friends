@@ -4,8 +4,16 @@
 
 Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
+Paste it on one line at the prompt; token files and environment variables may
+contain spaces or line breaks.
 Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
-The host username is derived from it, just like guest usernames.
+The host username is derived from it, just like guest usernames. Interactive
+bootstrap can connect an AI API key to OpenCode and save a Fly or Hetzner
+credential under **Tokens**; select the AI model in chat and ask the assistant
+to configure the prover. Personal HPC is configured by each guest. These
+optional steps can also be done later from the browser. If connecting the AI
+key fails, bootstrap saves it under **Tokens** and the provider can be
+connected from the OpenCode interface.
 The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
 
@@ -36,6 +44,11 @@ shared repository access when enabled and each active proof destination.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
+Guests have code-server with the upstream Lean and Isabelle extensions in
+addition to OpenCode. The editor and assistant share `/workspace/projects`;
+the editor runs on the guest Sprite behind the same browser login. Local
+prover setup is optional. Proof checks through PF use configured BYOM workers.
+
 Adding or removing a prover updates existing guest workspaces. Guests keep their
 link, login and conversation; there is no need to resend their invitations.
 
@@ -63,12 +76,15 @@ Services requiring extra setup such as AWS profiles need separate configuration.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
-OpenRouter key or a JSON file with an OpenCode model ID and API key. A plain
-OpenRouter key selects `openrouter/~openai/gpt-terra-latest`; use JSON to choose
-a different model. For example, use `{"model":"openai/gpt-6.1-terra","key":"YOUR_KEY"}`.
-Bedrock also accepts `"region":"us-east-1"`. Use a separate credential
-for guests. A saved key can be copied. Confirm access with a chat
-message. The workspace test itself sends no model requests.
+OpenRouter, OpenAI or Anthropic key. PF selects the latest available GPT Terra
+for OpenRouter and OpenAI, or Claude Sonnet for Anthropic. Guests without a
+host key start with `opencode/big-pickle` when available and can connect their
+own provider. Free model availability may change.
+
+For another provider or a specific model, use a JSON file, for example
+`{"model":"openai/gpt-6.1-terra","key":"YOUR_KEY"}`. Bedrock also accepts
+`"region":"us-east-1"`. Choose an available model from OpenCode's catalog.
+Confirm access with a chat message; the workspace test sends no model requests.
 
 ### Configure proof engines
 
@@ -100,7 +116,12 @@ after expiry. Guest proofs use separate credentials.
 fly tokens create deploy --app byom --expiry 4h
 ```
 
-If you need to create an app or build an image, follow the [Lean build guide](https://github.com/davfuenmayor/lean-byom/blob/main/providers/fly/README.md)
+If you do not have an app, sign in with `fly auth login` and create one with
+`fly apps create APP --org ORG`, using an available app name and your Fly
+organization. The command above is suitable for a short test; choose a longer
+`--expiry` for ongoing administration. Fly defaults to 20 years if it is omitted.
+
+To build an image, follow the [Lean build guide](https://github.com/davfuenmayor/lean-byom/blob/main/providers/fly/README.md)
 or [Isabelle build guide](https://github.com/davfuenmayor/isabelle-byom/blob/main/providers/fly/README.md)
 in the corresponding checkout. Use an existing app with public addresses.
 Keep the full registry reference including `@sha256:` and the digest.
@@ -146,6 +167,15 @@ to support guests.
 
 ## Recovery and retirement
 
+In the host interface, ask the assistant to create a backup and download it
+from **Help**. From your computer, sign in with `fly auth login` or set
+`SPRITE_TOKEN`, then run (replace the organization and space names):
+
+```sh
+fly sprites exec -o ORG -s SPACE --no-port-forward --no-stdin -- pf-host backup
+fly sprites file pull -o ORG -s SPACE /workspace/downloads/space.gpg ./space.gpg
+```
+
 The encrypted archive covers the space directory, manifests, login files
 and managed Hetzner SSH keys. It excludes host access, chat history and
 guest and shared project data. With consent, use `pf-host export` for each
@@ -157,8 +187,8 @@ will disappear when the host is deleted.
 
 If the host is lost, bootstrap a replacement with a new name in the same
 organization. This avoids reusing the lost host’s local retry record.
-Upload the archive and use **Tokens** for the original recovery
-password. Have the assistant run `pf-host restore ARCHIVE --password-file FILE`
+Import the archive through **Files → Import files** and use **Tokens** for the
+original recovery password. Have the assistant run `pf-host restore ARCHIVE --password-file FILE`
 on the empty replacement. Remove that password file after use. Inspect
 `pf-host status`, check surviving identities and missing credentials, then run
 `pf-host resume --confirm "Original space name"` and `pf-host start`. Save a new backup

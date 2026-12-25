@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 role=${PF_ROLE:-guest}
-files=(config/{opencode-v2.json,guest-models.js} lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
+files=(config/{opencode-v2,editor-settings}.json lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
   examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png}
   examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy
   sprite/{bootstrap,service,upload.py,index.html,brand.png,personalize,Caddyfile,chat.md,share})

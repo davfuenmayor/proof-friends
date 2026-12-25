@@ -9,7 +9,7 @@ defmodule ProofFriends.ChatKey do
     with {:ok, credential} <- parse(input),
          {:ok, password} <- File.read(password_file),
          auth = "Basic " <> Base.encode64("opencode:" <> String.trim(password)),
-         [provider, model] <- String.split(credential["model"], "/", parts: 2),
+         provider = credential["provider"],
          {:ok, _} <-
            request(
              :post,
@@ -22,10 +22,10 @@ defmodule ProofFriends.ChatKey do
              true
            ),
          :ok <- configure_region(config, credential, provider, base, auth),
-         :ok <- await_model(base, auth, provider, model),
+         {:ok, model} <- await_model(base, auth, credential),
          {:ok, _} <-
            request(:patch, base <> "/api/experimental/config", auth, %{
-             agents: %{build: %{model: credential["model"]}}
+             agents: %{build: %{model: provider <> "/" <> model}}
            }) do
       :ok
     else
@@ -39,19 +39,47 @@ defmodule ProofFriends.ChatKey do
     value = String.trim(input)
 
     result =
-      if String.starts_with?(value, "sk-or-"),
-        do: {:ok, %{"model" => "openrouter/~openai/gpt-terra-latest", "key" => value}},
-        else: JSON.decode(value)
+      cond do
+        String.starts_with?(value, "sk-or-") ->
+          {:ok, %{"provider" => "openrouter", "key" => value}}
 
-    with {:ok, %{"model" => model, "key" => key} = credential} <- result,
-         true <- is_binary(model) and Regex.match?(~r/^[a-zA-Z0-9_-]+\/.+$/, model),
+        String.starts_with?(value, "sk-ant-") ->
+          {:ok, %{"provider" => "anthropic", "key" => value}}
+
+        String.starts_with?(value, "sk-") ->
+          {:ok, %{"provider" => "openai", "key" => value}}
+
+        true ->
+          JSON.decode(value)
+      end
+
+    with {:ok, %{"key" => key} = credential} <- result,
          true <- is_binary(key) and Regex.match?(~r/^\S+$/, key),
-         true <- is_nil(credential["region"]) or is_binary(credential["region"]) do
-      {:ok, credential}
+         true <- is_nil(credential["region"]) or is_binary(credential["region"]),
+         {:ok, provider, model} <- provider_model(credential) do
+      {:ok, credential |> Map.put("provider", provider) |> Map.put("model", model)}
     else
       _ -> :error
     end
   end
+
+  defp provider_model(%{"model" => model} = credential) when is_binary(model) do
+    case String.split(model, "/", parts: 2) do
+      [provider, id] when id != "" ->
+        if Regex.match?(~r/^[a-zA-Z0-9_-]+$/, provider) and
+             credential["provider"] in [nil, provider],
+           do: {:ok, provider, id},
+           else: :error
+
+      _ ->
+        :error
+    end
+  end
+
+  defp provider_model(%{"provider" => provider})
+       when provider in ["openrouter", "openai", "anthropic"], do: {:ok, provider, nil}
+
+  defp provider_model(_), do: :error
 
   defp configure_region(_config, %{"region" => nil}, _provider, _base, _auth), do: :ok
 
@@ -78,21 +106,65 @@ defmodule ProofFriends.ChatKey do
     end
   end
 
-  defp await_model(base, auth, provider, model, attempts \\ 6) do
-    id = model |> String.split("#", parts: 2) |> hd()
-
+  defp await_model(base, auth, credential, attempts \\ 6) do
     with {:ok, response} <- request(:get, base <> "/api/model", auth, nil),
          {:ok, catalog} <- JSON.decode(response),
-         true <-
-           Enum.any?(catalog["data"] || [], &(&1["providerID"] == provider and &1["id"] == id)) do
-      :ok
+         {:ok, model} <- choose_model(catalog["data"] || [], credential) do
+      {:ok, model}
     else
       _ when attempts > 1 ->
         Process.sleep(1000)
-        await_model(base, auth, provider, model, attempts - 1)
+        await_model(base, auth, credential, attempts - 1)
 
       _ ->
         :error
+    end
+  end
+
+  defp choose_model(models, %{"provider" => provider, "model" => model}) do
+    available =
+      models
+      |> Enum.filter(&(&1["providerID"] == provider and &1["enabled"] != false))
+      |> Enum.map(& &1["id"])
+      |> Enum.filter(&is_binary/1)
+
+    selected =
+      cond do
+        is_binary(model) ->
+          if hd(String.split(model, "#", parts: 2)) in available, do: model
+
+        provider == "openrouter" and "~openai/gpt-terra-latest" in available ->
+          "~openai/gpt-terra-latest"
+
+        provider == "openrouter" ->
+          latest(available, ~r/^openai\/gpt-(\d+)(?:\.(\d+))?-terra$/)
+
+        provider == "openai" ->
+          latest(available, ~r/^gpt-(\d+)(?:\.(\d+))?-terra$/)
+
+        provider == "anthropic" ->
+          latest(available, ~r/^claude-sonnet-(\d+)(?:-(\d+))?$/)
+
+        true ->
+          nil
+      end
+
+    if selected, do: {:ok, selected}, else: :error
+  end
+
+  defp latest(ids, pattern) do
+    ids
+    |> Enum.flat_map(fn id ->
+      case Regex.run(pattern, id, capture: :all_but_first) do
+        [major, minor] -> [{String.to_integer(major), String.to_integer(minor), id}]
+        [major] -> [{String.to_integer(major), 0, id}]
+        _ -> []
+      end
+    end)
+    |> Enum.max(fn -> nil end)
+    |> case do
+      {_, _, id} -> id
+      nil -> nil
     end
   end
 

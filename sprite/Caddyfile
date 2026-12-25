@@ -8,6 +8,13 @@
     BROWSER_USERNAME BROWSER_PASSWORD_HASH
   }
 
+  #guest redir /editor /editor/
+  #guest handle_path /editor/* {
+  #guest   reverse_proxy 127.0.0.1:4097 {
+  #guest     header_up -Authorization
+  #guest   }
+  #guest }
+
   redir /terminal /terminal/
   handle /terminal/* {
     reverse_proxy 127.0.0.1:7682 {
