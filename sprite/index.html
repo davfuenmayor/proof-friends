@@ -125,10 +125,46 @@
         <h3>Remote provers</h3>
         <p id="prover-note" hidden>Saved configuration. Ask the assistant to check current availability.</p>
         <ul id="provers"></ul>
+        <a id="isabelle-lesson" href="https://github.com/davfuenmayor/isabelle_elixir/blob/main/livebooks/byom/Remote.livemd"
+           target="_blank" rel="noopener" hidden>Explore remote Isabelle sessions ↗</a>
         <h3>Shared files</h3>
         <button id="refresh" hidden>Refresh shared files</button>
         <p id="shared-files-status" role="status"></p>
         <ul id="shared-files-list"></ul>
+        <section id="math-tools" hidden aria-labelledby="math-title">
+          <h3 id="math-title" tabindex="-1">Mathematical tools</h3>
+          <p>These run in your workspace on demand. Copy a question into chat or ask your own.</p>
+          <details>
+            <summary><strong>Clingo</strong> · Find solutions and counterexamples</summary>
+            <p>Use Clingo to colour a five-cycle. Why do two colours fail, and how can three work?</p>
+            <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/modeling/01-graphs-and-sets.livemd">Graphs and sets</a>
+          </details>
+          <details>
+            <summary><strong>Egglog</strong> · Simplify expressions</summary>
+            <p>Use Egglog to simplify (x + 0) × 1. Show how the order of the rewrites affects the intermediate expressions.</p>
+            <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/01-basics.livemd">Equality saturation</a>
+          </details>
+          <details>
+            <summary><strong>SWI-Prolog</strong> · Explore relations and search for proofs</summary>
+            <p>If A implies B and B implies C, how can a prover in SWI-Prolog show that A implies C? Walk me through the search.</p>
+            <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd">Proof search</a>
+          </details>
+          <details>
+            <summary><strong>Rudof</strong> · Query knowledge graphs</summary>
+            <p>Use Rudof to build a small graph of theorems and their dependencies. Which lemmas do two theorems have in common?</p>
+            <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/sparql.livemd">SPARQL queries</a>
+          </details>
+          <h3>Try an investigation</h3>
+          <p>Start locally. If Isabelle is configured, you can also check the general proof.</p>
+          <details>
+            <summary>Can a function that undoes itself lose information?</summary>
+            <p>Run the Involutions example with Clingo and Egglog. Explain the jump from three points to a general proof. Check it with Isabelle if available.</p>
+          </details>
+          <details>
+            <summary>Can a course require itself indirectly?</summary>
+            <p>Run the Prerequisites example with Rudof and SWI-Prolog. Show both routes and explain when a cycle is impossible. Check the theorem with Isabelle if available.</p>
+          </details>
+        </section>
       </aside>
       <aside id="file-panel" hidden>
         <div class="panel-title">
@@ -214,6 +250,7 @@
         <p id="available"></p>
         <p id="welcome-hint">Tell your assistant what you’d like to work on.</p>
         <button class="primary" id="begin">Open chat</button>
+        <button id="explore" aria-controls="space-panel" hidden>Explore mathematical tools</button>
       </section>
       <aside id="startup" class="status" role="status" hidden>
         <span></span>

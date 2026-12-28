@@ -10,7 +10,7 @@ if [[ ${1:-} == --workspace ]]; then
   [[ $(curl --retry 5 --retry-connrefused -sS -o /dev/null -w '%{http_code}' "$base/") == 401 ]]
   curl --retry 5 --retry-connrefused -fsS -u "$2:$(cat "$config/browser-password")" "$base/api/location" |
     jq -e '.directory == "/workspace/projects"' >/dev/null
-  [[ -s $HOME/.local/lib/proof-friends/provers.md ]]
+  for guide in provers tools; do [[ -s $HOME/.local/lib/proof-friends/$guide.md ]]; done
   extensions=$(code-server --list-extensions)
   for plugin in leanprover.lean4 yfprojects.vscode-isabelle rocq-prover.vsrocq hol4developers.hol4-vscode; do
     grep -Fxiq "$plugin" <<< "$extensions" || { echo "Missing editor extension: $plugin" >&2; exit 1; }

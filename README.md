@@ -23,6 +23,18 @@ check proofs and show you exactly what the prover verified.
 For provider sign-in, follow OpenCode’s instructions. Your workspace
 saves the connection. Your provider bills your account for paid usage.
 
+### Explore mathematical tools
+
+Choose **Explore mathematical tools** on the welcome page or open **Space**
+later. Pick a question, copy it into chat and ask the assistant to try it.
+Clingo searches for finite solutions, Egglog rewrites expressions, SWI-Prolog
+explores relations and Rudof queries knowledge graphs. Your workspace downloads
+each tool on first use.
+
+[Try two investigations](examples/README.md#mathematical-investigations)
+even if your host hasn’t connected a prover. With Isabelle, you can also
+check the general arguments behind them.
+
 ### Try a proof
 
 Your workspace starts empty. If Lean is available, ask in chat.

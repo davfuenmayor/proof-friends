@@ -195,6 +195,15 @@ iframe {
   object-fit: contain;
   border-radius: 0.6rem;
 }
+#welcome button { margin: 0.4rem 0.15rem; }
+#math-title { scroll-margin-top: 4rem; }
+#math-tools details { border-bottom: 1px solid #e6daf7; padding: 0.25rem 0; }
+#math-tools summary {
+  padding: 0.65rem 0;
+  color: #563b82;
+  cursor: pointer;
+}
+#math-tools button { margin: 0.4rem 0.75rem 0.4rem 0; }
 #welcome h1 { font-size: clamp(1.4rem, 4vw, 2rem); overflow-wrap: anywhere; }
 #welcome p {
   overflow-wrap: anywhere;

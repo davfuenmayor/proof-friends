@@ -259,6 +259,21 @@ python3 test/uploads.py
 shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke test/update
 ```
 
+To check the [mathematical tools guide](../sprite/tools.md), run
+`python3 test/tools.py` from the checkout. This downloads Clingo, Egglog,
+SWI-Prolog and Rudof on first use. It runs the guide’s examples and both investigations
+in temporary directories. Guest setup installs only the guide. The assistant
+loads each library on demand.
+
+To check the examples and their formal proofs on a guest with Isabelle, run
+the following from the checkout on your computer. Replace `GUEST` with
+the guest Sprite name. This can wake the guest and its Isabelle worker.
+
+```sh
+fly sprites exec -s GUEST --no-port-forward --stdin -- bash -c \
+  'python3 - "$HOME/.local/lib/proof-friends/tools.md" --isabelle' < test/tools.py
+```
+
 With Playwright and Chromium, `node test/interface.cjs` checks the mobile
 interface locally without credentials.
 

@@ -90,7 +90,7 @@ EXTENSIONS
     git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
   fi
   install -m644 sprite/chat.md "$config/AGENTS.md"
-  cp -r examples sprite/provers.md "$lib/"
+  cp -r examples sprite/{provers,tools}.md "$lib/"
   pf-guest status
 fi
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html

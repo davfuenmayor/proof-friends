@@ -36,11 +36,12 @@ for role in guest host; do
   sed "s@/workspace/projects@$HOME/projects@g" sprite/bootstrap > check
   # shellcheck disable=SC1091,SC2317
   (tar(){ :; }; sha256sum(){ cat >/dev/null; }; source ./check)
-  if [[ $role == guest ]]; then
-    cmp sprite/provers.md "$lib/provers.md"
-  else
-    cmp sprite/provers.md "$HOME/proof-friends/sprite/provers.md"
-  fi
+  target=$lib
+  if [[ $role == host ]]; then target="$HOME/proof-friends/sprite"; fi
+  for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
+  examples=$lib/examples
+  if [[ $role == host ]]; then examples="$HOME/proof-friends/examples"; fi
+  diff -r "$root/examples/investigations" "$examples/investigations"
   cd "$root"
   if [[ $step == 0 ]]; then
     echo '[]' | PF_SHARE=git://example PF_SPACE_CONTEXT='{"space":"abc"}' REFRESH_ONLY=1 sprite/provision example

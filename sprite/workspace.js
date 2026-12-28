@@ -62,6 +62,25 @@ if (host) {
   $("host-help").hidden = false;
   $("guest-help").hidden = true;
   $("secret").hidden = $("space").hidden = false;
+} else {
+  $("explore").hidden = $("math-tools").hidden = false;
+  $("explore").onclick = () => {
+    if ($("space-panel").hidden) $("space-details").click();
+    $("math-title").focus();
+    $("math-title").scrollIntoView({ block: "start" });
+  };
+  for (const example of document.querySelectorAll("#math-tools details")) {
+    const button = document.createElement("button");
+    button.textContent = "Copy question";
+    button.onclick = () => copyText(example.querySelector("p").textContent, button);
+    const link = example.querySelector("a");
+    if (link) {
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent += " ↗";
+    }
+    example.querySelector("p").after(button);
+  }
 }
 const engines = { isabelle: "Isabelle", lean: "Lean" };
 function orient(info) {
@@ -185,6 +204,7 @@ function showPeople(info) {
   $("progress").textContent = info.progress || "";
 }
 function showProvers(info) {
+  $("isabelle-lesson").hidden = host || !info.provers?.some(p => p.engine === "isabelle");
   const list = $("provers");
   list.replaceChildren();
   for (const { engine, provider, version, name, state } of info.provers || []) {
@@ -227,8 +247,12 @@ async function showSpace(refreshed = false) {
     $("space-members").textContent = "Space information unavailable. Reopen Space to retry.";
     $("guests").replaceChildren();
     $("provers").replaceChildren();
+    $("isabelle-lesson").hidden = true;
     list.replaceChildren();
     message.textContent = "Could not list shared files.";
+  } finally {
+    if (document.activeElement === $("math-title"))
+      $("math-title").scrollIntoView({ block: "start" });
   }
 }
 $("space-details").onclick = () => {
@@ -429,14 +453,15 @@ $("space").onclick = async () => {
   }
 };
 async function copyText(value, button) {
+  if (button.textContent === "Copied") return;
   const label = button.textContent, current = selection;
   try {
     await navigator.clipboard.writeText(value);
     if (current !== selection) return;
     button.textContent = "Copied";
-    setTimeout(() => { if (current === selection) button.textContent = label; }, 1800);
+    setTimeout(() => { if (button.textContent === "Copied") button.textContent = label; }, 1800);
   } catch {
-    status("Copy unavailable. Select the text in the invitation instead.");
+    status("Copy unavailable. Select the text and copy it manually.");
   }
 }
 $("copy").onclick = () => copyText(preview.textContent, $("copy"));

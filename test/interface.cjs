@@ -3,9 +3,9 @@ const { chromium } = require('playwright')
 const { readFileSync } = require('node:fs')
 const assert = require('node:assert/strict')
 
-async function check(browser, role) {
+async function check(browser, role, width = 375) {
   const page = await browser.newPage({
-    viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true
+    viewport: { width, height: 720 }, hasTouch: true, isMobile: true
   })
   page.setDefaultTimeout(5000)
   const html = readFileSync('sprite/index.html', 'utf8').replace('data-role="guest"', 'data-role="' + role + '"')
@@ -51,6 +51,31 @@ async function check(browser, role) {
   await page.locator('#welcome img').evaluate(image => image.decode())
   await page.getByText(role === 'guest' ? 'Welcome, Ada!' : 'Welcome, Katherine!').waitFor()
   if (role === 'guest') assert.match(await page.innerText('#welcome'), /Katherine.*math-friends.*Isabelle and Lean/s)
+  if (role === 'guest') {
+    info.sharing = { state: 'ready', files: Array.from({length: 20}, (_, i) => 'File' + i + '.lean') }
+    await page.tap('#explore')
+    await page.waitForSelector('#provers li')
+    await page.waitForSelector('#isabelle-lesson')
+    await page.waitForSelector('#shared-files-list li')
+    assert(await page.locator('#math-title').evaluate(title => {
+      const box = title.getBoundingClientRect()
+      return box.top >= document.querySelector('#space-panel .panel-title').getBoundingClientRect().bottom && box.bottom <= innerHeight
+    }))
+    const examples = page.locator('#math-tools details')
+    assert.equal(await examples.count(), 6)
+    assert.equal(await page.locator('#math-tools a[target="_blank"]').count(), 4)
+    for (const example of await examples.all()) {
+      await example.locator('summary').tap()
+      await example.getByRole('button', { name: 'Copy question' }).tap()
+      assert.equal(await page.evaluate(() => window.copied), await example.locator('p').textContent())
+      await example.locator('summary').tap()
+    }
+    await page.keyboard.press('Escape')
+    assert(await page.isVisible('#welcome'))
+    assert(!refreshed)
+  } else {
+    assert(await page.isHidden('#explore'))
+  }
   assert.equal(chatRequests, 0)
   assert.equal(await page.getAttribute('iframe', 'src'), null)
   await page.tap('#begin')
@@ -78,6 +103,11 @@ async function check(browser, role) {
     await page.reload()
     await page.waitForSelector('iframe[src]')
     assert(await page.isHidden('#welcome'))
+    info.provers = []
+    await page.tap('#space-details')
+    await page.getByText('No remote prover configured yet.').waitFor()
+    assert(await page.isHidden('#isabelle-lesson'))
+    assert(await page.isVisible('#math-tools'))
     return
   }
   info.progress = 'Setting up a workspace…'
@@ -116,7 +146,8 @@ async function main() {
   const browser = await chromium.launch()
   try {
     for (const role of ['guest', 'host']) await check(browser, role)
-    console.log('Mobile interface checks passed')
+    await check(browser, 'guest', 1280)
+    console.log('Workspace interface checks passed')
   } finally {
     await browser.close()
   }
