@@ -111,9 +111,12 @@ See [host recovery](docs/PROVISIONING.md#recovery-and-retirement) if the origina
 
 ## I want to host a space
 
-Use a computer once to create the space. Then manage it from a browser.
-Each guest gets a separate workspace. To do mathematics yourself, invite
-yourself as a guest. Keep the host login for administration.
+**Bootstrap:** use a computer once to create the space.
+**Administration:** use the host Sprite in a browser to invite guests,
+add or remove provers and manage the space whenever needed, including on
+mobile. Each guest gets a separate workspace.
+**Invite yourself as a guest to do mathematics.** Your host login gives
+you administrative access, so keep it private.
 
 You can start without a paid AI subscription. Guests choose their own AI
 access or the host can provide an AI key. Fly charges for the computers
@@ -142,10 +145,10 @@ cd proof-friends
 bin/pf-host bootstrap
 ```
 
-Enter a space name, your Sprites token and your name. Press **Enter** at
-**Add optional keys now?** to finish setup without an AI or prover key.
-You can add these later in the browser. If you already have keys, choose
-**y** to save them now. Saving a prover credential creates no workers.
+Enter a space name, your Sprites token and your name when prompted. Paste the
+token on one line; extra spaces are fine. You can optionally connect an AI
+provider and save a Fly or Hetzner credential now, or add them later in the
+host interface. A saved prover credential does not create a worker.
 
 Your name becomes your host login (for example, Chris → `chris`, Ada Lovelace
 → `adal`) and is shared with your guests’ assistants. The space name is
@@ -162,15 +165,16 @@ the host Sprite name.
 
 ### Invite yourself first
 
-Open your host link and sign in. Choose **Copy request**, then
-**Open host chat**. Paste the request and choose **Send**. The assistant will help you
-create and test your first guest workspace. Select the **ProofFriends logo**
-to return to Welcome.
+Open your host link and sign in. **Tokens** lists the credentials you gave
+during bootstrap. OpenRouter and OpenAI use the latest available GPT Terra,
+Anthropic uses the latest Claude Sonnet. Without a key, hosts and guests start with Big Pickle when available.
 
-**Tokens** lists saved credentials. Without an AI key, chat starts with
-Big Pickle when available. You can connect another provider in chat.
-The assistant asks before sharing a saved key with a guest. Anyone who
-receives a key can spend its credits.
+When you invite someone, the assistant asks before sharing your AI key.
+Guests who receive it can spend its credits. They can also use their own
+provider. Try this in chat, replacing Ada with your name.
+
+> Invite me as Ada with my own AI access. Test my
+> workspace. Ask me before creating anything billable.
 
 1. Follow setup progress in **Space**. Under **Invitations**, select your
    name and username. Copy the full invitation or just the link, username

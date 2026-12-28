@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shlex
 import shutil
 import subprocess
@@ -446,7 +447,7 @@ os.replace(tmp, path)''', payload=payload)
                 require(info.get("kind") == "AI provider", "Choose an AI provider key under Tokens")
                 target = self.dir / key / "chat.key"
                 target.parent.mkdir(exist_ok=True)
-                save(target, clean_token(source.read_text()))
+                save(target, trim(source.read_text()))
                 source = target
             guest.data["key"] = str(source)
         elif args.personal:
@@ -600,24 +601,33 @@ os.replace(tmp, path)''', payload=payload)
             print("Managed resources retired. The host and borrowed resources remain.")
 
 
-def clean_token(value):
-    # Some clipboard sources include escaped line endings. Preserve the space in FlyV1 tokens.
-    return re.sub(r"(?:\\[rn]|\s)+$", "", value.lstrip())
+def trim(value):
+    # Strip pasted line endings (including literal \r and \n) only at the edges.
+    return re.sub(r"^(?:\\[rn]|[\s\ufeff])+|(?:\\[rn]|[\s\ufeff])+$", "", value)
+
+
+def answer(prompt):
+    # Ignore blank lines already queued by a paste, but keep the next answer.
+    while sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:
+        value = trim(input())
+        if value:
+            return value
+    return trim(input(prompt))
 
 
 def bootstrap_context(token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
     prompted = not token and token_file is None
     if prompted:
-        print("A Sprites token lets this space manage cloud workspaces in your Fly organization.")
+        print("I need a Sprites token to create and manage the cloud computers for your space.")
         print("After 'fly auth login', get one with 'fly tokens create sprites'.", flush=True)
     while True:
         if prompted:
             try:
-                token = getpass.getpass("Sprites token (paste one line, input hidden): ")
+                token = getpass.getpass("Sprites token (one line): ")
             except (EOFError, KeyboardInterrupt):
                 raise ValueError("No Sprites token provided") from None
-        token = "".join(clean_token(token or "").split())
+        token = "".join(trim(token or "").split())
         if not token:
             message = "Supply a Sprites token"
         else:
@@ -682,15 +692,12 @@ def wizard_credentials():
     # Scripted bootstrap remains noninteractive beyond the required fields.
     if not sys.stdin.isatty():
         return {}
-    print("\nYou can connect AI and remote provers later in the browser.")
-    if input("Add optional keys now? [y/N] ").strip().lower() not in ("y", "yes"):
-        return {}
     print("\n── AI for your host assistant ──")
     print("Without a key, the host starts with Big Pickle when available. Connect another AI provider now or later in the browser.")
     print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Another API-key provider  0. Later")
-    print("For a subscription or cloud sign-in, choose Later and connect in chat.")
+    print("Later, connect in chat or save a key under Tokens. Subscription and cloud IAM sign-ins use chat.")
     while True:
-        choice = input("AI provider [0]: ").strip() or "0"
+        choice = answer("AI provider [0]: ") or "0"
         if choice in ("0", "1", "2", "3", "4"):
             break
         print("Choose 0, 1, 2, 3 or 4.")
@@ -698,10 +705,10 @@ def wizard_credentials():
     if choice != "0":
         provider = {"1": "openrouter", "2": "openai", "3": "anthropic"}.get(choice)
         if not provider:
-            provider = input("OpenCode provider ID (or Enter to do this later): ").strip()
+            provider = answer("OpenCode provider ID (or Enter to do this later): ")
         if provider:
             require(re.fullmatch(r"[a-zA-Z0-9_-]+", provider), "Invalid provider ID")
-            key = clean_token(getpass.getpass("AI API key (or Enter to do this later): "))
+            key = trim(getpass.getpass("AI API key (or Enter to do this later): "))
             if key:
                 credentials["ai"] = {"provider": provider, "key": key}
 
@@ -710,23 +717,23 @@ def wizard_credentials():
     print("1. Fly  2. Hetzner  3. Personal HPC/Slurm (experimental)  0. Later")
     print("You can also provide credentials later using Tokens in the host interface.")
     while True:
-        choice = input("Where might you run provers? [0]: ").strip() or "0"
+        choice = answer("Where might you run provers? [0]: ") or "0"
         if choice in ("0", "1", "2", "3"):
             break
         print("Choose 0, 1, 2 or 3.")
     if choice == "1":
         print("Fly uses an existing app and an app-scoped deploy token.")
-        app = input("Fly app name (or Enter to do this later): ").strip()
+        app = answer("Fly app name (or Enter to do this later): ")
         if app:
             require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", app), "Use a valid Fly app name")
             print(f"Create a token (valid for 4 hours) with: {shlex.join(['fly', 'tokens', 'create', 'deploy', '--app', app, '--expiry', '4h'])}")
-            token = clean_token(getpass.getpass("Fly deploy token (or Enter to do this later): "))
+            token = trim(getpass.getpass("Fly deploy token (or Enter to do this later): "))
             if token:
                 credentials["byom"] = {"kind": "Fly", "purpose": f"BYOM app {app}", "token": token}
     elif choice == "2":
         print("Hetzner uses a project API token with read and write access.")
         print("In your Hetzner Cloud project, open Security → API tokens to create one.")
-        token = clean_token(getpass.getpass("Hetzner project token (or Enter to do this later): "))
+        token = trim(getpass.getpass("Hetzner project token (or Enter to do this later): "))
         if token:
             credentials["byom"] = {"kind": "Hetzner", "purpose": "BYOM project", "token": token}
     elif choice == "3":
@@ -736,7 +743,7 @@ def wizard_credentials():
 
 def ask(prompt, supplied, validate):
     while True:
-        value = supplied if supplied is not None else input(prompt).strip()
+        value = supplied if supplied is not None else answer(prompt)
         try:
             validate(value)
             return value
@@ -750,16 +757,25 @@ def bootstrap(args):
     require(not HOST.exists(), "Use the host browser to manage this space. Bootstrap runs on your own computer.")
     for tool in ("bash", "tar"):
         require(shutil.which(tool), f"Install {tool} before starting setup.")
-    print("ProofFriends · Set up a space")
-    print("A space brings guests together to share files and use the provers you choose.")
-    rules = "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit."
-    if args.name is None:
-        print(rules, "For example, math-club.")
+    print(r"""
+ ____                  __ _____     _                _
+|  _ \ _ __ ___   ___ / _|  ___| __(_) ___ _ __   __| |___
+| |_) | '__/ _ \ / _ \ |_| |_ | '__| |/ _ \ '_ \ / _` / __|
+|  __/| | | (_) | (_) |  _|  _|| |  | |  __/ | | | (_| \__ \
+|_|   |_|  \___/ \___/|_| |_|  |_|  |_|\___|_| |_|\__,_|___/
+                         ( ^_^ )
+""", flush=True)
+    print("Let’s set up your space. I’ll ask for a few details; the optional keys can wait.")
+    print("\n── Your space ──")
+    if not args.name:
+        print("A space brings your guests together with shared files and the provers you choose.", flush=True)
+        print("Choose 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit.", flush=True)
 
     def check_name(value):
-        require(re.fullmatch(SPACE_NAME, value), rules)
+        require(re.fullmatch(SPACE_NAME, value), "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit")
 
     name = ask("Space name: ", args.name, check_name)
+    print("\n── Sprites access (required) ──", flush=True)
     org, taken = bootstrap_context(args.token)
     base = bootstrap_dir(org, name)
     while name in taken and not (base / "manifest.json").exists():
@@ -771,10 +787,10 @@ def bootstrap(args):
     if (base / "manifest.json").exists():
         space = Space(base)
         require(space.data["name"] == name, "Use a different space name")
-        require(not args.host_name or args.host_name.strip() == space.data["host"], "Use the original host name when retrying")
+        require(not args.host_name or args.host_name == space.data["host"], "Use the original host name when retrying")
     else:
         if not args.host_name:
-            print("Guests see your name. It also determines your host username.")
+            print("\nYour name is used for your login and to introduce you to your guests.", flush=True)
 
         def check_person(person):
             require(person and len(person) <= 100 and person.isprintable(), "Enter your name or a nickname on one line.")
@@ -787,20 +803,16 @@ def bootstrap(args):
     if host.data.get("id") and host.inspect() == "destroyed":
         command = shlex.join([sys.argv[0], "delete-host", name])
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
-    print(f"Space {name} · Fly organization {org} · Host login {username(space.data['host'])}")
-    print("Fly bills for Sprite usage. Guests and remote provers are added separately.")
     credentials = wizard_credentials()
     print(f"\n── Creating {host.name} in {org} ──", flush=True)
-    print("Preparing the host workspace. This may take a few minutes.", flush=True)
+    print("Preparing the host and its tools; this may take a few minutes.", flush=True)
     host.install("host")
-    print("Checking your browser login…", flush=True)
     host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
     login = (base / "host/login").read_text()
     metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name, label=host.data["label"],
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
     payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"], credentials=credentials)
-    print("Preparing invitations and prover tools…", flush=True)
     result = json.loads(host.exec("pf-host", "_init", payload=json.dumps(payload)))
     lines = login.splitlines()
     print(f"\n── Host administration: {name} ──")
@@ -816,12 +828,10 @@ def bootstrap(args):
         print("AI key saved under Tokens, but setup was incomplete. Check the provider and model in chat.")
     if credentials.get("byom"):
         print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
-    print("Save the host link, username and password above.")
-    print("Next, open the URL and choose Open host chat. You can invite yourself to try the guest experience.")
 
 
 def save_inbox(kind, purpose, token):
-    token = clean_token(token)
+    token = trim(token)
     folder = HOME / "inbox"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for metadata in folder.glob("[a-f0-9]" * 8 + ".json"):
@@ -861,7 +871,7 @@ def initialize():
     ai = credentials.get("ai")
     status = None
     if ai:
-        ai["key"] = clean_token(ai["key"])
+        ai["key"] = trim(ai["key"])
         save_inbox("AI provider", ai["provider"], ai["key"])
         status = connect_host_ai(ai)
     print(json.dumps({"ai": status}))
@@ -870,9 +880,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     boot = commands.add_parser("bootstrap", help="Create a space host from this computer")
-    boot.add_argument("name", nargs="?")
+    boot.add_argument("name", nargs="?", type=trim)
     boot.add_argument("--token", type=Path)
-    boot.add_argument("--host-name", help="Your name (used to create your host login)")
+    boot.add_argument("--host-name", type=trim, help="Your name (used to create your host login)")
 
     commands.add_parser("status", help="List space resources without waking them")
     commands.add_parser("test", help="Check a guest workspace and its proof engines").add_argument("name")

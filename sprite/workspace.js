@@ -52,9 +52,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closePanels();
 });
 if (host) {
-  $("begin").textContent = "Open host chat";
-  $("welcome-hint").textContent = "Ask host chat to invite guests or set up provers.";
-  $("copy-invite-request").onclick = () => copyText($("first-invite").textContent, $("copy-invite-request"));
+  $("begin").textContent = "Open administration chat";
+  $("welcome-hint").textContent = "Tell your assistant who you’d like to invite and what they’d like to work on.";
   $("editor-link").hidden = $("livebook-link").hidden = true;
   $("prover-note").hidden = false;
   $("role").textContent = "Host";
@@ -90,15 +89,7 @@ function orient(info) {
   document.title = `${info.space} · ProofFriends${host ? " host" : ""}`;
   const person = host ? info.host : info.guest;
   $("welcome-title").textContent = person ? `Welcome, ${person}!` : `Welcome to ${info.space}`;
-  if (host) {
-    $("invited-by").textContent = `You’re hosting ${info.space}.`;
-    const first = info.guests?.length === 0;
-    $("first-invite").hidden = $("copy-invite-request").hidden = !first;
-    $("welcome-hint").textContent = first
-      ? "To try your space as a guest, copy this request, open host chat and send it."
-      : "Ask host chat to invite guests or set up provers. For your own maths, invite yourself as a guest.";
-    return;
-  }
+  if (host) return;
   $("invited-by").textContent = info.host
     ? `${info.host} invited you to ${info.space}.`
     : `You’re in ${info.space}.`;
@@ -540,7 +531,7 @@ $("home").onclick = () => {
   result.hidden = frame.hidden = true;
   $("welcome").hidden = false;
   $("welcome").scrollTop = 0;
-  if (frame.hasAttribute("src")) $("begin").textContent = host ? "Return to host chat" : "Return to chat";
+  if (frame.hasAttribute("src")) $("begin").textContent = host ? "Return to administration chat" : "Return to chat";
   $("begin").focus({ preventScroll: true });
   refreshWelcome();
 };

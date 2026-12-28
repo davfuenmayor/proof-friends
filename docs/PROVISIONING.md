@@ -4,10 +4,9 @@
 
 Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
-Paste it on one line at the prompt. Token files and environment variables may
-contain spaces or line breaks. Supply your name with `--host-name "Ada Lovelace"`
-or enter it when asked. Interactive setup skips optional keys by default.
-Scripted setup skips those prompts entirely.
+Paste it on one line at the prompt; token files and environment variables may
+contain spaces or line breaks.
+Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
 The host username is derived from it, just like guest usernames.
 Bootstrap lists all supplied credentials under **Tokens**. It connects the
 host AI key using the [same defaults as guests](#chat-credentials). For other

@@ -18,8 +18,6 @@ async function check(browser, role, width = 375) {
       { engine: 'lean', version: '4.26.0', provider: 'hetzner' }],
     sharing: { state: 'not_synced' }
   }
-  const guests = info.guests
-  if (role === "host") info.guests = []
   const uploads = []
   await page.route('**/*', route => {
     const req = route.request()
@@ -81,9 +79,8 @@ async function check(browser, role, width = 375) {
     assert(!refreshed)
   } else {
     assert(await page.isHidden('#explore'))
-    await page.tap('#copy-invite-request')
-    assert.equal(await page.evaluate(() => window.copied), await page.textContent('#first-invite'))
-    info.guests = guests
+    assert.equal(await page.innerText('#begin'), 'Open administration chat')
+    assert.match(await page.innerText('#welcome-hint'), /who you’d like to invite/)
   }
   assert.equal(chatRequests, 0)
   assert.equal(await page.getAttribute('iframe', 'src'), null)
@@ -108,7 +105,6 @@ async function check(browser, role, width = 375) {
   await page.waitForSelector('#welcome')
   assert(await page.isHidden('iframe'))
   assert(await page.isHidden('#guide'))
-  await page.waitForSelector('#copy-invite-request', {state:'hidden'})
   await page.tap('#begin')
   assert(await page.isVisible('iframe'))
   assert.equal(await chat.evaluate(() => window.draft), 'unsent')

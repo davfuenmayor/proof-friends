@@ -197,13 +197,6 @@ iframe {
   object-fit: contain;
   border-radius: 0.6rem;
 }
-#welcome #first-invite {
-  max-width: 46ch;
-  padding: 0.6rem;
-  background: #f1eafa;
-  border-radius: 0.6rem;
-}
-[data-role="host"] #welcome img { max-height: 28dvh; }
 #welcome button { margin: 0.4rem 0.15rem; }
 #math-title { scroll-margin-top: 4rem; }
 #math-tools details { border-bottom: 1px solid #e6daf7; padding: 0.25rem 0; }
