@@ -1,4 +1,4 @@
-"""Receive browser uploads behind the workstation's authenticated Caddy route."""
+"""Handle workspace requests behind the authenticated Caddy route."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,14 +8,35 @@ import shutil
 import os
 import re
 import subprocess
-from threading import Lock
+from threading import Lock, Thread
+from socket import create_connection
 from tempfile import NamedTemporaryFile, TemporaryDirectory, TemporaryFile
 from urllib.parse import quote, unquote
 
 LIMIT = 50 * 1024 * 1024
 imports = Lock()
 sync = Lock()
+livebook_lock = Lock()
 home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
+
+
+def run_livebook():
+    try:
+        with (home / "livebook.log").open("w") as log:
+            subprocess.run(["pf-service", "livebook"], stdin=subprocess.DEVNULL,
+                           stdout=log, stderr=subprocess.STDOUT)
+    finally:
+        livebook_lock.release()
+
+
+def livebook_state(start=False):
+    try:
+        with create_connection(("127.0.0.1", 4098), timeout=1):
+            return "ready"
+    except OSError:
+        if start and livebook_lock.acquire(blocking=False):
+            Thread(target=run_livebook, daemon=True).start()
+        return "starting" if livebook_lock.locked() else "stopped"
 
 
 def import_file(temp, folder, name, batch):
@@ -172,7 +193,9 @@ class Upload(BaseHTTPRequestHandler):
                 self.end_headers()
                 shutil.copyfileobj(stream, self.wfile)
             return
-        if self.path in ("/space-info", "/space-info?summary"):
+        if self.path == "/pf-livebook" and not (home / "host.json").exists():
+            data = livebook_state()
+        elif self.path in ("/space-info", "/space-info?summary"):
             manifest = home / "space/manifest.json"
             context = manifest if manifest.is_file() else home / "space-context.json"
             try:
@@ -214,6 +237,9 @@ class Upload(BaseHTTPRequestHandler):
                              "purpose": info.get("purpose", "")})
         else:
             return self.send_error(404)
+        self.reply(data)
+
+    def reply(self, data):
         body = json.dumps(data).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -233,6 +259,10 @@ class Upload(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self.path == "/pf-livebook":
+            if (home / "host.json").exists() or self.headers.get("X-PF-Start") != "1":
+                return self.send_error(403)
+            return self.reply(livebook_state(start=True))
         if self.path == "/refresh-shared":
             if (home / "host.json").exists() or self.headers.get("X-PF-Refresh") != "1":
                 return self.send_error(403)

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Opening Livebook · ProofFriends</title>
+  <link rel="stylesheet" href="/workspace.css" />
+  <body>
+    <main id="welcome">
+      <h1>Livebook</h1>
+      <p role="status">Opening your notebooks…</p>
+      <div><button class="primary" hidden>Retry</button></div>
+    </main>
+    <script>
+      const message = document.querySelector("p"), retry = document.querySelector("button");
+      async function launch() {
+        retry.hidden = true;
+        message.textContent = "Opening your notebooks…";
+        try {
+          const path = decodeURIComponent(location.hash.slice(1));
+          const file = /^(uploads|shared)\/.+\.livemd$/i.test(path) && !path.split("/").includes("..");
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const response = await fetch("/pf-livebook", {
+              method: attempt ? "GET" : "POST", headers: { "X-PF-Start": "1" },
+              cache: "no-store", signal: AbortSignal.timeout(15000)
+            });
+            if (!response.ok) break;
+            const state = await response.json();
+            if (state === "ready") {
+              const query = new URLSearchParams({ path: "/workspace/projects/" + path });
+              location.replace(file ? "/livebook/open?" + query : "/livebook/");
+              return;
+            }
+            if (state !== "starting") break;
+            message.textContent = "Starting Livebook…";
+            await new Promise(resolve => setTimeout(resolve, 400));
+          }
+        } catch {}
+        message.textContent = "Couldn’t open Livebook. Retry or ask your assistant to check the Livebook log.";
+        retry.hidden = false;
+      }
+      retry.onclick = launch;
+      launch();
+    </script>
+  </body>
+</html>

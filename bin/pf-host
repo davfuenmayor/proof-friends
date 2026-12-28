@@ -683,16 +683,16 @@ def clean_token(value):
     return re.sub(r"(?:\\[rn]|\s)+$", "", value.lstrip())
 
 
-def bootstrap_context(name, token_file):
+def bootstrap_context(token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
     prompted = not token and token_file is None
     if prompted:
-        print("I need a Sprites token to create and manage the cloud computers for your space.")
+        print("A Sprites token lets this space manage cloud workspaces in your Fly organization.")
         print("After 'fly auth login', get one with 'fly tokens create sprites'.", flush=True)
     while True:
         if prompted:
             try:
-                token = getpass.getpass("Sprites token (one line): ")
+                token = getpass.getpass("Sprites token (paste one line, input hidden): ")
             except (EOFError, KeyboardInterrupt):
                 raise ValueError("No Sprites token provided") from None
         token = "".join(clean_token(token or "").split())
@@ -706,8 +706,8 @@ def bootstrap_context(name, token_file):
             except subprocess.TimeoutExpired:
                 raise ValueError("Could not check Sprites access. Check your connection and try again.") from None
             if result.returncode == 0:
-                org = json.loads(result.stdout)["org"]["name"]
-                return org, HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+                data = json.loads(result.stdout)
+                return data["org"]["name"], {row["name"] for row in data["sprites"]}
             if not re.search(r"authentication|unauthori[sz]ed|forbidden|\b40[13]\b", result.stderr, re.I):
                 raise ValueError("Could not check Sprites access. Check your connection and try again.")
             message = "Sprites token not accepted or lacks access. Check it or run 'fly tokens create sprites' for a new one"
@@ -716,8 +716,13 @@ def bootstrap_context(name, token_file):
         print(message + ". Try again.", file=sys.stderr, flush=True)
 
 
+def bootstrap_dir(org, name):
+    return HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+
+
 def update_space(args):
-    org, state = bootstrap_context(args.name, args.token)
+    org, _ = bootstrap_context(args.token)
+    state = bootstrap_dir(org, args.name)
     require((state / "host/login").is_file(), "Run update on the computer used to bootstrap this space")
     space = Space(state)
     require(space.data["name"] == args.name and space.plan["org"] == org, "Wrong space")
@@ -727,7 +732,8 @@ def update_space(args):
 
 
 def delete_host(args):
-    org, state = bootstrap_context(args.name, args.token)
+    org, _ = bootstrap_context(args.token)
+    state = bootstrap_dir(org, args.name)
     if state.exists():
         space = Space(state)
         host = space.sprite("host")
@@ -754,10 +760,13 @@ def wizard_credentials():
     # Scripted bootstrap remains noninteractive beyond the required fields.
     if not sys.stdin.isatty():
         return {}
+    print("\nYou can connect AI and remote provers later in the browser.")
+    if input("Add optional keys now? [y/N] ").strip().lower() not in ("y", "yes"):
+        return {}
     print("\n── AI for your host assistant ──")
     print("Without a key, the host starts with Big Pickle when available. Connect another AI provider now or later in the browser.")
     print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Another API-key provider  0. Later")
-    print("Later, connect in chat or save a key under Tokens. Subscription and cloud IAM sign-ins use chat.")
+    print("For a subscription or cloud sign-in, choose Later and connect in chat.")
     while True:
         choice = input("AI provider [0]: ").strip() or "0"
         if choice in ("0", "1", "2", "3", "4"):
@@ -803,55 +812,73 @@ def wizard_credentials():
     return credentials
 
 
+def ask(prompt, supplied, validate):
+    while True:
+        value = supplied if supplied is not None else input(prompt).strip()
+        try:
+            validate(value)
+            return value
+        except ValueError as error:
+            if supplied is not None:
+                raise
+            print(error)
+
+
 def bootstrap(args):
-    print(r"""
- ____                  __ _____     _                _
-|  _ \ _ __ ___   ___ / _|  ___| __(_) ___ _ __   __| |___
-| |_) | '__/ _ \ / _ \ |_| |_ | '__| |/ _ \ '_ \ / _` / __|
-|  __/| | | (_) | (_) |  _|  _|| |  | |  __/ | | | (_| \__ \
-|_|   |_|  \___/ \___/|_| |_|  |_|  |_|\___|_| |_|\__,_|___/
-                         ( ^_^ )
-""", flush=True)
-    print("Let’s set up your space. I’ll ask for a few details; the optional keys can wait.")
-    print("\n── Your space ──")
-    if not args.name:
-        print("A space brings your guests together with shared files and the provers you choose.", flush=True)
-        print("Choose 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit.", flush=True)
-    name = args.name or input("Space name: ").strip()
-    require(re.fullmatch(SPACE_NAME, name),
-            "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit")
-    require(not HOST.exists(), "Bootstrap from a separate computer")
-    print("\n── Sprites access (required) ──", flush=True)
-    org, base = bootstrap_context(name, args.token)
+    require(not HOST.exists(), "Use the host browser to manage this space. Bootstrap runs on your own computer.")
+    for tool in ("bash", "tar"):
+        require(shutil.which(tool), f"Install {tool} before starting setup.")
+    print("ProofFriends · Set up a space")
+    print("A space brings guests together to share files and use the provers you choose.")
+    rules = "Use 1–50 lowercase letters, digits or hyphens, starting and ending with a letter or digit."
+    if args.name is None:
+        print(rules, "For example, math-club.")
+
+    def check_name(value):
+        require(re.fullmatch(SPACE_NAME, value), rules)
+
+    name = ask("Space name: ", args.name, check_name)
+    org, taken = bootstrap_context(args.token)
+    base = bootstrap_dir(org, name)
+    while name in taken and not (base / "manifest.json").exists():
+        message = f"‘{name}’ is already in use in {org}. Choose a different space name."
+        require(args.name is None, message)
+        print(message)
+        name = ask("Space name: ", None, check_name)
+        base = bootstrap_dir(org, name)
     if (base / "manifest.json").exists():
         space = Space(base)
         require(space.data["name"] == name, "Use a different space name")
         require(not args.host_name or args.host_name.strip() == space.data["host"], "Use the original host name when retrying")
     else:
         if not args.host_name:
-            print("\nYour name is used for your login and to introduce you to your guests.", flush=True)
-        person = (args.host_name or input("Your name: ")).strip()
-        # A pasted newline followed by Enter can leave an empty line queued.
-        while not person and not args.host_name:
-            person = input("Your name: ").strip()
-        require(person and len(person) <= 100 and all(c.isprintable() for c in person), "Supply your name on one line")
-        username(person)
+            print("Guests see your name. It also determines your host username.")
+
+        def check_person(person):
+            require(person and len(person) <= 100 and person.isprintable(), "Enter your name or a nickname on one line.")
+            username(person)
+
+        person = ask("Your name: ", args.host_name, check_person)
         space = Space(base, dict(version=1, name=name, host=person, owner="pf-" + secrets.token_hex(12),
                                  sprites={}, workers={}, plan=dict(org=org, workers={}, endpoints=[])))
     host = space.sprite("host", name)
     if host.data.get("id") and host.inspect() == "destroyed":
         command = shlex.join([sys.argv[0], "delete-host", name])
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
+    print(f"Space {name} · Fly organization {org} · Host login {username(space.data['host'])}")
+    print("Fly bills for Sprite usage. Guests and remote provers are added separately.")
     credentials = wizard_credentials()
     print(f"\n── Creating {host.name} in {org} ──", flush=True)
-    print("Preparing the host and its tools; this may take a few minutes.", flush=True)
+    print("Preparing the host workspace. This may take a few minutes.", flush=True)
     host.install("host")
+    print("Checking your browser login…", flush=True)
     host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
     login = (base / "host/login").read_text()
     metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name, label=host.data["label"],
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
     payload = dict(host=metadata, manifest=setup, token=os.environ["SPRITE_TOKEN"], credentials=credentials)
+    print("Preparing invitations and prover tools…", flush=True)
     result = json.loads(host.exec("pf-host", "_init", payload=json.dumps(payload)))
     lines = login.splitlines()
     print(f"\n── Host administration: {name} ──")
@@ -869,7 +896,8 @@ def bootstrap(args):
         print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
     print("\n── Recovery ──")
     print("Recovery password:", result["recovery"])
-    print("Save this password for recovery. See Help in the host interface for details.")
+    print("Save the login and recovery password above. Only the login is needed in the browser.")
+    print("Next, open the URL and choose Open host chat. You can invite yourself to try the guest experience.")
 
 
 def save_inbox(kind, purpose, token):
@@ -964,8 +992,13 @@ def main():
     if len(sys.argv) == 2 and sys.argv[1] in ("_init", "_retired", "_update_guests"):
         commands.add_parser(sys.argv[1])
     args = parser.parse_args()
+    if args.action in ("bootstrap", "update", "delete-host"):
+        require(shutil.which("fly"), "The fly command is missing. Install the Fly CLI at https://fly.io/docs/flyctl/install/ and check that 'fly version' works.")
     if args.action == "bootstrap":
-        return bootstrap(args)
+        try:
+            return bootstrap(args)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f"{Path(error.cmd[0]).name} failed. Repeat bootstrap here with the same space name to resume.") from None
     if args.action == "_init":
         return initialize()
 
@@ -1024,6 +1057,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("Setup interrupted. You can retry the same command.")
     except subprocess.CalledProcessError as e:
         sys.exit(f"{Path(e.cmd[0]).name} failed ({e.returncode}). State unconfirmed. Keep the manifest and retry.")
     except BlockingIOError:

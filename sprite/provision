@@ -45,6 +45,12 @@ if [[ ${PF_ROLE:-guest} == guest ]]; then
   needs+=,pf-editor
 fi
 register http --port 8080 --needs "$needs" --restart always -- /usr/local/bin/pf-service http
+# Re-registering an unchanged command can leave the old routes and upload handler running.
+if [[ ${PF_UPDATE:-0} == 1 ]]; then
+  for service in pf-upload http; do
+    fly sprites services restart "${target[@]}" "$service" >/dev/null
+  done
+fi
 # shellcheck disable=SC2016
 password=$(remote --no-stdin -- bash -c 'cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password"')
 [[ -n "$password" ]]
@@ -66,7 +72,7 @@ if ! remote --no-stdin -- bash -ec '
   url=$1 username=$2
   password=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password")
   paths=(/ /workspace.css /workspace.js /api/info /api/location)
-  if [[ $3 == guest ]]; then paths+=(/editor/); fi
+  if [[ $3 == guest ]]; then paths+=(/editor/ /pf-livebook /notebook.html); fi
   for path in "${paths[@]}" /chat/ /terminal/ /upload /api/pty /terminal/ws /api/event; do
     [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w "%{http_code}" "$url$path") == 401 ]] || exit 1
   done

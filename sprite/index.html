@@ -7,7 +7,7 @@
   <body data-role="guest">
     <header>
       <div class="brand">
-        <div class="logo">
+        <button class="logo" id="home" aria-label="Show welcome page" title="Welcome">
           <img src="/brand.png" alt="ProofFriends" />
           <!-- Host mascot from the group illustration, over the arrow only. -->
           <svg aria-hidden="true" viewBox="112 65 390 405">
@@ -16,7 +16,7 @@
             </clipPath>
             <image href="/welcome.png" width="1536" height="1024" clip-path="url(#mascot)" />
           </svg>
-        </div>
+        </button>
         <span
           class="space-name"
           id="space-name"
@@ -26,22 +26,16 @@
       </div>
       <nav aria-label="Workspace">
         <button id="space-details" aria-controls="space-panel">Space</button>
-        <a id="editor-link" href="/editor/" target="_blank" rel="noopener">Editor ↗</a>
         <button id="list-files" aria-controls="file-panel">Files</button>
         <button id="secret" aria-controls="vault" hidden>Tokens</button>
         <button id="space" aria-controls="invites" hidden>Invitations</button>
         <button id="help" aria-controls="guide">Help</button>
-        <button id="more" aria-controls="tools" aria-label="More tools" title="More tools">•••</button>
+        <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+        <a id="editor-link" href="/editor/" target="_blank" rel="noopener">Editor ↗</a>
+        <a id="livebook-link" href="/notebook.html" target="_blank" rel="noopener">Livebook ↗</a>
       </nav>
     </header>
     <main>
-      <aside id="tools" hidden>
-        <div class="panel-title">
-          <h2>More tools</h2>
-          <button data-close="tools" aria-label="Close tools">×</button>
-        </div>
-        <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
-      </aside>
       <aside id="result" class="status" role="status" hidden>
         <span></span><button aria-label="Dismiss message">×</button>
       </aside>
@@ -55,7 +49,7 @@
             <h3>Chat</h3>
             <p>
               Choose a model and connect an AI provider in chat if needed. Then
-              ask your assistant to help.
+              ask your assistant to help. Select the ProofFriends logo to return to Welcome.
             </p>
           </section>
           <section class="help-card">
@@ -63,7 +57,7 @@
             <p>
               Attach an image or document in chat, or use
               <strong>Files</strong> to import files into your workspace. Ask your
-              assistant to work on them, or open <strong>••• → Terminal</strong>.
+              assistant to work on them, or open <strong>Terminal</strong>.
             </p>
           </section>
         </div>
@@ -75,6 +69,11 @@
               for Lean, Isabelle, Rocq or HOL4. For batch checks, BYOM sends
               Lean or Isabelle files to a remote prover one at a time.
             </p>
+          </section>
+          <section class="help-card">
+            <h3>Notebooks</h3>
+            <p>Use <strong>Livebook</strong> to run Elixir cells in your workspace.
+              Open imported or shared <code>.livemd</code> files directly from Files or Space.</p>
           </section>
           <section class="help-card">
             <h3>People &amp; sharing</h3>
@@ -249,6 +248,8 @@
         <p id="invited-by"></p>
         <p id="available"></p>
         <p id="welcome-hint">Tell your assistant what you’d like to work on.</p>
+        <p id="first-invite" hidden>Invite me as a guest with my own AI access. Test my workspace and show me where to find my invitation.</p>
+        <button id="copy-invite-request" hidden>Copy request</button>
         <button class="primary" id="begin">Open chat</button>
         <button id="explore" aria-controls="space-panel" hidden>Explore mathematical tools</button>
       </section>

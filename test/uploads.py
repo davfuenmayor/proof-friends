@@ -64,6 +64,8 @@ with TemporaryDirectory() as root:
         assert send("../escape") == 400
         assert send("Proof.lean", batch="../escape") == 400
         home = Path(root) / "proof-friends"
+        assert request("GET", "/pf-livebook") == (200, b'"stopped"')
+        assert request("POST", "/pf-livebook")[0] == 403
         assert send("token", b"key", token=True) == 403
         assert request("GET", "/tokens")[0] == 404
         assert request("DELETE", "/tokens/aaaaaaaa", {"X-PF-Token": "1"})[0] == 404
@@ -164,6 +166,7 @@ with TemporaryDirectory() as root:
         assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"]}
         assert request("GET", "/download/shared/published.lean") == (200, b"remote change")
         (home / "host.json").touch()
+        assert request("POST", "/pf-livebook", {"X-PF-Start": "1"})[0] == 403
         assert request("POST", "/refresh-shared", refresh)[0] == 403
         with (home / "space.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

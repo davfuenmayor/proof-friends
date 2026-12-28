@@ -8,6 +8,23 @@
     BROWSER_USERNAME BROWSER_PASSWORD_HASH
   }
 
+  #guest handle /notebook.html {
+  #guest   root * /usr/local/share/proof-friends
+  #guest   file_server
+  #guest }
+  #guest handle /pf-livebook {
+  #guest   reverse_proxy 127.0.0.1:8091 {
+  #guest     header_up -Authorization
+  #guest   }
+  #guest }
+  #guest redir /livebook /livebook/
+  #guest handle_path /livebook/* {
+  #guest   reverse_proxy 127.0.0.1:4098 {
+  #guest     header_up -Authorization
+  #guest     header_up X-Forwarded-Proto https
+  #guest   }
+  #guest }
+
   #guest redir /editor /editor/
   #guest handle_path /editor/* {
   #guest   reverse_proxy 127.0.0.1:4097 {

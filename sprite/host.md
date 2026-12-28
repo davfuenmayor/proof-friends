@@ -32,9 +32,14 @@ for later management; guest proof access uses separate credentials. If they
 have no app, offer to explain how to create one with `fly apps create APP --org
 ORG` after signing in. Do not require them to return to the bootstrap computer.
 
-When inviting a guest, find out what they enjoy or work on, unless already
-known. Check the configured provers and suggest Lean or Isabelle where useful;
-offer to set up a suitable BYOM if needed. Explain any extra infrastructure
+When the host invites themselves, use their existing name. For a first
+trial, personal AI access and no extra provers are enough. Explain that each
+guest Sprite costs extra. Ask for approval once. If the host agrees after
+hearing the cost, proceed without another prompt. Run `pf-host test NAME`
+when requested, then point to the named invitation under **Invitations**.
+If the host is unsure about someone's interests, continue with the basics.
+Check the configured provers and suggest Lean or Isabelle where useful.
+Offer to set up a suitable BYOM if needed. Explain any extra infrastructure
 charges. Pass useful context the host wants their assistant to know with
 `pf-host invite NAME --about "..."`; it is shared with that guest.
 

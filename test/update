@@ -19,7 +19,16 @@ cat > "$tmp/bin/caddy" <<'STUB'
 #!/bin/bash
 if [[ $1 == hash-password ]]; then echo fakehash; fi
 STUB
-for tool in sudo curl code-server mix pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
+cat > "$tmp/bin/mix" <<'STUB'
+#!/bin/bash
+set -eu
+if [[ $1 == escript.install ]]; then
+  mkdir -p "$MIX_HOME/escripts"
+  ln -s /bin/true "$MIX_HOME/escripts/livebook" # A second install would fail.
+fi
+STUB
+chmod +x "$tmp/bin/mix"
+for tool in sudo curl code-server pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
 chmod +x "$tmp/bin/fly" "$tmp/bin/caddy"
 for role in guest host; do
  export PF_ROLE=$role HOME="$tmp/$role" XDG_CONFIG_HOME="$tmp/$role/conf"
@@ -36,8 +45,14 @@ for role in guest host; do
   sed "s@/workspace/projects@$HOME/projects@g" sprite/bootstrap > check
   # shellcheck disable=SC1091,SC2317
   (tar(){ :; }; sha256sum(){ cat >/dev/null; }; source ./check)
-  target=$lib
-  if [[ $role == host ]]; then target="$HOME/proof-friends/sprite"; fi
+  if [[ $role == host ]]; then
+    target="$HOME/proof-friends/sprite"
+    test ! -e "$lib/livebook"
+  else
+    target=$lib
+    test -x "$lib/livebook"
+    test -s sprite/notebook.html
+  fi
   for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
   examples=$lib/examples
   if [[ $role == host ]]; then examples="$HOME/proof-friends/examples"; fi

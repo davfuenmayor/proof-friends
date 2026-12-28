@@ -4,9 +4,10 @@
 
 Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
-Paste it on one line at the prompt; token files and environment variables may
-contain spaces or line breaks.
-Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
+Paste it on one line at the prompt. Token files and environment variables may
+contain spaces or line breaks. Supply your name with `--host-name "Ada Lovelace"`
+or enter it when asked. Interactive setup skips optional keys by default.
+Scripted setup skips those prompts entirely.
 The host username is derived from it, just like guest usernames.
 Bootstrap lists all supplied credentials under **Tokens**. It connects the
 host AI key using the [same defaults as guests](#chat-credentials). For other
@@ -15,6 +16,14 @@ Fly and Hetzner setup can wait until you need a prover. Each guest configures
 personal HPC access.
 The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
+
+## Guest notebooks
+
+Guest setup builds Livebook 0.19.13 alongside the editor. Updates reuse the
+installed version. Opening a notebook starts one loopback server per guest,
+behind the existing browser login at `/livebook/`. It shares the guest’s
+project files and can invoke `pf-guest`. Closing a tab leaves sessions running.
+Save work and use Livebook’s **Shut Down** before updating the space.
 
 ## Update a space
 
@@ -282,9 +291,11 @@ configured provers. This can wake workers; it does not send a chat message.
 The browser tests need Playwright and Chromium on the test computer. Supply
 private files containing the host login and the guest invitation. The first
 test emulates a mobile browser and uses the guest username; the second sends
-a model request and may incur charges.
+a model request and may incur charges. The third imports and evaluates a notebook
+and shuts down Livebook. Use a disposable guest for that test.
 
 ```sh
 node test/mobile.cjs HOST_LOGIN_FILE GUEST_USERNAME
 node test/browser.cjs GUEST_INVITATION_FILE
+node test/livebook.cjs GUEST_INVITATION_FILE
 ```

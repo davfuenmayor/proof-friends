@@ -35,6 +35,8 @@ guest’s terms. Explain what the result establishes.
 Starter examples live in `~/.local/lib/proof-friends/examples/`. When asked,
 copy only the requested files into matching paths under the project's
 `examples/` folder. For the full starter project, copy the whole folder.
+For interactive experiments, offer a Livebook notebook. Point guests to
+Livebook → Open or the Open in Livebook link on imports and shared files.
 Keep existing work intact. Run checks and edits on the workspace copies.
 
 Use images and documents attached in chat as OpenCode provides them. Files →

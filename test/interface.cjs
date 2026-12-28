@@ -18,6 +18,8 @@ async function check(browser, role, width = 375) {
       { engine: 'lean', version: '4.26.0', provider: 'hetzner' }],
     sharing: { state: 'not_synced' }
   }
+  const guests = info.guests
+  if (role === "host") info.guests = []
   const uploads = []
   await page.route('**/*', route => {
     const req = route.request()
@@ -30,7 +32,7 @@ async function check(browser, role, width = 375) {
       case '/space-info': return route.fulfill({ json: info })
       case '/refresh-shared':
         refreshed = true
-        info.sharing = { state: 'ready', files: ['Edited.lean'], edited: ['Edited.lean'] }
+        info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd'], edited: ['Edited.lean'] }
         return route.fulfill({ status: 204 })
       case '/space/people.json': return route.fulfill({ json: ['ada', 'chris'] })
       case '/space/ada.txt': return route.fulfill({ body: 'ProofFriends chat: https://ada.example/\nUsername: ada\nPassword: example\n' + 'Long invitation\n'.repeat(30) })
@@ -75,6 +77,9 @@ async function check(browser, role, width = 375) {
     assert(!refreshed)
   } else {
     assert(await page.isHidden('#explore'))
+    await page.tap('#copy-invite-request')
+    assert.equal(await page.evaluate(() => window.copied), await page.textContent('#first-invite'))
+    info.guests = guests
   }
   assert.equal(chatRequests, 0)
   assert.equal(await page.getAttribute('iframe', 'src'), null)
@@ -87,6 +92,25 @@ async function check(browser, role, width = 375) {
   await page.tap('#retry')
   await page.waitForSelector('iframe[src^="/chat/"]')
   assert(await page.isHidden('#startup'))
+  const checks = chatRequests
+  const chat = page.frames()[1]
+  await chat.evaluate(() => window.draft = 'unsent')
+  await page.tap('#help')
+  await page.getByRole('button', { name: 'Show welcome page' }).tap()
+  await page.waitForSelector('#welcome')
+  assert(await page.isHidden('iframe'))
+  assert(await page.isHidden('#guide'))
+  await page.waitForSelector('#copy-invite-request', {state:'hidden'})
+  await page.tap('#begin')
+  assert(await page.isVisible('iframe'))
+  assert.equal(await chat.evaluate(() => window.draft), 'unsent')
+  assert.equal(chatRequests, checks)
+  const apps = page.locator('nav a:visible')
+  assert.deepEqual(await apps.allTextContents(), role === 'guest'
+    ? ['Terminal ↗', 'Editor ↗', 'Livebook ↗'] : ['Terminal ↗'])
+  assert(await apps.evaluateAll(links => links.every(link =>
+    link.target === '_blank' && link.rel === 'noopener' &&
+    link.offsetTop === links[0].offsetTop && link.getBoundingClientRect().right <= innerWidth)))
   if (role === 'guest') {
     const rect = await page.locator('iframe').boundingBox()
     await page.tap('#space-details')
@@ -98,12 +122,17 @@ async function check(browser, role, width = 375) {
     await page.tap('#refresh')
     await page.waitForSelector('a[href="/published/shared/Edited.lean"]')
     assert.match(await page.innerText('#shared-files-list'), /Local changes/)
+    assert.equal(await page.getByText('Open in Livebook').getAttribute('href'),
+      '/notebook.html#shared/Proof%20notes.livemd')
     await page.keyboard.press('Escape')
     assert(await page.isHidden('#space-panel'))
     await page.reload()
     await page.waitForSelector('iframe[src]')
     assert(await page.isHidden('#welcome'))
     info.provers = []
+    await page.tap('#home')
+    await page.getByText('Ask your host to connect', { exact: false }).first().waitFor()
+    await page.tap('#begin')
     await page.tap('#space-details')
     await page.getByText('No remote prover configured yet.').waitFor()
     assert(await page.isHidden('#isabelle-lesson'))

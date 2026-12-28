@@ -13,15 +13,15 @@ Ask for the exact statement and any assumptions the corrected proof uses.
 Each check saves the submitted text and result under `.pf/checks/` beside
 the file. The examples below use both engines. Skip any that your host hasn’t configured.
 
-If you run Livebook separately on the guest Sprite, you can also use
-[Remote proof checks](Checks.livemd) and [Save proof reports](SaveReports.livemd).
-The standard browser workspace includes chat and a terminal.
+After copying the starter project, choose **Livebook → Open**.
+In `examples/`, open [Remote proof checks](Checks.livemd) or
+[Save proof reports](SaveReports.livemd). Evaluate the cells in order.
 
 ## Mathematical investigations
 
 Open **Space → Mathematical tools** and copy an investigation question into
 chat. The assistant can bring in just that example. To run it yourself, open
-**More tools → Terminal** and run the commands below from `examples/`.
+**Terminal** and run the commands below from `examples/`.
 Each script fetches its own dependencies. The final Isabelle step is optional.
 
 ### Can a function that undoes itself lose information?

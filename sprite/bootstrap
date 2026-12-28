@@ -51,6 +51,21 @@ if [[ $PF_ROLE == host ]]; then
   sed -i 's/^  #host /  /' sprite/Caddyfile
   sudo install -d -o "$(id -un)" /workspace/downloads
 else
+  sudo install -Dm644 sprite/notebook.html /usr/local/share/proof-friends/notebook.html
+  # Build once alongside the editor, outside the guest's own Mix installation.
+  (
+    version=0.19.13
+    export MIX_HOME="$lib/livebook-$version"
+    if [[ ! -x "$MIX_HOME/escripts/livebook" ]]; then
+      mkdir -p "$MIX_HOME"
+      cd "$MIX_HOME"
+      quiet mix local.hex --if-missing --force
+      quiet mix local.rebar --force
+      quiet mix escript.install hex livebook "$version" --force
+    fi
+    ln -sfn "$MIX_HOME/escripts/livebook" "$lib/livebook"
+  ) &
+  notebook=$!
   # The editor uses the same project files and browser login as chat.
   editor=4.151.0
   if [[ ! -x /opt/code-server-$editor-linux-amd64/bin/code-server ]]; then
@@ -91,6 +106,7 @@ EXTENSIONS
   fi
   install -m644 sprite/chat.md "$config/AGENTS.md"
   cp -r examples sprite/{provers,tools}.md "$lib/"
+  wait "$notebook"
   pf-guest status
 fi
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html

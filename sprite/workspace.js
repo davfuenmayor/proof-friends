@@ -48,15 +48,14 @@ document
   .querySelectorAll("[data-close]")
   .forEach((button) => (button.onclick = () => closePanels()));
 closePanels();
-$("more").onclick = () => toggle("tools");
-$("tools").querySelector("a").onclick = () => closePanels();
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closePanels();
 });
 if (host) {
-  $("begin").textContent = "Open administration chat";
-  $("welcome-hint").textContent = "Tell your assistant who you’d like to invite and what they’d like to work on.";
-  $("editor-link").hidden = true;
+  $("begin").textContent = "Open host chat";
+  $("welcome-hint").textContent = "Ask host chat to invite guests or set up provers.";
+  $("copy-invite-request").onclick = () => copyText($("first-invite").textContent, $("copy-invite-request"));
+  $("editor-link").hidden = $("livebook-link").hidden = true;
   $("prover-note").hidden = false;
   $("role").textContent = "Host";
   $("host-help").hidden = false;
@@ -91,7 +90,15 @@ function orient(info) {
   document.title = `${info.space} · ProofFriends${host ? " host" : ""}`;
   const person = host ? info.host : info.guest;
   $("welcome-title").textContent = person ? `Welcome, ${person}!` : `Welcome to ${info.space}`;
-  if (host) return;
+  if (host) {
+    $("invited-by").textContent = `You’re hosting ${info.space}.`;
+    const first = info.guests?.length === 0;
+    $("first-invite").hidden = $("copy-invite-request").hidden = !first;
+    $("welcome-hint").textContent = first
+      ? "To try your space as a guest, copy this request, open host chat and send it."
+      : "Ask host chat to invite guests or set up provers. For your own maths, invite yourself as a guest.";
+    return;
+  }
   $("invited-by").textContent = info.host
     ? `${info.host} invited you to ${info.space}.`
     : `You’re in ${info.space}.`;
@@ -105,7 +112,10 @@ async function spaceInfo(path = "/space-info?summary") {
   if (!response.ok) throw Error();
   return response.json();
 }
-spaceInfo().then(orient).catch(() => ($("space-name").textContent = "Space unavailable"));
+function refreshWelcome() {
+  spaceInfo().then(orient).catch(() => ($("space-name").textContent = "Space unavailable"));
+}
+refreshWelcome();
 const batchId = () => crypto.randomUUID().replaceAll("-", "");
 async function uploadFile(batch, name, body, extra = {}) {
   const response = await fetch("/upload", {
@@ -181,6 +191,14 @@ function addFile(list, label, path, sharing = {}) {
     link.textContent = text;
     link.setAttribute("aria-label", text + " " + label);
     actions.append(link);
+  }
+  if (!host && !removed && path.toLowerCase().endsWith(".livemd")) {
+    const notebook = document.createElement("a");
+    notebook.href = "/notebook.html#" + file;
+    notebook.target = "_blank";
+    notebook.rel = "noopener";
+    notebook.textContent = "Open in Livebook ↗";
+    actions.append(notebook);
   }
   if (edited) item.append(removed ? " · Deleted locally" : " · Local changes");
   if (!removed) download("download", edited ? "Download my copy" : "Download");
@@ -498,6 +516,7 @@ $("help").onclick = async () => {
       "Backup details unavailable. Ask the assistant to check.";
   }
 };
+const frame = document.querySelector("iframe");
 async function openChat() {
   const startup = $("startup"), message = startup.querySelector("span");
   startup.hidden = false;
@@ -512,8 +531,7 @@ async function openChat() {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     if (!response?.ok) throw Error();
-    const frame = document.querySelector("iframe");
-    frame.hidden = false;
+    frame.hidden = !$("welcome").hidden;
     frame.src = "/chat/?directory=%2Fworkspace%2Fprojects";
     startup.hidden = true;
   } catch {
@@ -522,17 +540,27 @@ async function openChat() {
   }
 }
 $("retry").onclick = openChat;
-let welcome = true;
-try {
-  welcome = !localStorage.getItem("pf-welcome");
-} catch {}
-if (welcome) {
+$("home").onclick = () => {
+  closePanels(false);
+  result.hidden = frame.hidden = true;
   $("welcome").hidden = false;
-  $("begin").onclick = () => {
-    try {
-      localStorage.setItem("pf-welcome", "1");
-    } catch {}
-    $("welcome").hidden = true;
-    openChat();
-  };
-} else openChat();
+  $("welcome").scrollTop = 0;
+  if (frame.hasAttribute("src")) $("begin").textContent = host ? "Return to host chat" : "Return to chat";
+  $("begin").focus({ preventScroll: true });
+  refreshWelcome();
+};
+$("begin").onclick = () => {
+  try {
+    localStorage.setItem("pf-welcome", "1");
+  } catch {}
+  $("welcome").hidden = true;
+  if (frame.hasAttribute("src")) frame.hidden = false;
+  else if ($("startup").hidden) openChat();
+  else if (!$("retry").hidden) $("retry").focus();
+};
+let returning = false;
+try {
+  returning = !!localStorage.getItem("pf-welcome");
+} catch {}
+if (returning) openChat();
+else $("welcome").hidden = false;

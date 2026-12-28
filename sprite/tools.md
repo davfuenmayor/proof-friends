@@ -9,6 +9,14 @@ on the guest Sprite. `Mix.install` downloads and caches dependencies on first us
 Use a fresh directory outside any Mix project. Keep solver runs bounded. A setup failure or timeout
 says nothing about the mathematics.
 
+## Notebooks
+
+Livebook opens in `/workspace/projects`. For a repeatable experiment, put
+`Mix.install` in the notebook setup cell and keep the computation in separate
+cells. Use `examples/Checks.livemd` and `examples/SaveReports.livemd` with
+their companion proof files for remote checks. If startup fails, inspect
+`~/.config/proof-friends/livebook.log`.
+
 ## Guided investigations
 
 The two questions in **Space → Mathematical tools** refer to the pairs

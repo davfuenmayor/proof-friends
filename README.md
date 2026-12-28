@@ -14,6 +14,7 @@ check proofs and show you exactly what the prover verified.
    your invitation. Keep the invitation private.
 2. The welcome page shows who invited you and which remote provers are
    configured. Choose **Open chat**. Your next visit goes straight to OpenCode.
+   Select the **ProofFriends logo** to revisit Welcome without losing your chat.
    Use its model selector to choose a model and connect an AI provider if needed. Providers include
    OpenRouter, OpenAI, Anthropic and others. If your host supplied a key,
    a model is selected for you. You can choose another model.
@@ -34,6 +35,17 @@ each tool on first use.
 [Try two investigations](examples/README.md#mathematical-investigations)
 even if your host hasn’t connected a prover. With Isabelle, you can also
 check the general arguments behind them.
+
+### Work in a notebook
+
+**Terminal**, **Editor** and **Livebook** each open in a new tab and share your
+project files. Choose **Livebook** to start a notebook.
+For an imported or shared `.livemd` file, choose **Open in Livebook** in
+**Files** or **Space**. You can also ask chat to prepare a notebook.
+
+Cells run on your guest workspace with access to your files. Review unfamiliar
+code before running it. Save your notebooks, then choose **Shut Down** on
+Livebook’s home page to end all your notebook sessions.
 
 ### Try a proof
 
@@ -83,12 +95,9 @@ while the prover wakes up.
 
 ## I want to host a space
 
-**Bootstrap:** use a computer once to create the space.
-**Administration:** use the host Sprite in a browser to invite guests,
-add or remove provers and manage the space whenever needed, including on
-mobile. Each guest gets a separate workspace.
-**Invite yourself as a guest to do mathematics.** Your host login gives
-you administrative access, so keep it private.
+Use a computer once to create the space. Then manage it from a browser.
+Each guest gets a separate workspace. To do mathematics yourself, invite
+yourself as a guest. Keep the host login for administration.
 
 You can start without a paid AI subscription. Guests choose their own AI
 access or the host can provide an AI key. Fly charges for the computers
@@ -117,10 +126,10 @@ cd proof-friends
 bin/pf-host bootstrap
 ```
 
-Enter a space name, your Sprites token and your name when prompted. Paste the
-token on one line; extra spaces are fine. You can optionally connect an AI
-provider and save a Fly or Hetzner credential now, or add them later in the
-host interface. A saved prover credential does not create a worker.
+Enter a space name, your Sprites token and your name. Press **Enter** at
+**Add optional keys now?** to finish setup without an AI or prover key.
+You can add these later in the browser. If you already have keys, choose
+**y** to save them now. Saving a prover credential creates no workers.
 
 Your name becomes your host login (for example, Chris → `chris`, Ada Lovelace
 → `adal`) and is shared with your guests’ assistants. The space name is
@@ -140,16 +149,15 @@ backup and recovery password to the assistant on a replacement host.
 
 ### Invite yourself first
 
-Open your host link and sign in. **Tokens** lists the credentials you gave
-during bootstrap. OpenRouter and OpenAI use the latest available GPT Terra,
-Anthropic uses the latest Claude Sonnet. Without a key, hosts and guests start with Big Pickle when available.
+Open your host link and sign in. Choose **Copy request**, then
+**Open host chat**. Paste the request and choose **Send**. The assistant will help you
+create and test your first guest workspace. Select the **ProofFriends logo**
+to return to Welcome.
 
-When you invite someone, the assistant asks before sharing your AI key.
-Guests who receive it can spend its credits. They can also use their own
-provider. Try this in chat, replacing Ada with your name.
-
-> Invite me as Ada with my own AI access. Test my
-> workspace. Ask me before creating anything billable.
+**Tokens** lists saved credentials. Without an AI key, chat starts with
+Big Pickle when available. You can connect another provider in chat.
+The assistant asks before sharing a saved key with a guest. Anyone who
+receives a key can spend its credits.
 
 1. Follow setup progress in **Space**. Under **Invitations**, select your
    name and username. Copy the full invitation or just the link, username
