@@ -87,14 +87,14 @@ defmodule ProofFriends.ChatKeyTest do
     assert_receive {:request, "POST /api/location/reload" <> _, _}
     assert_receive {:request, "GET /api/model" <> _, ""}
     assert_receive {:request, "GET /api/model" <> _, ""}, 3_000
-    assert_receive {:request, "PATCH /api/experimental/config" <> _, settings}
-    assert JSON.decode!(settings)["agents"]["build"]["model"] == "amazon-bedrock/model"
+    assert_receive {:request, "POST /api/location/reload" <> _, ""}
 
     saved =
       Path.join([System.fetch_env!("XDG_CONFIG_HOME"), "opencode", "opencode.json"])
       |> File.read!()
       |> JSON.decode!()
 
+    assert saved["model"] == "amazon-bedrock/model"
     assert saved["providers"]["amazon-bedrock"]["settings"]["region"] == "us-east-1"
     assert saved["agents"]["build"]["permissions"] == []
     Task.await(server)
@@ -167,8 +167,16 @@ defmodule ProofFriends.ChatKeyTest do
       assert :ok = ProofFriends.ChatKey.install(input, base: "http://127.0.0.1:#{port}")
       assert_receive {:model_request, "POST /api/integration/" <> _, _}
       assert_receive {:model_request, "GET /api/model" <> _, _}
-      assert_receive {:model_request, "PATCH /api/experimental/config" <> _, settings}
-      assert JSON.decode!(settings)["agents"]["build"]["model"] == provider <> "/" <> expected
+      assert_receive {:model_request, "POST /api/location/reload" <> _, ""}
+
+      settings =
+        Path.join([System.fetch_env!("XDG_CONFIG_HOME"), "opencode", "opencode.json"])
+        |> File.read!()
+        |> JSON.decode!()
+
+      assert settings["model"] == provider <> "/" <> expected
+      assert settings["agents"]["build"]["model"] == settings["model"]
+      assert settings["agents"]["build"]["permissions"] == []
       Task.await(server)
       :gen_tcp.close(listener)
     end

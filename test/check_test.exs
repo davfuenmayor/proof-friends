@@ -39,10 +39,12 @@ defmodule ProofFriends.CheckTest do
         %{name: label, engine: "lean", url: "https://worker.invalid", secret: "private"}
       end
 
+    rows = List.update_at(rows, 0, &Map.put(&1, :version, "4.26.0"))
     File.write!(Path.join(config, "destinations.json"), JSON.encode!(rows))
     assert {:ok, _, entries} = Connections.select(["overview"])
     assert System.get_env("LEAN_DESTINATION") == "Fly"
     overview = Connections.overview(:lean, ProofFriends.status().lean, entries)
+    assert overview.versions == %{"Fly" => "4.26.0"}
     assert overview.destinations == ["Fly", "HPC@FAU"]
     refute JSON.encode!(overview) =~ ~r/private|worker.invalid/
 

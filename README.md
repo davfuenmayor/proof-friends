@@ -12,8 +12,9 @@ check proofs and show you exactly what the prover verified.
 
 1. Open your link in a browser and enter the username and password from
    your invitation. Keep the invitation private.
-2. Chat opens in OpenCode. Use its model selector to choose a model;
-   connect an AI provider in OpenCode if needed. Providers include
+2. The welcome page shows who invited you and which remote provers are
+   configured. Choose **Open chat**. Your next visit goes straight to OpenCode.
+   Use its model selector to choose a model and connect an AI provider if needed. Providers include
    OpenRouter, OpenAI, Anthropic and others. If your host supplied a key,
    a model is selected for you. You can choose another model.
 3. Tell the assistant what you want to do. If you’re curious about what
@@ -24,32 +25,45 @@ saves the connection. Your provider bills your account for paid usage.
 
 ### Try a proof
 
-If Lean is available, paste this into chat.
+Your workspace starts empty. If Lean is available, ask in chat.
 
-> Check `examples/lean/Broken.lean`. Explain the error, fix a copy and
-> show me both results.
+> Bring in the broken Lean example and check it. Explain the error,
+> fix a copy and show me both results.
 
-For Isabelle, use `examples/isabelle/Broken.thy`. Ask to see the saved
+For Isabelle, ask for the broken Isabelle example. Ask to see the saved
 verdict to confirm what was checked. You can also [try more examples](examples/README.md).
 
 ### Work with your files
 
 Attach an image or document in chat when you want the assistant to look at it.
 To work with files in your workspace, choose **Files → Import files** (up to
-50 MiB each), then tell the assistant what to do. Start with a self-contained
-file. Open **Editor** to view and edit the same workspace files, including
-Lean and Isabelle files. Their extensions may ask you to install or locate a
-local prover for interactive work. To check a proof with a configured remote
-prover, ask the assistant. Each proof check sends one source file, so projects
-with extra dependencies may need more setup.
+50 MiB each), then tell the assistant what to do. Imports go directly into
+`uploads/`. Duplicate names get numbered copies, such as `my (2).pdf`.
+Select a filename under **Files** or **Space → Shared files** to open your
+copy in **Editor**. Ask the assistant to publish edits to shared files.
+
+For live proof goals, ask your assistant to set up [Lean](https://lean-lang.org/install/),
+[Isabelle](https://github.com/real-yfprojects/vscode-isabelle),
+[Rocq](https://github.com/rocq-prover/vsrocq) or
+[HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode). The editor
+extensions are installed. Your assistant can install the matching prover
+in your workspace and help you check that it works.
+
+For a batch of independent **Lean or Isabelle** files, ask for a remote
+BYOM check. Each file goes to a worker separately. You can skip local
+installation or use the same prover version for interactive work.
 
 The assistant can edit files and run commands without permission prompts.
-Your files stay in your workspace. If sharing is enabled, ask the assistant
-to publish selected files or fetch someone else’s work. Other guests can
-edit shared copies and keep what they download. **Space** shows who is here
-and the published files. Guests see their last checked view and can ask the
-assistant to fetch the latest. Shared projects live on the host Sprite;
-accessing them wakes it when needed. Everyone in the space can see them.
+Your files stay private until you ask the assistant to publish them.
+
+**Space** lists everyone in the space and the remote provers configured
+for you. Opening it leaves sleeping workers alone. Choose **Refresh shared
+files** to fetch published changes. This can wake the host. If edits conflict,
+ask the assistant to help merge them.
+
+**Download** saves a file to your device. For shared files with local edits,
+you can download your copy or the last published copy separately. Everyone in
+the space can read and change published files.
 
 Bookmark your link and reopen it to resume your conversation. Your workspace
 sleeps automatically when idle. The first check after a break may take longer
@@ -114,16 +128,21 @@ backup and recovery password to the assistant on a replacement host.
 
 ### Invite yourself first
 
-Open the host administration link, sign in and use the suggested lightweight
-model or choose another in OpenCode. Connect an AI provider in the chat if
-you did not do so during bootstrap. Try this in chat, replacing Ada
-with your name.
+Open your host link and sign in. **Tokens** lists the credentials you gave
+during bootstrap. OpenRouter and OpenAI use the latest available GPT Terra,
+Anthropic uses the latest Claude Sonnet. Without a key, hosts and guests start with Big Pickle when available.
 
-> Invite me as Ada with my own AI access. Enable sharing and test my
+When you invite someone, the assistant asks before sharing your AI key.
+Guests who receive it can spend its credits. They can also use their own
+provider. Try this in chat, replacing Ada with your name.
+
+> Invite me as Ada with my own AI access. Test my
 > workspace. Ask me before creating anything billable.
 
-1. Open **Invitations** and select your guest username. Try the guest
-   link in a private browser window so you can stay signed in as host.
+1. Follow setup progress in **Space**. Under **Invitations**, select your
+   name and username. Copy the full invitation or just the link, username
+   or password. Try the guest link in a private browser window to stay
+   signed in as host.
 2. [Try chat and upload a file](#i-have-an-invitation). If you want
    proof checks, [add a prover](#add-a-prover) and [try a proof](#try-a-proof).
 3. Ask the host assistant to invite your friends. Send each person only
@@ -133,18 +152,21 @@ with your name.
 
 Ask the host assistant to set up Lean or Isabelle on Fly or Hetzner.
 For example, *“Set up Lean on Fly. Tell me what you need, then test
-Ada’s workspace.”* Use **Tokens** to save and label credentials, then give the assistant the
-reference. Removing a saved entry removes only that inbox copy.
+Ada’s workspace.”* Use **Tokens** to save and label credentials. Tell the assistant which provider or label to use. Removing a saved entry removes only that inbox copy.
 
 See [provider setup](docs/PROVISIONING.md#configure-proof-engines) for
-the provider account and image. The BYOM management tools are installed
-on the host during bootstrap.
+the provider account and image. Bootstrap installs the BYOM tools. The host can fetch missing tools later.
+
+### Update an existing space
+
+From the updated checkout on your setup computer, run
+`bin/pf-host update space-name`. [Schedule this when everyone has saved
+their work](docs/PROVISIONING.md#update-a-space). It wakes the host and
+guests and restarts their browser services.
 
 ### Back up or close the space
 
-After changes, ask the host assistant to create a backup, then download the
-encrypted file under **Help**. Bootstrap also prints commands for creating and
-downloading it from your computer. Keep the backup outside the space.
+See **Help → Backups** in the host interface for space recovery.
 **Projects need a separate export.** Ask the assistant to export them and
 download the files before removing guests.
 

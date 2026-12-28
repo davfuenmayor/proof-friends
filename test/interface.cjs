@@ -1,0 +1,124 @@
+// Local mobile regression checks. No cloud credentials required.
+const { chromium } = require('playwright')
+const { readFileSync } = require('node:fs')
+const assert = require('node:assert/strict')
+
+async function check(browser, role) {
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true
+  })
+  page.setDefaultTimeout(5000)
+  const html = readFileSync('sprite/index.html', 'utf8').replace('data-role="guest"', 'data-role="' + role + '"')
+  let ready = false, refreshed = false, chatRequests = 0
+  const info = {
+    space: 'math-friends', host: 'Katherine', guest: 'Ada',
+    members: ['Ada', 'Chris'],
+    guests: [{ name: 'Ada Lovelace', login: 'ada', state: 'configured' }],
+    provers: [{ engine: 'isabelle', version: 'Isabelle2026', provider: 'fly' },
+      { engine: 'lean', version: '4.26.0', provider: 'hetzner' }],
+    sharing: { state: 'not_synced' }
+  }
+  const uploads = []
+  await page.route('**/*', route => {
+    const req = route.request()
+    switch (new URL(req.url()).pathname) {
+      case '/': return route.fulfill({ contentType: 'text/html', body: html })
+      case "/workspace.js": return route.fulfill({ path: "sprite/workspace.js", contentType: "text/javascript" })
+      case "/workspace.css": return route.fulfill({ path: "sprite/workspace.css", contentType: "text/css" })
+      case '/welcome.png': return route.fulfill({ path: 'examples/assets/ProofFriends.png', contentType: 'image/png' })
+      case '/api/location': chatRequests++; return route.fulfill({ status: ready ? 200 : 503, json: {} })
+      case '/space-info': return route.fulfill({ json: info })
+      case '/refresh-shared':
+        refreshed = true
+        info.sharing = { state: 'ready', files: ['Edited.lean'], edited: ['Edited.lean'] }
+        return route.fulfill({ status: 204 })
+      case '/space/people.json': return route.fulfill({ json: ['ada', 'chris'] })
+      case '/space/ada.txt': return route.fulfill({ body: 'ProofFriends chat: https://ada.example/\nUsername: ada\nPassword: example\n' + 'Long invitation\n'.repeat(30) })
+      case '/tokens': return route.fulfill({ json: [{ kind: 'AI provider', id: 'ade345ab', purpose: 'openrouter' }] })
+      case '/upload':
+        uploads.push(req.postData())
+        return route.fulfill({ status: 201, json: 'saved' })
+      default: return route.fulfill({ json: [] })
+    }
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
+    const delay = window.setTimeout
+    window.setTimeout = (f, ms) => delay(f, ms === 1000 ? 1 : ms)
+  })
+  await page.goto('https://pf.example/')
+  await page.waitForSelector('#welcome')
+  await page.locator('#welcome img').evaluate(image => image.decode())
+  await page.getByText(role === 'guest' ? 'Welcome, Ada!' : 'Welcome, Katherine!').waitFor()
+  if (role === 'guest') assert.match(await page.innerText('#welcome'), /Katherine.*math-friends.*Isabelle and Lean/s)
+  assert.equal(chatRequests, 0)
+  assert.equal(await page.getAttribute('iframe', 'src'), null)
+  await page.tap('#begin')
+  assert(await page.isHidden('#welcome'))
+  await page.waitForSelector('#retry')
+  await page.tap('#help')
+  await page.tap('[data-close="guide"]')
+  ready = true
+  await page.tap('#retry')
+  await page.waitForSelector('iframe[src^="/chat/"]')
+  assert(await page.isHidden('#startup'))
+  if (role === 'guest') {
+    const rect = await page.locator('iframe').boundingBox()
+    await page.tap('#space-details')
+    assert.deepEqual(await page.locator('iframe').boundingBox(), rect)
+    assert.equal(await page.getAttribute('#space-details', 'aria-expanded'), 'true')
+    await page.waitForSelector('#provers li')
+    assert.match(await page.innerText('#provers'), /Isabelle2026 · Fly.*Lean 4.26.0 · Hetzner/s)
+    assert(!refreshed)
+    await page.tap('#refresh')
+    await page.waitForSelector('a[href="/published/shared/Edited.lean"]')
+    assert.match(await page.innerText('#shared-files-list'), /Local changes/)
+    await page.keyboard.press('Escape')
+    assert(await page.isHidden('#space-panel'))
+    await page.reload()
+    await page.waitForSelector('iframe[src]')
+    assert(await page.isHidden('#welcome'))
+    return
+  }
+  info.progress = 'Setting up a workspace…'
+  await page.tap('#space-details')
+  await page.waitForSelector('#progress')
+  assert.match(await page.innerText('#progress'), /Setting up/)
+  assert.match(await page.innerText('#guests'), /Ada Lovelace.*configured/)
+  await page.tap('#space')
+  await page.getByRole('button', { name: 'Ada Lovelace (@ada)' }).tap()
+  for (const [label, expected] of [['link', 'https://ada.example/'], ['username', 'ada'], ['password', 'example']]) {
+    await page.getByText('Copy ' + label, { exact: true }).tap()
+    assert.equal(await page.evaluate(() => window.copied), expected)
+  }
+  await page.waitForSelector('#copy')
+  assert(await page.evaluate(() => document.querySelector('#copy').getBoundingClientRect().bottom
+    <= document.querySelector('#invites').getBoundingClientRect().bottom))
+  await page.tap('#secret')
+  await page.getByText('OpenRouter', { exact: false }).filter({ visible: true }).first().waitFor()
+  await page.selectOption('#kind', 'SSH key')
+  const key = '-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----'
+  await page.fill('#key-text', key)
+  await page.tap('#credential button')
+  await page.waitForSelector('#credential button:enabled')
+  await page.setInputFiles('#key-file', { name: 'id_ed25519', mimeType: 'text/plain', buffer: Buffer.from(key) })
+  await page.tap('#credential button')
+  await page.waitForSelector('#credential button:enabled')
+  await page.selectOption('#kind', 'Fly')
+  await page.fill('#value', ' token ')
+  await page.tap('#credential button')
+  await page.waitForSelector('#credential button:enabled')
+  assert.deepEqual(uploads, [key, key, 'token'])
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+}
+
+async function main() {
+  const browser = await chromium.launch()
+  try {
+    for (const role of ['guest', 'host']) await check(browser, role)
+    console.log('Mobile interface checks passed')
+  } finally {
+    await browser.close()
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1 })

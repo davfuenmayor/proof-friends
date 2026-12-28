@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sprites 2 starts each process separately on wake.
 set -euo pipefail
-export PATH="/opt/s2-default/bin:/usr/local/share/mise/shims:$HOME/.local/bin:/.sprite/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.elan/bin:/opt/s2-default/bin:/usr/local/share/mise/shims:$HOME/.local/bin:/.sprite/bin:/usr/local/bin:$PATH"
 cd /workspace/projects
 config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
 case "$1" in

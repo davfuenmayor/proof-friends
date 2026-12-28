@@ -5,7 +5,7 @@ role=${PF_ROLE:-guest}
 files=(config/{opencode-v2,editor-settings}.json lib/*.ex lib/proof_friends/*.ex mix.exs mix.lock
   examples/{README.md,Checks.livemd,SaveReports.livemd,assets/ProofFriends.png}
   examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy
-  sprite/{bootstrap,service,upload.py,index.html,brand.png,personalize,Caddyfile,chat.md,share})
+  sprite/{bootstrap,service,upload.py,index.html,workspace.css,workspace.js,brand.png,personalize,Caddyfile,chat.md,provers.md,share})
 if [[ $role == host ]]; then
   files+=(bin/pf-host AGENTS.md docs/{PROVISIONING.md,templates/invitation.md}
     sprite/{install,provision,destinations,host.md,endpoints.env.example} test/smoke)
@@ -16,5 +16,5 @@ tar -czf - "${files[@]}" | fly sprites exec -s "$1" --no-port-forward --stdin --
   trap "rm -r -- \"$staging\"" EXIT
   cd "$staging"
   tar -xzf -
-  PF_ROLE=$1 bash sprite/bootstrap
-' bash "$role"
+  PF_ROLE=$1 PF_UPDATE=$2 bash sprite/bootstrap
+' bash "$role" "${PF_UPDATE:-0}"

@@ -5,26 +5,30 @@ workspace=false
 if [[ ${1:-} == --workspace ]]; then
   workspace=true
   config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
+  [[ -s ${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md ]]
   base=http://127.0.0.1:8080
   [[ $(curl --retry 5 --retry-connrefused -sS -o /dev/null -w '%{http_code}' "$base/") == 401 ]]
   curl --retry 5 --retry-connrefused -fsS -u "$2:$(cat "$config/browser-password")" "$base/api/location" |
     jq -e '.directory == "/workspace/projects"' >/dev/null
-  echo "Browser login and OpenCode passed."
-  if [[ $3 == shared ]]; then
-    git ls-remote --exit-code "$(cat "$config/share")" refs/heads/main >/dev/null
-    echo "Shared repository readable."
-  else
-    echo "Sharing disabled. Skipped."
-  fi
-  shift 3
+  [[ -s $HOME/.local/lib/proof-friends/provers.md ]]
+  extensions=$(code-server --list-extensions)
+  for plugin in leanprover.lean4 yfprojects.vscode-isabelle rocq-prover.vsrocq hol4developers.hol4-vscode; do
+    grep -Fxiq "$plugin" <<< "$extensions" || { echo "Missing editor extension: $plugin" >&2; exit 1; }
+  done
+  echo "Browser login, OpenCode and editor extension inventory passed."
+  git ls-remote --exit-code "$(cat "$config/share")" refs/heads/main >/dev/null
+  echo "Shared repository readable."
+  shift 2
   actual=$(pf-guest overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[] | $engine + "/" + .' | LC_ALL=C sort)
   [[ $actual == "$(printf '%s\n' "$@")" ]] || { echo "Guest destinations differ. Run pf-host start to sync." >&2; exit 1; }
   if (( $# == 0 )); then echo "No active proof destinations. Proof checks skipped."; exit 0; fi
+fi
+if $workspace || (( $# == 0 )); then
   project=$(mktemp -d)
   trap 'rm -r -- "$project"' EXIT
-  cp -r "$HOME/.local/lib/proof-friends/"{lean,isabelle} "$project/"
+  cp -r "$HOME/.local/lib/proof-friends/examples/"{lean,isabelle} "$project/"
 else
-  project=${1:-/workspace/projects/examples}
+  project=$1
 fi
 
 check() {

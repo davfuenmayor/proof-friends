@@ -3,6 +3,7 @@ defmodule ProofFriends.OpenCodeConfigTest do
 
   test "the build agent can work without approval while optional tools stay disabled" do
     config = "config/opencode-v2.json" |> File.read!() |> JSON.decode!()
+    assert config["model"] == "opencode/big-pickle"
     agents = config["agents"]
     rules = agents["build"]["permissions"]
 

@@ -7,15 +7,39 @@ the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
 Paste it on one line at the prompt; token files and environment variables may
 contain spaces or line breaks.
 Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
-The host username is derived from it, just like guest usernames. Interactive
-bootstrap can connect an AI API key to OpenCode and save a Fly or Hetzner
-credential under **Tokens**; select the AI model in chat and ask the assistant
-to configure the prover. Personal HPC is configured by each guest. These
-optional steps can also be done later from the browser. If connecting the AI
-key fails, bootstrap saves it under **Tokens** and the provider can be
-connected from the OpenCode interface.
+The host username is derived from it, just like guest usernames.
+Bootstrap lists all supplied credentials under **Tokens**. It connects the
+host AI key using the [same defaults as guests](#chat-credentials). For other
+providers or incomplete setup, choose the provider and model in chat.
+Fly and Hetzner setup can wait until you need a prover. Each guest configures
+personal HPC access.
 The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
+
+## Update a space
+
+On the computer that bootstrapped the space, pull the latest code and run
+`bin/pf-host update space-name`. Use the same Sprites token options as
+bootstrap. The local setup record identifies the host. The host checks
+guest ownership before updating each workspace.
+
+Ask guests to save their work and finish terminal jobs first. The update
+wakes each Sprite and restarts browser services. It keeps projects, logins,
+AI settings, editor preferences and prover connections. Workers stay as
+they are. If interrupted, repeat the command. Reload open tabs afterwards.
+
+## Reading Space
+
+**Space** shows the last recorded setup. **Configured** means a guest has
+completed setup or a prover has connection details. **Pending** means setup
+is unfinished. **Unavailable** can indicate a stopped prover, missing
+credentials or a resource missing at the last inventory check. Ask the
+assistant to check status or test a guest for a live result.
+
+Open **Space** during provisioning to follow progress. Guests see their own
+configured destinations and the versions supplied by the host. Opening the
+panel uses local metadata. **Refresh shared files** runs `pf-share get` on
+the guest and may wake the host. Publishing remains explicit.
 
 ## Host commands
 
@@ -26,7 +50,6 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 
 | Request | Command |
 | --- | --- |
-| Enable the private Git service for this space | `pf-host sharing` |
 | Invite using the shared key, or personal sign-in if none | `pf-host invite "Ada Lovelace"` |
 | Give a guest’s assistant context the host wants to share | `pf-host invite "Ada" --about "Interested in number theory"` |
 | Use a dedicated key or require personal sign-in at invitation | `pf-host invite Chris --key FILE` or `pf-host invite Chris --personal` |
@@ -39,15 +62,19 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | Download an encrypted project snapshot | `pf-host export --shared` or `pf-host export --name adal` |
 | Export administrative state | `pf-host backup` |
 
-The workspace test may wake workers. It checks guest login, OpenCode,
-shared repository access when enabled and each active proof destination.
+The workspace test may wake workers. It checks guest login, OpenCode, installed editor extensions,
+shared repository access and each active proof destination. PF sets up
+the shared repository automatically on the first invitation.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
-Guests have code-server with the upstream Lean and Isabelle extensions in
-addition to OpenCode. The editor and assistant share `/workspace/projects`;
+Guest code-server includes Lean, Isabelle, VsRocq and HOL4 extensions.
+See the [interactive setup guide](../sprite/provers.md). The editor and assistant share `/workspace/projects`;
 the editor runs on the guest Sprite behind the same browser login. Local
-prover setup is optional. Proof checks through PF use configured BYOM workers.
+prover setup is optional. BYOM checks currently support Lean and Isabelle only.
+
+New workspaces start empty. Guests can ask for starter examples, import
+files into `uploads/` or fetch the space’s shared work into `shared/`.
 
 Adding or removing a prover updates existing guest workspaces. Guests keep their
 link, login and conversation; there is no need to resend their invitations.
@@ -73,6 +100,10 @@ with the suggested model.
 Choose Anthropic for Claude or Alibaba for Qwen. For Amazon Bedrock,
 use a Bedrock API key, the AWS region and a model available there.
 Services requiring extra setup such as AWS profiles need separate configuration.
+
+Ask before sharing a saved key with a guest. Pass its **AI provider** inbox
+file directly to `--key`. PF saves a copy with the guest’s setup in the
+encrypted backup. Deleting the inbox entry leaves that copy in use.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
@@ -101,7 +132,7 @@ provider access and decisions.
 
 Keep provider tokens, endpoint files and model keys inside
 `~/.config/proof-friends/space/` so they travel with the encrypted backup.
-Use absolute paths. For **Tokens**, confirm the purpose and move the matching file from
+Use absolute paths. For worker credentials, confirm the purpose and copy the matching file from
 `~/.config/proof-friends/inbox/<reference>.token` to its intended location
 without displaying the value.
 
@@ -125,6 +156,10 @@ To build an image, follow the [Lean build guide](https://github.com/davfuenmayor
 or [Isabelle build guide](https://github.com/davfuenmayor/isabelle-byom/blob/main/providers/fly/README.md)
 in the corresponding checkout. Use an existing app with public addresses.
 Keep the full registry reference including `@sha256:` and the digest.
+Also record the prover `version` from that build. The pinned BYOM sources
+use Lean `4.26.0` and `Isabelle2026`. Check custom images separately.
+Guests see these labels by destination in `pf-guest overview --json` and
+can pin the same release locally. Omit an unknown version until confirmed.
 Replace expired credentials at the same private file path.
 
 The following example adds a Fly worker. Replace the image digest and
@@ -144,6 +179,7 @@ Keep HPC access personal. PF cannot provision shared Slurm workers.
     "lean": {
       "provider": "fly",
       "app": "byom",
+      "version": "4.26.0",
       "token": "/home/sprite/.config/proof-friends/space/fly.token",
       "image": "registry.fly.io/byom@sha256:REPLACE_WITH_64_HEX_DIGITS"
     }
@@ -152,6 +188,7 @@ Keep HPC access personal. PF cannot provision shared Slurm workers.
 ```
 
 For existing workers supply `"endpoints": ["Lab=/absolute/path/worker.env"]`.
+Supply `LEAN_VERSION` or `ISABELLE_VERSION` for each known release.
 Use trusted [endpoint files](../sprite/endpoints.env.example) only. They
 are sourced as shell code. Use HTTPS for Lean or WSS for Isabelle. A
 loopback endpoint from a local Slurm tunnel cannot work on other Sprites.
@@ -167,8 +204,7 @@ to support guests.
 
 ## Recovery and retirement
 
-In the host interface, ask the assistant to create a backup and download it
-from **Help**. From your computer, sign in with `fly auth login` or set
+Download the latest automatic backup under **Help → Backups**. From your computer, sign in with `fly auth login` or set
 `SPRITE_TOKEN`, then run (replace the organization and space names):
 
 ```sh
@@ -218,9 +254,13 @@ mix test
 mix format --check-formatted
 python3 test/byom_install
 python3 test/lifecycle
+test/update
 python3 test/uploads.py
-shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke
+shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke test/update
 ```
+
+With Playwright and Chromium, `node test/interface.cjs` checks the mobile
+interface locally without credentials.
 
 For a live space, `pf-host test USERNAME` checks its guest workspace and
 configured provers. This can wake workers; it does not send a chat message.

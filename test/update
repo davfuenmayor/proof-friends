@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Run the actual bundles in disposable homes with cloud and package commands stubbed.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+export PATH="$tmp/bin:$PATH"
+unset PF_CHAT_KEY_FILE GIT_INDEX_FILE
+cat > "$tmp/bin/fly" <<'STUB'
+#!/bin/bash
+set -eu
+if [[ $* == *' -- bash -euc '* ]]; then cat; exit; fi
+while [[ $1 != -- ]]; do shift; done
+shift
+exec "$@"
+STUB
+cat > "$tmp/bin/caddy" <<'STUB'
+#!/bin/bash
+if [[ $1 == hash-password ]]; then echo fakehash; fi
+STUB
+for tool in sudo curl code-server mix pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
+chmod +x "$tmp/bin/fly" "$tmp/bin/caddy"
+for role in guest host; do
+ export PF_ROLE=$role HOME="$tmp/$role" XDG_CONFIG_HOME="$tmp/$role/conf"
+ mkdir -p "$HOME/projects"
+ cfg="$XDG_CONFIG_HOME/proof-friends"
+ lib="$HOME/.local/lib/proof-friends"
+ for step in 0 1 2; do
+  export PF_UPDATE=$((step > 0))
+  cd "$root"
+  mkdir "$HOME/stage$step"
+  sprite/install example | tar xzf - -C "$HOME/stage$step"
+  cd "$HOME/stage$step"
+  test -s sprite/provers.md
+  sed "s@/workspace/projects@$HOME/projects@g" sprite/bootstrap > check
+  # shellcheck disable=SC1091,SC2317
+  (tar(){ :; }; sha256sum(){ cat >/dev/null; }; source ./check)
+  if [[ $role == guest ]]; then
+    cmp sprite/provers.md "$lib/provers.md"
+  else
+    cmp sprite/provers.md "$HOME/proof-friends/sprite/provers.md"
+  fi
+  cd "$root"
+  if [[ $step == 0 ]]; then
+    echo '[]' | PF_SHARE=git://example PF_SPACE_CONTEXT='{"space":"abc"}' REFRESH_ONLY=1 sprite/provision example
+    jq -e '.space == "abc"' "$cfg/space-context.json" >/dev/null
+    echo 'preserve' > "$HOME/projects/AGENTS.md"
+    echo 'proof' > "$HOME/projects/Proof.lean"
+    mkdir -p "$HOME/.local/share/code-server/User"
+    echo '{"custom":true}' > "$HOME/.local/share/code-server/User/settings.json"
+    echo '{"model":"custom/test","agents":{"build":{"model":"custom/test"}},"provider":{"foo":{"region":"abc"}}}' > "$XDG_CONFIG_HOME/opencode/opencode.json"
+    sha256sum "$cfg"/{share,browser-password,space-context.json,destinations.json} "$HOME/projects/"* "$HOME/.local/share/code-server/User/settings.json" > "$HOME/checksums"
+  else
+    REFRESH_ONLY=1 sprite/provision example
+    sha256sum --quiet -c "$HOME/checksums"
+    jq -e '.model=="custom/test" and .agents.build.model==.model and .provider.foo.region=="abc" and (.agents.build.permissions|length)>0' "$XDG_CONFIG_HOME/opencode/opencode.json" >/dev/null
+  fi
+ done
+ echo "$role update passed"
+done

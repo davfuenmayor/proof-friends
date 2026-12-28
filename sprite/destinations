@@ -6,7 +6,7 @@ for arg in "$@"; do
     label='' file=$arg
     if [[ $arg == *=* ]]; then label=${arg%%=*}; file=${arg#*=}; fi
     [[ -s $file ]] || { echo "Missing endpoints in $file" >&2; exit 2; }
-    unset LEAN_URL LEAN_API_KEY LEAN_PROVIDER LEAN_RELEASE ISABELLE_URL ISABELLE_PASSWORD ISABELLE_PROVIDER ISABELLE_RELEASE
+    unset LEAN_VERSION ISABELLE_VERSION LEAN_URL LEAN_API_KEY LEAN_PROVIDER LEAN_RELEASE ISABELLE_URL ISABELLE_PASSWORD ISABELLE_PROVIDER ISABELLE_RELEASE
     set -a
     # shellcheck source=/dev/null
     source "$file"
@@ -16,7 +16,7 @@ for arg in "$@"; do
       ($engine|ascii_upcase) as $prefix |
       (env[$prefix+"_PROVIDER"] // "default") as $provider |
       {engine:$engine, name:(if $label=="" then $provider else $label end),
-       provider:$provider, release:env[$prefix+"_RELEASE"],url:env[$prefix+"_URL"],
+       provider:$provider, version:env[$prefix+"_VERSION"], release:env[$prefix+"_RELEASE"],url:env[$prefix+"_URL"],
        secret:env[if $engine=="lean" then "LEAN_API_KEY" else "ISABELLE_PASSWORD" end]} |
       select(.url or .secret) |
       if ((.name|test("^[A-Za-z0-9][A-Za-z0-9@_.-]*$")) and

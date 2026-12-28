@@ -85,6 +85,12 @@ defmodule ProofFriends.Connections do
         true -> "configured"
       end
 
-    %{connection: connection, destinations: names}
+    versions =
+      for %{"engine" => e, "name" => name, "version" => version} <- entries,
+          e == to_string(engine) and is_binary(version) and version != "",
+          into: %{},
+          do: {name, version}
+
+    %{connection: connection, destinations: names, versions: versions}
   end
 end

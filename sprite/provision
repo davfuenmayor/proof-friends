@@ -8,21 +8,26 @@ username=${PF_USERNAME:-$1}
 [[ $username =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
 target=(-s "$1")
 remote() { fly sprites exec "${target[@]}" --no-port-forward "$@"; }
-# shellcheck disable=SC2016
-remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1"' bash "$username"
-if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
-  # Names and notes are data, never shell code.
-  remote --stdin -- python3 -c 'import json, os, pathlib, sys
+if [[ ${PF_UPDATE:-0} == 1 ]]; then
+  # shellcheck disable=SC2016
+  remote --no-stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1" --browser-only' bash "$username"
+else
+  # shellcheck disable=SC2016
+  remote --stdin -- bash -c 'exec "$HOME/.local/lib/proof-friends/personalize" "$1"' bash "$username"
+  if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
+    # Names and notes are data, never shell code.
+    remote --stdin -- python3 -c 'import json, os, pathlib, sys
 path = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "proof-friends/space-context.json"
 data = json.load(sys.stdin)
 if path.is_file():
     data["members"] = json.loads(path.read_text()).get("members", [])
 path.write_text(json.dumps(data, ensure_ascii=False) + "\n")' <<< "$PF_SPACE_CONTEXT"
+  fi
+  # shellcheck disable=SC2016
+  remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
 fi
-# shellcheck disable=SC2016
-remote --no-stdin -- bash -ec 'printf "%s" "${1#=}" > "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/share"' bash "=${PF_SHARE:-}"
 configure_chat() {
-  if [[ -n ${PF_CHAT_KEY_FILE:-} ]]; then
+  if [[ ${PF_UPDATE:-0} != 1 && -n ${PF_CHAT_KEY_FILE:-} ]]; then
     remote --stdin -- /usr/local/bin/pf-guest _chat_key < "$PF_CHAT_KEY_FILE"
   fi
 }
@@ -60,7 +65,7 @@ fly sprites config update "${target[@]}" --url-auth public >/dev/null
 if ! remote --no-stdin -- bash -ec '
   url=$1 username=$2
   password=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends/browser-password")
-  paths=(/ /api/info /api/location)
+  paths=(/ /workspace.css /workspace.js /api/info /api/location)
   if [[ $3 == guest ]]; then paths+=(/editor/); fi
   for path in "${paths[@]}" /chat/ /terminal/ /upload /api/pty /terminal/ws /api/event; do
     [[ $(curl --retry 3 -sS --max-time 20 -o /dev/null -w "%{http_code}" "$url$path") == 401 ]] || exit 1

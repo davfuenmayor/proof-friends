@@ -2,27 +2,57 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import fcntl
 import json
+import shutil
 import os
 import re
 import subprocess
-from tempfile import NamedTemporaryFile
-from urllib.parse import unquote
+from threading import Lock
+from tempfile import NamedTemporaryFile, TemporaryDirectory, TemporaryFile
+from urllib.parse import quote, unquote
 
 LIMIT = 50 * 1024 * 1024
+imports = Lock()
+sync = Lock()
+home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
 
 
-def shared_files(home, manifest):
+def import_file(temp, folder, name, batch):
+    with imports:
+        home.mkdir(parents=True, exist_ok=True)
+        original = folder / name
+        target = original
+        number = 1
+        while True:
+            try:
+                target.hardlink_to(temp.name)
+                break
+            except FileExistsError:
+                number += 1
+                target = original.with_name(f"{original.stem} ({number}){original.suffix}")
+
+        latest = home / "latest-import.json"
+        try:
+            previous = json.loads(latest.read_text()) if not latest.is_symlink() else None
+        except (OSError, ValueError):
+            previous = None
+        files = previous["files"] if isinstance(previous, dict) and previous.get("batch") == batch else []
+        with NamedTemporaryFile(dir=home, delete=False, mode="w") as marker:
+            json.dump({"batch": batch, "files": [*files, str(target)]}, marker, ensure_ascii=False)
+        os.replace(marker.name, latest)
+        return target.name
+
+
+def shared_files(manifest):
     if manifest is not None:
         if not manifest.get("share"):
-            return {"state": "disabled"}
+            return {"state": "ready", "files": []}
         repo, ref = Path.home() / "projects.git", "HEAD"
     else:
         try:
             if not (home / "share").read_text().strip():
-                return {"state": "disabled"}
-        except FileNotFoundError:
-            return {"state": "disabled"}
+                return {"state": "unavailable"}
         except OSError:
             return {"state": "unavailable"}
         repo, ref = Path("shared/.git"), "refs/proof-friends/shared"
@@ -39,15 +69,110 @@ def shared_files(home, manifest):
         result = subprocess.run(["git", f"--git-dir={repo}", "ls-tree", "-rz", "--name-only", ref],
                                 capture_output=True, check=True, timeout=5)
         files = [name.decode("utf-8", errors="replace") for name in result.stdout.split(b"\0") if name]
-        return {"state": "ready", "files": files}
+        details = {"state": "ready", "files": files}
+        if manifest is None:
+            diff = subprocess.run(["git", "-C", "shared", "diff", "--no-renames", "--name-only", "-z", ref, "--"],
+                                  capture_output=True, check=True, timeout=5)
+            changed = set(diff.stdout.split(b"\0"))
+            edited = [f for f in files if f.encode() in changed]
+            if edited:
+                details["edited"] = edited
+                details["removed"] = [f for f in edited if not (Path("shared") / f).is_file()]
+        return details
     except (OSError, subprocess.SubprocessError):
         return {"state": "unavailable"}
 
 
+def read_json(path, default=None):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def host_details(manifest):
+    missing = read_json(home / "missing.json", [])
+    guests = []
+    for key, row in manifest.get("sprites", {}).items():
+        if key.startswith("guest-"):
+            state = "unavailable" if key in missing else "pending" if row.get("pending") else "configured"
+            guests.append(dict(name=row["person"], login=key[6:], state=state))
+    provers = []
+    for engine, spec in manifest.get("plan", {}).get("workers", {}).items():
+        ready = (home / "space" / f"managed-{engine}.env").is_file()
+        state = "configured" if ready else "unavailable"
+        if engine in missing:
+            state = "unavailable"
+        elif manifest["workers"][engine]["state"] in ("new", "creating"):
+            state = "pending"
+        provers.append(dict(engine=engine, provider=spec["provider"], version=spec.get("version"), state=state))
+    provers.extend(dict(row, state="configured") for row in manifest.get("external", []))
+    progress = None
+    try:
+        with (home / "space.lock").open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        progress = read_json(home / "progress.json", "Updating the space…")
+    except FileNotFoundError:
+        pass
+    return dict(guests=guests, provers=provers, progress=progress)
+
+
+def guest_details(context):
+    entries = read_json(home / "destinations.json")
+    # Explicitly select display fields. Credentials and private notes stay off the page.
+    provers = [{key: d.get(key) for key in ("engine", "provider", "version", "name")}
+               for d in entries if isinstance(d, dict) and d.get("engine") in ("lean", "isabelle")
+               and d.get("url") and d.get("secret")] if isinstance(entries, list) else None
+    return dict(guest=context.get("guest"), provers=provers)
+
+
+def download(path, published):
+    file = Path(path)
+    if file.is_absolute() or ".." in file.parts or len(file.parts) < 2:
+        raise ValueError
+    if file.parts[0] == "shared":
+        manifest = read_json(home / "space/manifest.json")
+        name = str(file.relative_to("shared"))
+        if name not in shared_files(manifest).get("files", []):
+            raise ValueError
+        if published or manifest is not None:
+            repo, ref = (Path.home() / "projects.git", "HEAD") if manifest is not None else (
+                Path("shared/.git"), "refs/proof-friends/shared")
+            output = TemporaryFile()
+            try:
+                subprocess.run(["git", f"--git-dir={repo}", "cat-file", "blob", f"{ref}:{name}"],
+                               stdout=output, stderr=subprocess.DEVNULL, check=True, timeout=30)
+                output.seek(0)
+                return output
+            except Exception:
+                output.close()
+                raise
+    elif file.parts[0] != "uploads" or len(file.parts) != 2:
+        raise ValueError
+    if file.resolve() != file.absolute() or not file.is_file():
+        raise ValueError
+    return file.open("rb")
+
+
 class Upload(BaseHTTPRequestHandler):
     def do_GET(self):
-        home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
-        if self.path == "/space-info":
+        if self.path.startswith(("/download/", "/published/")):
+            path = unquote(self.path.split("/", 2)[2])
+            try:
+                stream = download(path, self.path.startswith("/published/"))
+            except (ValueError, OSError, subprocess.SubprocessError):
+                return self.send_error(404)
+            with stream:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(Path(path).name))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(stream, self.wfile)
+            return
+        if self.path in ("/space-info", "/space-info?summary"):
             manifest = home / "space/manifest.json"
             context = manifest if manifest.is_file() else home / "space-context.json"
             try:
@@ -63,15 +188,17 @@ class Upload(BaseHTTPRequestHandler):
                     members = data.get("members", [])
                 if not isinstance(host, str) or not isinstance(members, list) or not all(isinstance(x, str) for x in members):
                     raise ValueError("Invalid space information")
+                admin = data if context == manifest else None
                 data = {"space": name, "host": host, "members": sorted(members, key=str.casefold),
-                        "sharing": shared_files(home, data if context == manifest else None)}
+                        **(host_details(admin) if admin is not None else guest_details(data))}
+                if self.path == "/space-info":
+                    data["sharing"] = shared_files(admin)
             except (OSError, ValueError, KeyError, TypeError):
                 return self.send_error(503, "Space name unavailable")
         elif self.path == "/files":
             uploads = Path("uploads")
-            data = [str(file) for batch in sorted(uploads.glob("[a-f0-9]" * 32), reverse=True)
-                    if batch.is_dir() and not batch.is_symlink()
-                    for file in sorted(batch.iterdir()) if file.is_file() and not file.is_symlink()]
+            data = sorted(str(file) for file in uploads.glob("*")
+                          if file.is_file() and not file.is_symlink())
         elif self.path == "/tokens" and (home / "host.json").is_file():
             data = []
             for token in sorted((home / "inbox").glob("*.token")):
@@ -96,7 +223,6 @@ class Upload(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_DELETE(self):
-        home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
         match = re.fullmatch(r"/tokens/([a-f0-9]{8})", self.path)
         if not match or not (home / "host.json").is_file() or self.headers.get("X-PF-Token") != "1":
             return self.send_error(404)
@@ -107,6 +233,20 @@ class Upload(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self.path == "/refresh-shared":
+            if (home / "host.json").exists() or self.headers.get("X-PF-Refresh") != "1":
+                return self.send_error(403)
+            if not sync.acquire(blocking=False):
+                return self.send_error(409)
+            try:
+                subprocess.run(["pf-share", "get"], capture_output=True, check=True, timeout=60)
+            except (OSError, subprocess.SubprocessError):
+                return self.send_error(503)
+            finally:
+                sync.release()
+            self.send_response(204)
+            self.end_headers()
+            return
         # A custom header requires cross-origin callers to pass a preflight.
         batch = self.headers.get("X-PF-Batch", "")
         name = unquote(self.headers.get("X-PF-Name", ""))
@@ -121,9 +261,8 @@ class Upload(BaseHTTPRequestHandler):
         if left > LIMIT:
             return self.send_error(413)
 
-        folder = Path("uploads") / batch
+        folder = Path("uploads")
         if self.headers.get("X-PF-Token"):
-            home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "proof-friends"
             if not (home / "host.json").is_file():
                 return self.send_error(403)
             if not 0 < left <= 16384:
@@ -139,7 +278,14 @@ class Upload(BaseHTTPRequestHandler):
             folder.mkdir(parents=True, exist_ok=True)
             if folder.resolve() != folder.absolute():
                 return self.send_error(400)
-            with NamedTemporaryFile(dir=folder) as temp:
+            with TemporaryDirectory(dir=folder) as staging, NamedTemporaryFile(dir=staging) as temp:
+                if self.headers.get("X-PF-Token") and kind == "SSH key":
+                    raw = self.rfile.read(left)
+                    key = raw.replace(b"\r\n", b"\n").strip()
+                    if len(raw) != left or not key or b"\n" not in key:
+                        return self.send_error(400)
+                    temp.write(key + b"\n")
+                    left = 0
                 while left:
                     chunk = self.rfile.read(min(left, 65536))
                     if not chunk:
@@ -147,23 +293,25 @@ class Upload(BaseHTTPRequestHandler):
                     temp.write(chunk)
                     left -= len(chunk)
                 temp.flush()
-                (folder / name).hardlink_to(temp.name)
+                if self.headers.get("X-PF-Token"):
+                    (folder / name).hardlink_to(temp.name)
+                else:
+                    name = import_file(temp, folder, name, batch)
             if self.headers.get("X-PF-Token"):
                 try:
                     (folder / name).with_suffix(".json").write_text(json.dumps({"kind": kind, "purpose": purpose}))
                 except OSError:
                     (folder / name).unlink(missing_ok=True)
                     raise
-            else:
-                with NamedTemporaryFile(dir=folder.parent, delete=False) as latest:
-                    latest.write((str(folder) + "\n").encode())
-                os.replace(latest.name, folder.parent / ".latest")
         except FileExistsError:
             return self.send_error(409)
         except OSError:
             return self.send_error(500)
+        body = json.dumps(name).encode()
         self.send_response(201)
+        self.send_header("Content-Type", "application/json")
         self.end_headers()
+        self.wfile.write(body)
 
 
 if __name__ == "__main__":

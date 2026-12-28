@@ -10,7 +10,7 @@ async function main() {
   const password = login.match(/^Password: (\S+)/m)[1]
   const anonymous = await request.newContext({ baseURL: url })
   try {
-    for (const path of ['/', '/api/location', '/chat/', '/upload', '/terminal/', '/editor/'])
+    for (const path of ['/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/refresh-shared', '/download/uploads/sample', '/published/shared/sample', '/terminal/', '/editor/'])
       assert.equal((await anonymous.get(path)).status(), 401, path)
   } finally { await anonymous.dispose() }
 
@@ -19,6 +19,7 @@ async function main() {
     const page = await browser.newPage({ httpCredentials: { username, password } })
     page.setDefaultTimeout(90000)
     await page.goto(url, { waitUntil: 'domcontentloaded' })
+    if (await page.locator('#welcome').isVisible()) await page.locator('#begin').click()
     const [editor] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /Editor/ }).click()])
     await editor.locator('.monaco-workbench').waitFor()
     await editor.close()
@@ -34,11 +35,17 @@ async function main() {
     await page.setInputFiles('#files', {
       name: 'pf-browser-test.txt', mimeType: 'text/plain', buffer: Buffer.from(marker)
     })
-    await page.locator('#result').getByText('Imported pf-browser-test.txt').waitFor()
+    await page.locator('#result').getByText('Imported pf-browser-test').waitFor()
     await page.locator('#file-panel').waitFor({ state: 'hidden' })
 
     await page.getByRole('button', { name: 'Files', exact: true }).click()
-    await page.locator('#files-list').getByText(/pf-browser-test\.txt/).first().waitFor()
+    const link = page.locator('#files-list a').filter({ hasText: /pf-browser-test.*\.txt/ }).first()
+    await link.waitFor()
+    const editorUrl = new URL(await link.getAttribute('href'), page.url())
+    assert.equal(editorUrl.pathname, '/editor/')
+    const [[action, uri]] = JSON.parse(editorUrl.searchParams.get('payload'))
+    assert.equal(action, 'openFile')
+    assert.equal(decodeURIComponent(new URL(uri).pathname), '/workspace/projects/' + await link.textContent())
     await page.getByRole('button', { name: 'Files', exact: true }).click()
     console.log('Import complete; checking the model response…')
     // V2 renders its editor on a canvas, with a small textarea for keyboard input.
@@ -46,7 +53,7 @@ async function main() {
     const box = await frame.locator('textarea').first().boundingBox()
     assert(box, 'OpenCode input unavailable')
     await page.mouse.click(box.x + 10, box.y + 5)
-    await page.keyboard.insertText('Read uploads/.latest, then read pf-browser-test.txt in that folder and reply with exactly its contents.')
+    await page.keyboard.insertText('Read ~/.config/proof-friends/latest-import.json, then read the latest listed test file and reply with exactly its contents.')
     const session = page.waitForResponse(response =>
       new URL(response.url()).pathname === '/chat/api/session' && response.request().method() === 'POST'
     )

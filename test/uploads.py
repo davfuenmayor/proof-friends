@@ -1,5 +1,6 @@
 """Run with python3 test/uploads.py. All requests stay on loopback."""
 from http.client import HTTPConnection
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,8 @@ with TemporaryDirectory() as root:
     user_home = Path(root) / "user"
     user_home.mkdir()
     env = dict(os.environ, XDG_CONFIG_HOME=root, HOME=str(user_home), PF_PROJECTS_DIR=root)
+    (user_home / "pf-share").symlink_to(script.parent / "share")
+    env["PATH"] = str(user_home) + ":" + env["PATH"]
     server = Popen(["python3", script], cwd=root, env=env)
 
     def git(*args, cwd=root):
@@ -66,11 +69,17 @@ with TemporaryDirectory() as root:
         assert request("DELETE", "/tokens/aaaaaaaa", {"X-PF-Token": "1"})[0] == 404
         assert json.loads(request("GET", "/files")[1]) == []
         home.mkdir()
-        (home / "space-context.json").write_text(json.dumps({"space": "logic-club", "host": "Chris", "members": ["Zoe", "Ada"], "about": "private"}))
+        (home / "destinations.json").write_text(json.dumps([dict(engine="lean", version="4.26.0",
+            name="lab", provider="fly", url="https://private.example", secret="private-key")]))
+        (home / "space-context.json").write_text(json.dumps({"space": "logic-club", "guest": "Ada", "host": "Chris", "members": ["Zoe", "Ada"], "about": "private"}))
         conn = HTTPConnection("127.0.0.1", 8091, timeout=3)
         conn.request("GET", "/space-info")
         response = conn.getresponse()
-        assert response.status == 200 and json.loads(response.read()) == {"space": "logic-club", "host": "Chris", "members": ["Ada", "Zoe"], "sharing": {"state": "disabled"}}
+        assert response.status == 200 and json.loads(response.read()) == {
+            "space": "logic-club", "host": "Chris", "guest": "Ada", "members": ["Ada", "Zoe"],
+            "sharing": {"state": "unavailable"},
+            "provers": [dict(engine="lean", version="4.26.0", name="lab", provider="fly")]}
+
         conn.close()
         # The guest sees a published snapshot, never private or unpublished files.
         remote = user_home / "projects.git"
@@ -86,19 +95,31 @@ with TemporaryDirectory() as root:
         git("remote", "add", "origin", remote, cwd=seed)
         git("push", "-u", "origin", "main", cwd=seed)
         (home / "share").write_text(str(remote))
+        assert "sharing" not in json.loads(request("GET", "/space-info?summary")[1])
         assert sharing() == {"state": "not_synced"}
-        share("get")
+        refresh = {"X-PF-Refresh": "1"}
+        assert request("POST", "/refresh-shared")[0] == 403
+        assert request("POST", "/refresh-shared", refresh)[0] == 204
         assert sharing() == {"state": "ready", "files": ["published.lean"]}
         clone = Path(root) / "shared"
         (clone / "private.txt").write_text("private")
         (clone / "unpublished.txt").write_text("unpublished")
+        assert request("GET", "/download/shared/private.txt")[0] == 404
+        assert request("GET", "/download/shared/.git/config")[0] == 404
         git("add", "unpublished.txt", cwd=clone)
         git("commit", "-m", "not pushed", cwd=clone)
         share("get")
         assert sharing() == {"state": "ready", "files": ["published.lean"]}
         git("reset", "--hard", "origin/main", cwd=clone)
         (clone / "new.lean").write_text("new")
-        share("publish", "new.lean")
+        record = clone / ".pf/checks/report.json"
+        record.parent.mkdir(parents=True)
+        record.write_text("private proof history")
+        (clone / "private.txt").unlink()
+        share("publish", ".")
+        assert record.is_file()
+        assert git("ls-tree", "-r", "--name-only", "main", cwd=remote).stdout.splitlines() == [
+            b"new.lean", b"published.lean"]
         assert sharing() == {"state": "ready", "files": ["new.lean", "published.lean"]}
         (home / "share").write_text(str(Path(root) / "missing"))
         failed = run(["bash", str(script.parent / "share"), "get"], cwd=root, env=env, capture_output=True)
@@ -107,28 +128,52 @@ with TemporaryDirectory() as root:
         (home / "share").write_text(str(remote))
         git("pull", "--ff-only", "origin", "main", cwd=seed)
         (seed / "elsewhere.lean").write_text("elsewhere")
-        git("add", "elsewhere.lean", cwd=seed)
+        (seed / "published.lean").write_text("remote change")
+        git("add", "elsewhere.lean", "published.lean", cwd=seed)
         git("commit", "-m", "elsewhere", cwd=seed)
         git("push", cwd=seed)
+        (clone / "published.lean").write_text("my edits")
+        assert request("POST", "/refresh-shared", refresh)[0] == 503
+        assert sharing()["edited"] == ["published.lean"]
+        assert request("GET", "/download/shared/published.lean") == (200, b"my edits")
+        assert request("GET", "/published/shared/published.lean") == (200, b"published")
+        assert (clone / "published.lean").read_text() == "my edits"
+        git("restore", "published.lean", cwd=clone)
         assert sharing() == {"state": "ready", "files": ["new.lean", "published.lean"]}
         share("get")
         assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"]}
         git("update-ref", "-d", "refs/proof-friends/shared", cwd=clone)
         assert sharing() == {"state": "not_synced"}
         (home / "share").write_text("")
-        assert sharing() == {"state": "disabled"}
+        assert sharing() == {"state": "unavailable"}
         (home / "space").mkdir()
         (home / "space/manifest.json").write_text(json.dumps({"name": "restored-space", "host": "Chris", "secrets": "private", "sprites": {"guest-ada": {"person": "Ada", "key": "private"}, "guest-pending": {"person": "Pending", "pending": True}}}))
         conn = HTTPConnection("127.0.0.1", 8091, timeout=3)
         conn.request("GET", "/space-info")
         response = conn.getresponse()
-        assert response.status == 200 and json.loads(response.read()) == {"space": "restored-space", "host": "Chris", "members": ["Ada"], "sharing": {"state": "disabled"}}
+        assert response.status == 200 and json.loads(response.read()) == {
+            "space": "restored-space", "host": "Chris", "members": ["Ada"],
+            "sharing": {"state": "ready", "files": []}, "provers": [], "progress": None,
+            "guests": [dict(name="Ada", login="ada", state="configured"),
+                       dict(name="Pending", login="pending", state="pending")]}
         conn.close()
         manifest = json.loads((home / "space/manifest.json").read_text())
-        manifest["share"] = "enabled"
+        manifest.update(share="enabled", workers={"lean": {"state": "created"}},
+                        plan={"workers": {"lean": {"provider": "fly", "version": "4.26.0", "token": "private"}}})
         (home / "space/manifest.json").write_text(json.dumps(manifest))
         assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"]}
+        assert request("GET", "/download/shared/published.lean") == (200, b"remote change")
         (home / "host.json").touch()
+        assert request("POST", "/refresh-shared", refresh)[0] == 403
+        with (home / "space.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            (home / "progress.json").write_text(json.dumps("Preparing Lean…"))
+            info = json.loads(request("GET", "/space-info")[1])
+            assert info["progress"] == "Preparing Lean…"
+            assert info["provers"] == [dict(engine="lean", provider="fly", state="unavailable", version="4.26.0")]
+        (home / "space/managed-lean.env").write_text("secret")
+        info = json.loads(request("GET", "/space-info")[1])
+        assert info["progress"] is None and info["provers"][0]["state"] == "configured"
         assert send("token", token=True) == 400
         assert send("token", b"key", token=True, kind="Fly", purpose="Isabelle app") == 201
         status, body = request("GET", "/tokens")
@@ -140,23 +185,30 @@ with TemporaryDirectory() as root:
         assert not (Path(root) / "uploads").exists()
         data = bytes(range(256)) * 300
         assert send("π proof.thy", data) == 201
-        assert send("π proof.thy") == 409
         assert send("Example.lean") == 201
-        latest = Path(root) / "uploads/.latest"
-        assert latest.read_text().strip() == "uploads/" + "a" * 32
-        assert send("π proof.thy", batch="b" * 32) == 201
-        assert send("Example.lean") == 409
-        assert latest.read_text().strip() == "uploads/" + "b" * 32
-        assert (Path(root) / "uploads" / ("a" * 32) / "π proof.thy").read_bytes() == data
+        latest = home / "latest-import.json"
+        assert sorted(f.name for f in (Path(root) / "uploads").iterdir()) == ["Example.lean", "π proof.thy"]
+        assert json.loads(latest.read_text())["files"] == ["uploads/π proof.thy", "uploads/Example.lean"]
+        assert send("π proof.thy", b"second", batch="b" * 32) == 201
+        assert json.loads(latest.read_text())["files"] == ["uploads/π proof (2).thy"]
+        assert (Path(root) / "uploads/π proof.thy").read_bytes() == data
+        assert (Path(root) / "uploads/π proof (2).thy").read_bytes() == b"second"
         status, body = request("GET", "/files")
         assert status == 200
-        files = json.loads(body)
-        assert "uploads/" + "a" * 32 + "/π proof.thy" in files
-        assert "uploads/" + "b" * 32 + "/π proof.thy" in files
+        assert json.loads(body) == ["uploads/Example.lean", "uploads/π proof (2).thy", "uploads/π proof.thy"]
         assert request("DELETE", "/tokens/aaaaaaaa", {"X-PF-Token": "1"})[0] == 204
         assert not (home / "inbox/aaaaaaaa.token").exists()
         assert not (home / "inbox/aaaaaaaa.json").exists()
         assert json.loads(request("GET", "/tokens")[1]) == []
+        assert request("GET", "/download/uploads/" + quote("π proof.thy")) == (200, data)
+        assert request("GET", "/download/uploads/%2E%2E/user/private")[0] == 404
+        (Path(root) / "uploads/link").symlink_to(home / "destinations.json")
+        assert request("GET", "/download/uploads/link")[0] == 404
+        assert send(".gitignore", b"_build/") == 201
+        assert "uploads/.gitignore" in json.loads(request("GET", "/files")[1])
+        assert send("token", b"flattened", token=True, kind="SSH key") == 400
+        assert send("token", b"first\r\nsecond\r\n", token=True, kind="SSH key") == 201
+        assert (home / "inbox/aaaaaaaa.token").read_bytes() == b"first\nsecond\n"
         print("Upload and shared-file checks passed")
     finally:
         server.terminate()

@@ -4,31 +4,37 @@ set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}/proof-friends"
 lib="$HOME/.local/lib/proof-friends"
 mkdir -p "$config"
-staged=$(mktemp "$config/.endpoints.XXXXXXXX")
-trap 'rm -f -- "$staged"' EXIT
-cat > "$staged"
-jq -e 'type == "array"' "$staged" >/dev/null
-cd "$lib"
-while read -r engine label; do
-  echo "Checking $engine on $label"
-  if [[ $engine == lean ]]; then file=lean/Example.lean; else file=isabelle/Example.thy; fi
-  if ! report=$(PF_DESTINATIONS="$staged" pf-guest --via "$label" "$engine" check "$file" --json); then
-    outcome=$(jq -r '.outcome // "unknown"' <<< "$report")
-    echo "$engine on $label failed verification (${outcome:-unknown}). Existing connections were kept." >&2
-    if [[ $outcome == authentication_failed ]]; then
-      echo "Check the worker credentials. Update borrowed endpoints before running start --refresh." >&2
+scratch=$(mktemp -d "$config/.verify.XXXXXXXX")
+trap 'rm -r -- "$scratch"' EXIT
+if [[ ${2:-} == --browser-only ]]; then
+  test -s "$config/browser-password"
+else
+  staged="$scratch/endpoints.json"
+  cat > "$staged"
+  jq -e 'type == "array"' "$staged" >/dev/null
+  while read -r engine label; do
+    echo "Checking $engine on $label"
+    if [[ $engine == lean ]]; then file=lean/Example.lean; else file=isabelle/Example.thy; fi
+    cp "$lib/examples/$file" "$scratch/"
+    if ! report=$(PF_DESTINATIONS="$staged" pf-guest --via "$label" "$engine" check "$scratch/${file##*/}" --json); then
+      outcome=$(jq -r '.outcome // "unknown"' <<< "$report")
+      echo "$engine on $label failed verification (${outcome:-unknown}). Existing connections were kept." >&2
+      if [[ $outcome == authentication_failed ]]; then
+        echo "Check the worker credentials. Update borrowed endpoints before running start --refresh." >&2
+      fi
+      exit 2
     fi
-    exit 2
+  done < <(jq -r '.[] | [.engine,.name] | @tsv' "$staged")
+  mv "$staged" "$config/destinations.json"
+  if [[ ! -s "$config/browser-password" ]]; then
+    install -m 600 /dev/null "$config/browser-password"
+    openssl rand -hex 18 > "$config/browser-password"
   fi
-done < <(jq -r '.[] | [.engine,.name] | @tsv' "$staged")
-mv "$staged" "$config/destinations.json"
-if [[ ! -s "$config/browser-password" ]]; then
-  install -m 600 /dev/null "$config/browser-password"
-  openssl rand -hex 18 > "$config/browser-password"
 fi
 hash=$(caddy hash-password < "$config/browser-password")
-sed "s|BROWSER_USERNAME|$1|;s|BROWSER_PASSWORD_HASH|$hash|" "$lib/Caddyfile" > "$config/Caddyfile"
-if ! validation=$(caddy validate --config "$config/Caddyfile" --adapter caddyfile 2>&1); then
+sed "s|BROWSER_USERNAME|$1|;s|BROWSER_PASSWORD_HASH|$hash|" "$lib/Caddyfile" > "$scratch/Caddyfile"
+if ! validation=$(caddy validate --config "$scratch/Caddyfile" --adapter caddyfile 2>&1); then
   printf '%s\n' "$validation" >&2
   exit 1
 fi
+mv "$scratch/Caddyfile" "$config/Caddyfile"

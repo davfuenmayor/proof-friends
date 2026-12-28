@@ -1,5 +1,8 @@
 {
   "workbench.startupEditor": "none",
   "security.workspace.trust.enabled": false,
+  "extensions.autoUpdate": false,
+  "lean4.alwaysAskBeforeInstallingLeanVersions": true,
+  "files.exclude": { "**/.pf": true },
   "chat.disableAIFeatures": true
 }

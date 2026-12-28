@@ -3,756 +3,228 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ProofFriends</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      background: #111719;
-      color: #292435;
-      font:
-        16px/1.45 system-ui,
-        sans-serif;
-    }
-    header,
-    nav,
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    header {
-      justify-content: space-between;
-      background: #fbf9ff;
-      padding: 0.5rem 1rem;
-      flex-wrap: wrap;
-    }
-    .brand {
-      min-width: 0;
-    }
-    .brand img {
-      display: block;
-      width: 215px;
-      height: auto;
-      background: #000;
-      border-radius: 0.5rem;
-    }
-    .space-name {
-      font-size: 0.9rem;
-      font-weight: 650;
-      color: #563b82;
-      max-width: min(35vw, 18rem);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .role {
-      color: #655e70;
-      font-size: 0.85rem;
-    }
-    nav {
-      flex-wrap: wrap;
-    }
-    a,
-    button {
-      color: #563b82;
-      font: inherit;
-    }
-    button {
-      cursor: pointer;
-      background: none;
-      border: 1px solid #bdb1ca;
-      border-radius: 0.6rem;
-      padding: 0.3rem 0.65rem;
-    }
-    input,
-    select,
-    button,
-    a {
-      min-height: 44px;
-      font-size: 16px;
-    }
-    input,
-    select {
-      max-width: 100%;
-    }
-    a {
-      display: inline-flex;
-      align-items: center;
-    }
-    aside {
-      background: #f1eafa;
-      padding: 0.8rem 1rem;
-      overflow: auto;
-      max-height: 45dvh;
-    }
-    p {
-      margin: 0.25rem 0;
-      max-width: 80ch;
-    }
-    iframe {
-      min-height: 240px;
-      width: 100%;
-      border: 0;
-      flex: 1;
-    }
-    [hidden] {
-      display: none !important;
-    }
-    .status {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-    .status button {
-      border: 0;
-      min-height: 32px;
-      padding: 0 0.4rem;
-    }
-    .panel-title {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .panel-title h2 {
-      font-size: 1rem;
-      margin: 0;
-    }
-    .panel-title button {
-      border: 0;
-    }
-    #guide {
-      background: #f7f3fc;
-    }
-    #guide .panel-title {
-      position: sticky;
-      top: -0.8rem;
-      z-index: 1;
-      background: #f7f3fc;
-    }
-    #guide .panel-title h2 {
-      font-size: 1.1rem;
-    }
-    .help-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-      gap: 0.5rem;
-      margin-top: 0.5rem;
-    }
-    .help-card {
-      background: #fff;
-      border: 1px solid #e4d9ef;
-      border-radius: 0.65rem;
-      padding: 0.65rem 0.8rem;
-    }
-    .help-card h3 {
-      color: #563b82;
-      font-size: 0.95rem;
-      margin: 0 0 0.2rem;
-    }
-    .help-card p {
-      font-size: 0.9rem;
-      margin: 0;
-    }
-    #backup:not(:empty) {
-      margin-top: 0.4rem;
-    }
-    #preview {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    #files-list,
-    #shared-files-list,
-    #tokens-list {
-      padding-left: 1.2rem;
-    }
-    #files-list li,
-    #shared-files-list li,
-    #tokens-list li {
-      overflow-wrap: anywhere;
-      margin: 0.3rem 0;
-    }
-    #tokens-list button {
-      min-height: 32px;
-      margin-left: 0.5rem;
-    }
-    #people button {
-      margin: 0.25rem 0.35rem 0.25rem 0;
-    }
-    #welcome {
-      background: #fbf9ff;
-      flex: 1;
-      overflow: auto;
-      text-align: center;
-      padding: 1rem;
-    }
-    #welcome img {
-      width: min(360px, 70vw);
-      max-height: 40dvh;
-      object-fit: contain;
-      border-radius: 0.6rem;
-    }
-    #welcome p {
-      margin: 0.6rem auto;
-    }
-    .primary {
-      background: #563b82;
-      color: white;
-    }
-    @media (max-width: 650px) {
-      header {
-        gap: 0.25rem;
-        padding: 0.25rem 0.55rem;
-      }
-      .brand img {
-        width: 165px;
-      }
-      nav {
-        gap: 0.2rem;
-      }
-      nav button,
-      nav a {
-        font-size: 0.8rem;
-        padding: 0.2rem 0.35rem;
-      }
-      #guide {
-        max-height: 58dvh;
-      }
-      iframe {
-        min-height: 0;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="/workspace.css" />
   <body data-role="guest">
     <header>
       <div class="brand">
-        <img src="/brand.png" alt="ProofFriends" /><span
+        <div class="logo">
+          <img src="/brand.png" alt="ProofFriends" />
+          <!-- Host mascot from the group illustration, over the arrow only. -->
+          <svg aria-hidden="true" viewBox="112 65 390 405">
+            <clipPath id="mascot">
+              <path d="M125 72H474V302L419 363V458H332L315 435L290 425L246 406H125Z" />
+            </clipPath>
+            <image href="/welcome.png" width="1536" height="1024" clip-path="url(#mascot)" />
+          </svg>
+        </div>
+        <span
           class="space-name"
           id="space-name"
           aria-label="Space"
           >Space</span
-        ><span class="role" id="role" hidden>Host</span>
+        ><span class="role" id="role">Guest</span>
       </div>
-      <nav>
-        <button id="space-details">Space</button>
+      <nav aria-label="Workspace">
+        <button id="space-details" aria-controls="space-panel">Space</button>
         <a id="editor-link" href="/editor/" target="_blank" rel="noopener">Editor ↗</a>
-        <button id="list-files">Files</button>
-        <button id="secret" hidden>Tokens</button
-        ><button id="space" hidden>Invitations</button>
-        <button id="help">Help</button
-        ><a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+        <button id="list-files" aria-controls="file-panel">Files</button>
+        <button id="secret" aria-controls="vault" hidden>Tokens</button>
+        <button id="space" aria-controls="invites" hidden>Invitations</button>
+        <button id="help" aria-controls="guide">Help</button>
+        <button id="more" aria-controls="tools" aria-label="More tools" title="More tools">•••</button>
       </nav>
     </header>
-    <aside id="result" class="status" role="status" hidden>
-      <span></span><button aria-label="Dismiss message">×</button>
-    </aside>
-    <aside id="guide" aria-labelledby="help-title" hidden>
-      <div class="panel-title">
-        <h2 id="help-title">Your space, at a glance</h2>
-        <button data-close="guide" aria-label="Close help">×</button>
-      </div>
-      <div class="help-grid">
-        <section class="help-card">
-          <h3>Chat</h3>
-          <p>
-            Choose a model and connect an AI provider in chat if needed. Then
-            ask your assistant to help.
-          </p>
-        </section>
-        <section class="help-card">
-          <h3>Your files</h3>
-          <p>
-            Attach an image or document in chat, or use
-            <strong>Files</strong> to import files into your workspace. Ask your
-            assistant to work on them, or use <strong>Terminal</strong>.
-          </p>
-        </section>
-      </div>
-      <div id="guest-help" class="help-grid">
-        <section class="help-card">
-          <h3>Proofs</h3>
-          <p>
-            Ask which provers are available, or ask your assistant to check an
-            Isabelle or Lean proof. Use <strong>Editor</strong> to view and edit
-            your workspace files. A proof check sends the selected file to the
-            prover.
-          </p>
-        </section>
-        <section class="help-card">
-          <h3>People &amp; sharing</h3>
-          <p>
-            See your fellow guests and shared files under
-            <strong>Space</strong>. Ask your assistant to share or fetch work.
-          </p>
-        </section>
-      </div>
-      <div id="host-help" class="help-grid" hidden>
-        <section class="help-card">
-          <h3>Manage the space</h3>
-          <p>
-            Ask your assistant to invite guests, add or remove provers, or
-            change settings. Guests keep their existing link when provers
-            change.
-          </p>
-        </section>
-        <section class="help-card">
-          <h3>Tokens &amp; invitations</h3>
-          <p>
-            Use <strong>Tokens</strong> to save credentials for the assistant,
-            and <strong>Invitations</strong> to share guest logins.
-          </p>
-        </section>
-        <section class="help-card">
-          <h3>Backups</h3>
-          <p>
-            Ask the assistant to create a backup, then download it here. The
-            encrypted backup contains administrative settings, not guest
-            projects. Restore it with your recovery password.
-          </p>
-          <p id="backup"></p>
-        </section>
-      </div>
-    </aside>
-    <aside id="space-panel" hidden>
-      <div class="panel-title">
-        <h2>Your space</h2>
-        <button data-close="space-panel" aria-label="Close space">×</button>
-      </div>
-      <p id="space-members">Loading space members…</p>
-      <h3>Shared files</h3>
-      <p id="shared-files-status"></p>
-      <ul id="shared-files-list"></ul>
-    </aside>
-    <aside id="file-panel" hidden>
-      <div class="panel-title">
-        <h2>Files</h2>
-        <button data-close="file-panel" aria-label="Close files">×</button>
-      </div>
-      <p>
-        Import files into your workspace (up to 50 MiB each), then tell your
-        assistant what to do. To send an attachment just for this conversation,
-        use chat.
-      </p>
-      <input id="files" type="file" multiple hidden />
-      <button id="import-files">Import files</button>
-      <p>Imported files (private until shared):</p>
-      <ul id="files-list"></ul>
-    </aside>
-    <aside id="vault" hidden>
-      <div class="panel-title">
-        <h2>Tokens and keys</h2>
-        <button data-close="vault" aria-label="Close tokens">×</button>
-      </div>
-      <form id="credential">
-        <label
-          >Kind
-          <select id="kind">
-            <option>Fly</option>
-            <option>Hetzner</option>
-            <option>Sprites</option>
-            <option>AI provider</option>
-            <option>SSH key</option>
-            <option>Recovery password</option>
-            <option>Other</option>
-          </select></label
-        >
-        <label
-          >Purpose
-          <input id="purpose" maxlength="200" placeholder="e.g. Isabelle app"
-        /></label>
-        <label
-          >Token or key
-          <input
-            id="value"
-            type="password"
-            required
-            autocomplete="off" /></label
-        ><button>Save</button>
-      </form>
-      <p>
-        The assistant can use these saved credentials. Removing an entry deletes
-        this copy, not the provider’s token or copies already in use.
-      </p>
-      <ul id="tokens-list"></ul>
-    </aside>
-    <aside id="invites" hidden>
-      <div class="panel-title">
-        <h2>Invitations</h2>
-        <button data-close="invites" aria-label="Close invitations">×</button>
-      </div>
-      <p>Choose an invitation to copy or share.</p>
-      <div id="people"></div>
-      <pre id="preview"></pre>
-      <button id="copy" hidden>Copy invitation</button>
-      <button id="send" hidden>Share…</button>
-    </aside>
-    <section id="welcome" hidden>
-      <img src="/welcome.png" alt="ProofFriends" />
-      <h1>Welcome to your space</h1>
-      <p>
-        This is your host workspace. Ask the assistant to invite friends, set up
-        provers, or change the space whenever you like.
-      </p>
-      <p>
-        Use the buttons above for files, credentials and invitations; Help
-        explains each one. Terminal opens a shell.
-      </p>
-      <button class="primary" id="begin">Open administration chat</button>
-    </section>
-    <iframe
-      title="ProofFriends chat"
-      allow="clipboard-read; clipboard-write; web-share"
-      hidden
-    ></iframe>
-    <script>
-      const $ = (id) => document.getElementById(id),
-        host = document.body.dataset.role === "host";
-      const panels = ["guide", "space-panel", "file-panel", "vault", "invites"],
-        preview = $("preview"),
-        result = $("result");
-      let selection = 0,
-        selected = null,
-        statusTimer;
-      function status(message, timeout = 0) {
-        clearTimeout(statusTimer);
-        result.querySelector("span").textContent = message;
-        result.hidden = false;
-        if (timeout)
-          statusTimer = setTimeout(() => (result.hidden = true), timeout);
-      }
-      result.querySelector("button").onclick = () => {
-        clearTimeout(statusTimer);
-        result.hidden = true;
-      };
-      function closePanels() {
-        selection++;
-        for (const id of panels) $(id).hidden = true;
-        preview.textContent = "";
-        selected = null;
-        $("copy").hidden = $("send").hidden = true;
-      }
-      function toggle(id) {
-        const open = $(id).hidden;
-        closePanels();
-        result.hidden = true;
-        $(id).hidden = !open;
-        return open;
-      }
-      document
-        .querySelectorAll("[data-close]")
-        .forEach((button) => (button.onclick = () => closePanels()));
-      if (host) {
-        $("editor-link").hidden = true;
-        $("role").hidden = false;
-        $("host-help").hidden = false;
-        $("guest-help").hidden = true;
-        $("secret").hidden = $("space").hidden = false;
-      }
-      fetch("/space-info", { cache: "no-store" })
-        .then((r) => {
-          if (!r.ok) throw Error();
-          return r.json();
-        })
-        .then((info) => {
-          const label = $("space-name");
-          label.textContent = info.space;
-          label.title = `Space: ${info.space}`;
-          label.setAttribute("aria-label", `Space: ${info.space}`);
-          document.title = `${info.space} · ProofFriends${host ? " host" : ""}`;
-        })
-        .catch(() => ($("space-name").textContent = "Space unavailable"));
-      const batchId = () => crypto.randomUUID().replaceAll("-", "");
-      async function uploadFile(batch, name, body, extra = {}) {
-        const response = await fetch("/upload", {
-          method: "POST",
-          body,
-          headers: {
-            ...extra,
-            "X-PF-Batch": batch,
-            "X-PF-Name": encodeURIComponent(name),
-          },
-        });
-        if (!response.ok) throw Error();
-      }
-      $("import-files").onclick = () => $("files").click();
-      $("files").onchange = async () => {
-        const batch = batchId(),
-          saved = [],
-          failed = [];
-        if (!$("files").files.length) return;
-        $("import-files").disabled = true;
-        status("Importing…");
-        for (const file of $("files").files) {
-          if (file.size > 50 * 1024 * 1024) {
-            failed.push(file.name + " (over 50 MiB)");
-            continue;
-          }
-          try {
-            await uploadFile(batch, file.name, file);
-            saved.push(file.name);
-          } catch {
-            failed.push(file.name);
-          }
-        }
-        status(
-          [
-            saved.length
-              ? "Imported " +
-                saved.join(", ") +
-                ". Ask the assistant to work with your latest import."
-              : "",
-            failed.length ? "Couldn’t import " + failed.join(", ") + "." : "",
-          ].join(" "),
-          15000,
-        );
-        $("import-files").disabled = false;
-        $("files").value = "";
-        await showFiles();
-        if (saved.length && !failed.length && !$("file-panel").hidden) closePanels();
-      };
-      async function showSpace() {
-        const list = $("shared-files-list"),
-          message = $("shared-files-status");
-        list.replaceChildren();
-        try {
-          const response = await fetch("/space-info", { cache: "no-store" });
-          if (!response.ok) throw Error();
-          const info = await response.json(),
-            sharing = info.sharing;
-          $("space-members").textContent =
-            `Host: ${info.host}. Guests: ${info.members.join(", ") || "none yet"}.`;
-          if (sharing.state === "disabled") {
-            message.textContent = "Sharing is not enabled for this space.";
-          } else if (sharing.state === "not_synced") {
-            message.textContent =
-              "Ask your assistant to fetch the shared files.";
-          } else if (sharing.state === "ready") {
-            message.textContent = host
-              ? "Published in this space."
-              : "Last checked shared files; ask your assistant to fetch the latest.";
-            for (const file of sharing.files) {
-              const li = document.createElement("li");
-              li.textContent = file;
-              list.append(li);
-            }
-            if (!sharing.files.length)
-              list.textContent = "No shared files yet.";
-          } else {
-            message.textContent = "Could not list shared files.";
-          }
-        } catch {
-          $("space-members").textContent = "Space members are unavailable.";
-          message.textContent = "Could not list shared files.";
-        }
-      }
-      $("space-details").onclick = () => {
-        if (toggle("space-panel")) showSpace();
-      };
-      async function showFiles() {
-        const list = $("files-list");
-        list.replaceChildren();
-        try {
-          const response = await fetch("/files", { cache: "no-store" });
-          if (!response.ok) throw Error();
-          const files = await response.json();
-          for (const file of files) {
-            const li = document.createElement("li");
-            li.textContent = file;
-            list.append(li);
-          }
-          if (!files.length) list.textContent = "No files imported yet.";
-        } catch {
-          list.textContent = "Could not list imported files.";
-        }
-      }
-      $("list-files").onclick = () => {
-        if (toggle("file-panel")) showFiles();
-      };
-      async function tokens() {
-        const list = $("tokens-list");
-        list.replaceChildren();
-        try {
-          const response = await fetch("/tokens", { cache: "no-store" });
-          if (!response.ok) throw Error();
-          for (const token of await response.json()) {
-            const li = document.createElement("li"),
-              remove = document.createElement("button");
-            li.textContent = `${token.kind} · ${token.id}${token.purpose ? " — " + token.purpose : ""}`;
-            remove.textContent = "Remove";
-            remove.setAttribute(
-              "aria-label",
-              "Remove " + token.kind + " " + token.id,
-            );
-            remove.onclick = async () => {
-              const r = await fetch("/tokens/" + token.id, {
-                method: "DELETE",
-                headers: { "X-PF-Token": "1" },
-              });
-              if (r.ok) tokens();
-              else status("Could not remove the saved copy.");
-            };
-            li.append(remove);
-            list.append(li);
-          }
-          if (!list.childElementCount) list.textContent = "No saved tokens.";
-        } catch {
-          list.textContent = "Could not list saved tokens.";
-        }
-      }
-      $("secret").onclick = () => {
-        if (toggle("vault")) tokens();
-      };
-      $("credential").onsubmit = async (event) => {
-        event.preventDefault();
-        const submit = event.target.querySelector("button"),
-          batch = batchId();
-        submit.disabled = true;
-        try {
-          await uploadFile(batch, "token", $("value").value.trim(), {
-            "X-PF-Token": "1",
-            "X-PF-Kind": encodeURIComponent($("kind").value),
-            "X-PF-Purpose": encodeURIComponent($("purpose").value.trim()),
-          });
-          $("value").value = "";
-          $("purpose").value = "";
-          await tokens();
-          status(
-            "Saved. Tell the assistant to use " + batch.slice(0, 8) + ".",
-            12000,
-          );
-        } catch {
-          status("Could not save the token. Please try again.");
-        } finally {
-          submit.disabled = false;
-        }
-      };
-      $("space").onclick = async () => {
-        if (!toggle("invites")) return;
-        const current = selection,
-          people = $("people");
-        people.replaceChildren();
-        try {
-          const response = await fetch("/space/people.json", {
-            cache: "no-store",
-          });
-          const names = response.status === 404 ? [] : await response.json();
-          if (current !== selection) return;
-          for (const name of names) {
-            const button = document.createElement("button");
-            button.textContent = name;
-            button.onclick = async () => {
-              if (selected === name) {
-                selection++;
-                selected = null;
-                preview.textContent = "";
-                $("copy").hidden = $("send").hidden = true;
-                return;
-              }
-              selected = name;
-              const request = ++selection;
-              preview.textContent = "Loading…";
-              $("copy").hidden = $("send").hidden = true;
-              const reply = await fetch(
-                "/space/" + encodeURIComponent(name) + ".txt",
-                { cache: "no-store" },
-              ).catch(() => null);
-              const body = reply?.ok
-                ? await reply.text().catch(() => null)
-                : null;
-              if (request !== selection) return;
-              preview.textContent = body || "Invitation unavailable.";
-              $("copy").hidden = !body;
-              $("copy").textContent = "Copy invitation";
-              $("send").hidden = !body || !navigator.share;
-            };
-            people.append(button);
-          }
-          if (!names.length)
-            people.textContent = "Ask the assistant to invite someone first.";
-        } catch {
-          people.textContent = "Could not load invitations. Try again.";
-        }
-      };
-      $("copy").onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(preview.textContent);
-          $("copy").textContent = "Copied";
-        } catch {
-          $("copy").textContent = "Select the text above to copy";
-        }
-      };
-      $("send").onclick = () =>
-        navigator.share({ text: preview.textContent }).catch(() => {});
-      $("help").onclick = async () => {
-        if (!toggle("guide")) return;
-        if (!host) return;
-        const info = $("backup");
-        info.textContent = "";
-        try {
-          const reply = await fetch("/space/backup.json", {
-            cache: "no-store",
-          });
-          if (reply.status === 404) {
-            info.textContent = "No backup yet.";
-            return;
-          }
-          if (!reply.ok) throw Error();
-          const { created, stale } = await reply.json(),
-            link = document.createElement("a");
-          link.href = "/space/space.gpg";
-          link.download = "space.gpg";
-          link.textContent =
-            "Download backup · " +
-            new Date(created * 1000).toLocaleDateString();
-          if (stale)
-            info.append("This backup may be out of date. Ask for a new one. ");
-          info.append(link);
-        } catch {
-          info.textContent =
-            "Backup details unavailable. Ask the assistant to check.";
-        }
-      };
-      async function openChat() {
-        status("Opening your project…");
-        try {
-          let response;
-          for (let attempt = 0; attempt < 12; attempt++) {
-            response = await fetch("/api/location").catch(() => null);
-            if (response?.ok) break;
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-          }
-          if (!response?.ok) throw Error();
-          const frame = document.querySelector("iframe");
-          frame.hidden = false;
-          frame.src = "/chat/?directory=%2Fworkspace%2Fprojects";
-          result.hidden = true;
-        } catch {
-          status(
-            "Chat is still starting or unavailable. Reload the page in a moment.",
-          );
-        }
-      }
-      let welcome = false;
-      try {
-        welcome = host && !localStorage.getItem("pf-welcome");
-      } catch {
-        welcome = host;
-      }
-      if (welcome) {
-        $("welcome").hidden = false;
-        $("begin").onclick = () => {
-          try {
-            localStorage.setItem("pf-welcome", "1");
-          } catch {}
-          $("welcome").hidden = true;
-          openChat();
-        };
-      } else openChat();
-    </script>
+    <main>
+      <aside id="tools" hidden>
+        <div class="panel-title">
+          <h2>More tools</h2>
+          <button data-close="tools" aria-label="Close tools">×</button>
+        </div>
+        <a href="/terminal/" target="_blank" rel="noopener">Terminal ↗</a>
+      </aside>
+      <aside id="result" class="status" role="status" hidden>
+        <span></span><button aria-label="Dismiss message">×</button>
+      </aside>
+      <aside id="guide" aria-labelledby="help-title" hidden>
+        <div class="panel-title">
+          <h2 id="help-title">Your space, at a glance</h2>
+          <button data-close="guide" aria-label="Close help">×</button>
+        </div>
+        <div class="help-grid">
+          <section class="help-card">
+            <h3>Chat</h3>
+            <p>
+              Choose a model and connect an AI provider in chat if needed. Then
+              ask your assistant to help.
+            </p>
+          </section>
+          <section class="help-card">
+            <h3>Your files</h3>
+            <p>
+              Attach an image or document in chat, or use
+              <strong>Files</strong> to import files into your workspace. Ask your
+              assistant to work on them, or open <strong>••• → Terminal</strong>.
+            </p>
+          </section>
+        </div>
+        <div id="guest-help" class="help-grid">
+          <section class="help-card">
+            <h3>Proofs</h3>
+            <p>
+              Ask your assistant to set up live goals in <strong>Editor</strong>
+              for Lean, Isabelle, Rocq or HOL4. For batch checks, BYOM sends
+              Lean or Isabelle files to a remote prover one at a time.
+            </p>
+          </section>
+          <section class="help-card">
+            <h3>People &amp; sharing</h3>
+            <p>
+              See your fellow guests and shared files under
+              <strong>Space</strong>. Select a filename there or in <strong>Files</strong>
+              to edit your copy. Use <strong>Refresh shared files</strong> for updates.
+              Ask your assistant to publish changes.
+            </p>
+          </section>
+        </div>
+        <div id="host-help" class="help-grid" hidden>
+          <section class="help-card">
+            <h3>Manage the space</h3>
+            <p>
+              Ask your assistant to invite guests, add or remove provers, or
+              change settings. Guests keep their existing link when provers
+              change.
+            </p>
+          </section>
+          <section class="help-card">
+            <h3>Tokens &amp; invitations</h3>
+            <p>
+              Use <strong>Tokens</strong> to save credentials for the assistant,
+              and <strong>Invitations</strong> to share guest logins.
+            </p>
+          </section>
+          <section class="help-card">
+            <h3>Backups</h3>
+            <p>
+              ProofFriends automatically backs up space settings after changes.
+              Download the encrypted file here and use your recovery password
+              to restore it. Guest and shared projects need separate exports.
+            </p>
+            <p id="backup"></p>
+          </section>
+        </div>
+      </aside>
+      <aside id="space-panel" hidden>
+        <div class="panel-title">
+          <h2 id="space-title">Your space</h2>
+          <button data-close="space-panel" aria-label="Close space">×</button>
+        </div>
+        <p id="progress" role="status" hidden></p>
+        <p id="space-members">Loading space members…</p>
+        <h3 id="guest-heading" hidden>Guests</h3>
+        <ul id="guests"></ul>
+        <h3>Remote provers</h3>
+        <p id="prover-note" hidden>Saved configuration. Ask the assistant to check current availability.</p>
+        <ul id="provers"></ul>
+        <h3>Shared files</h3>
+        <button id="refresh" hidden>Refresh shared files</button>
+        <p id="shared-files-status" role="status"></p>
+        <ul id="shared-files-list"></ul>
+      </aside>
+      <aside id="file-panel" hidden>
+        <div class="panel-title">
+          <h2>Files</h2>
+          <button data-close="file-panel" aria-label="Close files">×</button>
+        </div>
+        <p>
+          Import files into your workspace (up to 50 MiB each), then tell your
+          assistant what to do. To send an attachment just for this conversation,
+          use chat.
+        </p>
+        <input id="files" type="file" multiple hidden />
+        <button id="import-files">Import files</button>
+        <p>Imported files (private until shared):</p>
+        <ul id="files-list"></ul>
+      </aside>
+      <aside id="vault" hidden>
+        <div class="panel-title">
+          <h2>Tokens and keys</h2>
+          <button data-close="vault" aria-label="Close tokens">×</button>
+        </div>
+        <form id="credential">
+          <label
+            >Kind
+            <select id="kind">
+              <option>Fly</option>
+              <option>Hetzner</option>
+              <option>Sprites</option>
+              <option>AI provider</option>
+              <option>SSH key</option>
+              <option>Recovery password</option>
+              <option>Other</option>
+            </select></label
+          >
+          <label>
+            <span id="purpose-label">Purpose</span>
+            <input id="purpose" maxlength="200" placeholder="e.g. Isabelle app"
+          /></label>
+          <datalist id="providers">
+            <option value="OpenRouter"></option>
+            <option value="OpenAI"></option>
+            <option value="Anthropic"></option>
+            <option value="Amazon Bedrock"></option>
+            <option value="DeepSeek"></option>
+          </datalist>
+          <div id="ssh" hidden>
+            <label>Choose a private key file <input id="key-file" type="file" /></label>
+            <label>Or paste the private key
+              <textarea id="key-text" rows="4" autocomplete="off" spellcheck="false"></textarea>
+            </label>
+          </div>
+          <label id="single"
+            >Token or key
+            <input
+              id="value"
+              type="password"
+              required
+              autocomplete="off" /></label
+          ><button class="primary">Save</button>
+        </form>
+        <p>
+          The assistant can use these saved credentials. Removing an entry deletes
+          this copy, not the provider’s token or copies already in use.
+        </p>
+        <ul id="tokens-list"></ul>
+      </aside>
+      <aside id="invites" hidden>
+        <div class="panel-title">
+          <h2>Invitations</h2>
+          <button data-close="invites" aria-label="Close invitations">×</button>
+        </div>
+        <p>Choose an invitation to copy or share.</p>
+        <div id="people"></div>
+        <button id="copy" hidden>Copy invitation</button>
+        <button id="send" hidden>Share…</button>
+        <div id="parts" class="actions"></div>
+        <pre id="preview"></pre>
+      </aside>
+      <section id="welcome" hidden>
+        <img src="/welcome.png" alt="ProofFriends" />
+        <h1 id="welcome-title">Welcome to your space</h1>
+        <p id="invited-by"></p>
+        <p id="available"></p>
+        <p id="welcome-hint">Tell your assistant what you’d like to work on.</p>
+        <button class="primary" id="begin">Open chat</button>
+      </section>
+      <aside id="startup" class="status" role="status" hidden>
+        <span></span>
+        <button id="retry" hidden>Retry</button>
+      </aside>
+      <iframe
+        title="ProofFriends chat"
+        allow="clipboard-read; clipboard-write; web-share"
+        hidden
+      ></iframe>
+    </main>
+    <script src="/workspace.js"></script>
   </body>
 </html>

@@ -2,9 +2,10 @@
 
 <img src="assets/ProofFriends.png" alt="ProofFriends logo with illustrated mathematical symbols" width="360">
 
-Try this in chat first if you have Lean enabled.
+Ask your assistant to copy the starter project into your workspace for
+the terminal and Livebook exercises. For a single example, try this in chat.
 
-> Explain why the example in `examples/lean/Broken.lean` fails. Ask Lean to
+> Bring in `examples/lean/Broken.lean`. Explain why it fails. Ask Lean to
 > check it, then change the statement on a copy and show me both verdicts.
 
 For Isabelle, try the same exercise with `examples/isabelle/Broken.thy`.

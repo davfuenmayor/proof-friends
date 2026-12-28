@@ -74,7 +74,7 @@ case $2 in
       exit 0
     fi
     case ${!#} in
-      _init|_retired) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf-host" "${!#}" ;;
+      _init|_retired|_update_guests) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf-host" "${!#}" ;;
       *"tar czf"*) tar czf - installed ;;
     esac ;;
  services) ;;
@@ -89,7 +89,11 @@ esac
 """)
     script(repo / "sprite/install", '[[ ! -e "$STATE/pause" ]] && echo "$1" >> "$STATE/installed"')
     script(repo / "sprite/provision", r"""
-jq -e 'type == "array"' >/dev/null
+if [[ ${PF_UPDATE:-} == 1 ]]; then
+  echo "$1 $PF_USERNAME" >> "$STATE/updates"
+  exit 0
+fi
+jq -e 'select(type == "array")' > "$STATE/$1.destinations"
 echo "$PF_USERNAME $PF_SHARE $PF_CHAT_KEY_FILE ${REFRESH_ONLY:-0}" >> "$STATE/published"
 if [[ -n ${PF_SPACE_CONTEXT:-} ]]; then
   printf "%s" "$PF_SPACE_CONTEXT" > "$STATE/context-$PF_USERNAME"
@@ -149,13 +153,16 @@ esac
     pf("bootstrap", "taken", "--host-name", "Chris", fail=True)
     assert json.loads((base / "taken.row").read_text())["id"] == "foreign"
     (base / "taken.row").unlink()
-    bootstrap = pf("bootstrap", "lab", stdin="Chris Smith\n")
+    token = env.pop("SPRITE_TOKEN")
+    bootstrap = subprocess.run([cli, "bootstrap", "lab"], env=env, start_new_session=True,
+                               input="  test\\n \n\nChris Smith\n", capture_output=True, text=True, check=True).stdout
+    env["SPRITE_TOKEN"] = token
     assert "Your name:" in bootstrap and "Host Sprite: lab" in bootstrap
     assert "Host administration: lab" in bootstrap and "Username: chriss" in bootstrap
-    assert "Recovery password:" in bootstrap and "fly sprites file pull" in bootstrap
+    assert "Recovery password:" in bootstrap and "space.gpg" not in bootstrap
     assert "ProofFriends chat:" not in bootstrap
     token_file = base / "sprite-token"
-    token_file.write_text("  t e\ns t  \n")
+    token_file.write_text("  t e\ns t  \\r\\n\r\n")
     assert "Username: chriss" in pf("bootstrap", "lab", "--token", token_file)
     token_file.write_text("  invalid-\ntoken \n")
     invalid_token = subprocess.run([cli, "bootstrap", "lab", "--token", token_file], env=env, capture_output=True, text=True)
@@ -164,6 +171,7 @@ esac
     pf("delete-host", "lab", fail=True)
     env["XDG_CONFIG_HOME"] = str(base / "host")
     state = base / "host/proof-friends"
+    assert (state / "sprites.token").read_text() == "test"
     initial = (state / "space/manifest.json").read_text()
     assert "Space: lab" in pf("status") and "Host: Chris Smith" in pf("status")
     # Bootstrap stores provider credentials for the host without altering FlyV1 tokens.
@@ -173,19 +181,22 @@ esac
     pf("_init", stdin=json.dumps(setup))
     pf("_init", stdin=json.dumps(setup))
     saved = list((state / "inbox").glob("*.token"))
-    assert len(saved) == 1 and saved[0].read_text() == "FlyV1 test"
-    assert saved[0].stat().st_mode & 0o777 == 0o600
-    assert json.loads(saved[0].with_suffix(".json").read_text())["purpose"] == "BYOM app demo"
-    setup["credentials"]["ai"] = {"provider": "openrouter", "key": "example-ai-key"}
-    assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "saved"
+    assert len(saved) == 2 and {path.read_text() for path in saved} == {"test", "FlyV1 test"}
+    byom_key = next(path for path in saved if path.read_text() == "FlyV1 test")
+    assert byom_key.stat().st_mode & 0o777 == 0o600
+    assert json.loads(byom_key.with_suffix(".json").read_text())["purpose"] == "BYOM app demo"
+    script(base / "elixir", 'jq -e \' .provider == "openrouter" and .key == "sk-or-example" \' >/dev/null && echo connected')
+    setup["credentials"]["ai"] = {"provider": "openrouter", "key": "sk-or-example"}
+    assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "connected"
+    script(base / "elixir", "exit 1")
     assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "saved"
     saved = list((state / "inbox").glob("*.token"))
-    assert len(saved) == 2 and {path.read_text() for path in saved} == {"FlyV1 test", "example-ai-key"}
+    assert len(saved) == 3 and {path.read_text() for path in saved} == {"test", "FlyV1 test", "sk-or-example"}
     token = base / "test.key"
     token.write_text("test")
     config = base / "plan"
     config.write_text(json.dumps(dict(chat_key=str(token), workers={
-        e: dict(provider="fly", app="test", token=str(token), image=e+"@sha256:"+"a"*64)
+        e: dict(provider="fly", app="test", token=str(token), version="4.26.0" if e == "lean" else "Isabelle2026", image=e+"@sha256:"+"a"*64)
         for e in ("lean", "isabelle")})))
     invalid = base / "invalid"
     endpoint = base / "endpoint.env"
@@ -209,13 +220,28 @@ esac
     pf("start")
     assert not (downloads / "gottlobf.txt").exists()
     (base / "pause").unlink()
-    pf("invite", "Gottlob Frege")
+    invitation = pf("invite", "Gottlob Frege")
+    assert "space.gpg" not in invitation and "backup" not in invitation.lower()
+    entries = json.loads((base / "lab-gottlobf.destinations").read_text())
+    assert {e["engine"]: e["version"] for e in entries} == {"lean": "4.26.0", "isabelle": "Isabelle2026"}
+    assert (base / "grants").exists()
+    assert "git://projects--lab.sprite.internal:9418/projects.git" in (base / "published").read_text()
     assert "unfinished" not in pf("status")
     assert not json.loads((downloads / "backup.json").read_text())["stale"]
     pf("invite", "Ada", "--personal", "--about", "Loves number theory")
     pf("invite", "Ada", "--personal")
     manifest = json.loads((state / "space/manifest.json").read_text())
     assert manifest["sprites"]["guest-ada"]["name"] == "lab-ada"
+    env["XDG_CONFIG_HOME"] = tmp
+    pf("update", "unknown", fail=True)
+    (base / "pause").touch()
+    pf("update", "lab", fail=True)
+    (base / "pause").unlink()
+    for _ in range(2):
+        assert "2 guest" in pf("update", "lab")
+    assert (base / "updates").read_text().splitlines() == ["lab chriss", "lab-gottlobf gottlobf", "lab-ada ada"] * 2
+    assert json.loads((state / "space/manifest.json").read_text()) == manifest
+    env["XDG_CONFIG_HOME"] = str(base / "host")
     assert "https://lab-ada" in (downloads / "ada.txt").read_text()
     context = json.loads((base / "context-ada").read_text())
     assert context == {"space": "lab", "host": "Chris Smith", "guest": "Ada", "about": "Loves number theory"}
@@ -233,11 +259,13 @@ esac
     assert "invitation to lab" in (downloads / "gottlobf.txt").read_text()
     login = (state / "space/guest-gottlobf/login").read_text()
     assert "connect your own AI provider" in (downloads / "ada.txt").read_text()
-    personal = state / "space/chris.key"
-    personal.write_text("dedicated")
+    personal = next(path for path in saved if path.read_text() == "sk-or-example")
+    pf("invite", "Chris", "--key", byom_key, fail=True)
     foreign = base / "lab-chris.row"
     foreign.write_text(json.dumps({"id": "foreign", "name": "lab-chris", "labels": [], "status": "running"}))
     pf("invite", "Chris", "--key", personal)
+    personal.unlink()
+    assert (state / "space/guest-chris/chat.key").read_text() == "sk-or-example"
     manifest = json.loads((state / "space/manifest.json").read_text())
     assert manifest["sprites"]["guest-chris"]["name"] == "lab-chris-2"
     assert json.loads(foreign.read_text())["id"] == "foreign"
@@ -255,15 +283,12 @@ esac
     assert json.loads((base / "context-ada").read_text())["about"] == "Also enjoys logic"
     pf("invite", "Ada", "--personal")
     assert len((base / "published").read_text().splitlines()) == before + 1
-    pf("sharing")
-    pf("sharing")
-    assert "git://" in (base / "published").read_text()
     pf("status")
-    assert "--workspace ada shared isabelle/fly lean/fly" in pf("test", "ada")
+    assert "--workspace ada isabelle/fly lean/fly" in pf("test", "ada")
     pf("export", "--shared")
     pf("export", "--name", "ada")
     assert (downloads / "files.gpg").is_file() and (downloads / "guest-ada.gpg").is_file()
-    pf("backup")
+    assert "space.gpg" in pf("backup")
     assert (downloads / "space.gpg").stat().st_size
     (state / "space").rename(base / "lost")
     (state / "space").mkdir()

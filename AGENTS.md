@@ -1,7 +1,7 @@
 # ProofFriends
 
 Help a host manage a ProofFriends space. Read the [guide](docs/PROVISIONING.md)
-for operations. The [guest assistant](sprite/chat.md) has a different role.
+for operations. Leave mathematical work to the guest workspace.
 
 The host knows their friends. You know the tools. Ask one question at a
 time, only when the answer matters and you cannot discover it yourself.

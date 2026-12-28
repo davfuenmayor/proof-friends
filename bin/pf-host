@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Manage a ProofFriends space."""
 import argparse
-import base64
 import fcntl
 import getpass
 import hashlib
@@ -18,9 +17,6 @@ import tarfile
 import tempfile
 import time
 import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +32,11 @@ BYOM_REVISIONS = {
     "lean": "6f7b8e1710eb775e9e60effacdc18e4574d9defe",
 }
 SPACE_NAME = r"[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?"
+
+
+def progress(message):
+    print(message, file=sys.stderr, flush=True)
+    record(HOME / "progress.json", message)
 
 
 def require(ok, message):
@@ -198,6 +199,15 @@ class Sprite:
             self.data["installed"] = True
             self.space.save()
 
+    def update(self, login):
+        require(self.data.get("installed") and self.inspect() not in ("destroyed", "deleting"),
+                f"Cannot update {self.name}. Check its status first.")
+        print(f"Updating {self.name}…", file=sys.stderr, flush=True)
+        role = "host" if self.key == "host" else "guest"
+        env = dict(os.environ, PF_ROLE=role, PF_USERNAME=login, PF_UPDATE="1")
+        run(SPRITE / "install", self.name, env=env)
+        run(SPRITE / "provision", self.name, env=env)
+
     def publish(self, login, entries, ai=None, share="", refresh=False, context=None):
         directory = self.space.dir / self.key
         bundle = json.dumps(entries)
@@ -268,6 +278,7 @@ class Worker:
             return state
         self.record["state"] = "creating"
         self.ws.save()
+        progress(f"Preparing {self.engine.capitalize()} on {self.provider}…")
         self.request("create")
         row = self.request("status")
         require(row["id"] and row["state"] not in ("destroyed", "incomplete"), "Worker creation pending")
@@ -279,6 +290,7 @@ class Worker:
         state = self.create()
         if state in ("awake", "started", "asleep") and self.endpoint.exists() and not refresh:
             return
+        progress(f"Starting {self.engine.capitalize()} on {self.provider}…")
         result = self.request("start")
         secret = "api_key" if self.engine == "lean" else "password"
         fields = {"url": result["url"], secret: result[secret], "provider": self.provider, "release": self.spec["image"]}
@@ -358,15 +370,21 @@ os.replace(tmp, path)''', payload=payload)
         for engine, spec in config.get("workers", {}).items():
             require(engine in ENGINES and isinstance(spec, dict) and spec.get("provider") in PROVIDERS,
                     "Use Fly or Hetzner for managed space workers. HPC is personal for now.")
-            require(set(spec) == PROVIDERS[spec["provider"]] | {"provider"}, "Invalid worker fields")
+            require(set(spec) - {"version"} == PROVIDERS[spec["provider"]] | {"provider"}, "Invalid worker fields")
+            if "version" in spec:
+                require(isinstance(spec["version"], str) and re.fullmatch(r"[a-zA-Z0-9._+-]+", spec["version"]),
+                        "Use a prover version such as 4.26.0 or Isabelle2026")
             require(re.fullmatch(r"[\w./:-]+@sha256:[a-f0-9]{64}", spec["image"]), "Pin image by digest")
             require(Path(spec["token"]).is_absolute() and Path(spec["token"]).is_file(), "Missing token file")
-            require(self.plan["workers"].get(engine, spec) == spec, "Retire the old deployment before replacing it")
+            existing = self.plan["workers"].get(engine, spec)
+            require(existing | {"version": None} == spec | {"version": None},
+                    "Retire the old deployment before replacing it")
         if "endpoints" in config:
             paths = config["endpoints"]
             require(isinstance(paths, list) and all(isinstance(p, str) and Path(p.split("=", 1)[-1]).is_absolute()
                                                     for p in paths), "Use absolute endpoint paths in a list")
-            destinations(paths)
+            self.data["external"] = [{k: d.get(k) for k in ("engine", "version", "provider", "name")}
+                                     for d in destinations(paths)]
         if config.get("chat_key"):
             require(Path(config["chat_key"]).is_absolute() and Path(config["chat_key"]).is_file(), "Missing shared key")
         workers = {**self.plan["workers"], **config.get("workers", {})}
@@ -381,15 +399,19 @@ os.replace(tmp, path)''', payload=payload)
             worker.create()
 
     def destinations(self):
-        managed = [str(w.endpoint) for w in self.workers() if w.endpoint.is_file()]
-        return destinations(managed + self.plan["endpoints"])
+        managed = [w for w in self.workers() if w.endpoint.is_file()]
+        entries = destinations([str(w.endpoint) for w in managed] + self.plan["endpoints"])
+        for worker, entry in zip(managed, entries):
+            entry["version"] = worker.spec.get("version")
+        return entries
 
     def sync(self, guest, entries, refresh=False):
         login = guest.key.removeprefix("guest-")
         ai = guest.data.get("key", self.plan.get("chat_key"))
-        share = self.data.get("share", "")
+        share = self.data["share"]
         context = dict(space=self.data["name"], host=self.data["host"],
                        guest=guest.data["person"], about=guest.data.get("about", ""))
+        progress(f"Checking access for {guest.data['person']}…")
         guest.publish(login, entries, ai, share, refresh, context)
         details = (self.dir / guest.key / "login").read_text().strip()
         names = [f'{d["engine"].capitalize()} on {d["name"]}' for d in entries]
@@ -419,12 +441,23 @@ os.replace(tmp, path)''', payload=payload)
         if args.about is not None:
             guest.data["about"] = args.about.strip()
         if args.key:
-            guest.data["key"] = str(args.key.resolve())
+            source = args.key.resolve()
+            if source.parent == HOME / "inbox":
+                info = json.loads(source.with_suffix(".json").read_text())
+                require(info.get("kind") == "AI provider", "Choose an AI provider key under Tokens")
+                target = self.dir / key / "chat.key"
+                target.parent.mkdir(exist_ok=True)
+                save(target, clean_token(source.read_text()))
+                source = target
+            guest.data["key"] = str(source)
         elif args.personal:
             require(not guest.data.get("key_hash"), "Reset the previous chat key before switching to personal access")
             guest.data["key"] = None
         guest.data["pending"] = True
         self.save()
+        if not self.data.get("share"):
+            self.sharing()
+        progress(f"Setting up the workspace for {args.name}…")
         guest.install("guest")
         self.sync(guest, self.destinations())
         del guest.data["pending"]
@@ -439,9 +472,8 @@ os.replace(tmp, path)''', payload=payload)
         require(guest.inspect() not in ("destroyed", "deleting"), "Guest unavailable")
         entries = self.destinations()
         labels = sorted(d["engine"] + "/" + d["name"] for d in entries)
-        share = "shared" if self.data.get("share") else "private"
         print(f"Testing {login}…", flush=True)
-        print(guest.exec("bash", "-s", "--", "--workspace", login, share, *labels,
+        print(guest.exec("bash", "-s", "--", "--workspace", login, *labels,
                          payload=(ROOT / "test/smoke").read_text()), end="")
 
     def link(self, file):
@@ -452,6 +484,7 @@ os.replace(tmp, path)''', payload=payload)
         if key in self.data["sprites"]:
             self.sprite(key).destroy()
             (self.dir / key / "login").unlink(missing_ok=True)
+            (self.dir / key / "chat.key").unlink(missing_ok=True)
             (DOWNLOADS / (key[6:] + ".txt")).unlink(missing_ok=True)
             self.index()
             del self.data["sprites"][key]
@@ -522,6 +555,7 @@ os.replace(tmp, path)''', payload=payload)
                     missing.append(worker.engine)
             for endpoint in self.plan["endpoints"]:
                 print("External:", endpoint.split("=")[0], "(not probed)")
+            record(HOME / "missing.json", missing)
             return missing
         if action == "invite":
             return self.invite(args)
@@ -529,8 +563,6 @@ os.replace(tmp, path)''', payload=payload)
             return self.remove(args.name)
         if action == "configure":
             return self.configure(json.loads(args.config.read_text()))
-        if action == "sharing":
-            self.sharing()
         if action == "retire":
             self.data["retiring"] = True
             self.save()
@@ -550,6 +582,8 @@ os.replace(tmp, path)''', payload=payload)
                     self.save()
         guests = [g for g in self.members() if not g.data.get("pending")]
         if guests:
+            if not self.data.get("share"):
+                self.sharing()
             entries = self.destinations()
             for guest in guests:
                 self.sync(guest, entries, getattr(args, "refresh", False))
@@ -577,18 +611,17 @@ def backup(space):
                     for key in (Path.home() / ".ssh").glob("byom-" + worker.session + "*"):
                         if key.is_file() and not key.is_symlink():
                             archive.add(key, arcname="space/ssh/" + key.name)
-        encrypt(space, plain, "space.gpg")
+        encrypt(plain, "space.gpg")
         backup_status(False)
 
 
-def encrypt(space, source, name):
+def encrypt(source, name):
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     output = DOWNLOADS / name
     stage = output.with_suffix(".tmp")
     run("gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-file",
         HOME / "recovery.key", "--symmetric", "--output", stage, source)
     stage.replace(output)
-    print("Save outside the space:", space.link(output.name))
 
 
 def export_projects(space, args):
@@ -606,7 +639,8 @@ def export_projects(space, args):
                                 "--no-port-forward", "--no-stdin", "--", "bash", "-ec",
                                 'cd /workspace && tar czf - projects'], check=True, stdout=stream)
         run("tar", "tzf", path)
-        encrypt(space, path, key + ".gpg")
+        encrypt(path, key + ".gpg")
+        print("Project export:", space.link(key + ".gpg"))
 
 
 def restore(space, archive, password):
@@ -644,6 +678,11 @@ def restore(space, archive, password):
         print("Recovery paused. Review pf-host status before resuming.")
 
 
+def clean_token(value):
+    # Some clipboard sources include escaped line endings. Preserve the space in FlyV1 tokens.
+    return re.sub(r"(?:\\[rn]|\s)+$", "", value.lstrip())
+
+
 def bootstrap_context(name, token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
     prompted = not token and token_file is None
@@ -656,7 +695,7 @@ def bootstrap_context(name, token_file):
                 token = getpass.getpass("Sprites token (one line): ")
             except (EOFError, KeyboardInterrupt):
                 raise ValueError("No Sprites token provided") from None
-        token = "".join((token or "").split())
+        token = "".join(clean_token(token or "").split())
         if not token:
             message = "Supply a Sprites token"
         else:
@@ -675,6 +714,16 @@ def bootstrap_context(name, token_file):
         if not prompted or not sys.stdin.isatty():
             raise ValueError(message)
         print(message + ". Try again.", file=sys.stderr, flush=True)
+
+
+def update_space(args):
+    org, state = bootstrap_context(args.name, args.token)
+    require((state / "host/login").is_file(), "Run update on the computer used to bootstrap this space")
+    space = Space(state)
+    require(space.data["name"] == args.name and space.plan["org"] == org, "Wrong space")
+    host = space.sprite("host")
+    host.update(username(space.data["host"]))
+    print(host.exec("pf-host", "_update_guests").strip())
 
 
 def delete_host(args):
@@ -706,7 +755,7 @@ def wizard_credentials():
     if not sys.stdin.isatty():
         return {}
     print("\n── AI for your host assistant ──")
-    print("The host uses a free model by default. Connect another AI provider now or later in the browser.")
+    print("Without a key, the host starts with Big Pickle when available. Connect another AI provider now or later in the browser.")
     print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Another API-key provider  0. Later")
     print("Later, connect in chat or save a key under Tokens. Subscription and cloud IAM sign-ins use chat.")
     while True:
@@ -721,7 +770,7 @@ def wizard_credentials():
             provider = input("OpenCode provider ID (or Enter to do this later): ").strip()
         if provider:
             require(re.fullmatch(r"[a-zA-Z0-9_-]+", provider), "Invalid provider ID")
-            key = getpass.getpass("AI API key (or Enter to do this later): ").strip()
+            key = clean_token(getpass.getpass("AI API key (or Enter to do this later): "))
             if key:
                 credentials["ai"] = {"provider": provider, "key": key}
 
@@ -740,13 +789,13 @@ def wizard_credentials():
         if app:
             require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", app), "Use a valid Fly app name")
             print(f"Create a token (valid for 4 hours) with: {shlex.join(['fly', 'tokens', 'create', 'deploy', '--app', app, '--expiry', '4h'])}")
-            token = getpass.getpass("Fly deploy token (or Enter to do this later): ").strip()
+            token = clean_token(getpass.getpass("Fly deploy token (or Enter to do this later): "))
             if token:
                 credentials["byom"] = {"kind": "Fly", "purpose": f"BYOM app {app}", "token": token}
     elif choice == "2":
         print("Hetzner uses a project API token with read and write access.")
         print("In your Hetzner Cloud project, open Security → API tokens to create one.")
-        token = getpass.getpass("Hetzner project token (or Enter to do this later): ").strip()
+        token = clean_token(getpass.getpass("Hetzner project token (or Enter to do this later): "))
         if token:
             credentials["byom"] = {"kind": "Hetzner", "purpose": "BYOM project", "token": token}
     elif choice == "3":
@@ -782,6 +831,9 @@ def bootstrap(args):
         if not args.host_name:
             print("\nYour name is used for your login and to introduce you to your guests.", flush=True)
         person = (args.host_name or input("Your name: ")).strip()
+        # A pasted newline followed by Enter can leave an empty line queued.
+        while not person and not args.host_name:
+            person = input("Your name: ").strip()
         require(person and len(person) <= 100 and all(c.isprintable() for c in person), "Supply your name on one line")
         username(person)
         space = Space(base, dict(version=1, name=name, host=person, owner="pf-" + secrets.token_hex(12),
@@ -808,22 +860,20 @@ def bootstrap(args):
     print("\n".join(lines[1:]))
     print("Host Sprite:", host.name)
     if result.get("ai") == "connected":
-        print("AI provider configured in OpenCode; choose its model in the chat.")
+        print("AI key saved under Tokens. OpenCode selected the latest available Terra or Sonnet.")
+    elif result.get("ai") == "manual":
+        print("AI key saved under Tokens. Choose a model in chat.")
     elif result.get("ai") == "saved":
-        print("AI key saved under Tokens, but could not be connected. Retry connecting it in the chat.")
+        print("AI key saved under Tokens, but setup was incomplete. Check the provider and model in chat.")
     if credentials.get("byom"):
         print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
     print("\n── Recovery ──")
     print("Recovery password:", result["recovery"])
-    print("Use it to unlock encrypted space backups and project exports; it is not your login password.")
-    print("In host administration, ask the assistant to create a backup, then download it from Help.")
-    print("From this computer, sign in with fly auth login (or set SPRITE_TOKEN), then run:")
-    print("  " + shlex.join(["fly", "sprites", "exec", "-o", org, "-s", name, "--no-port-forward", "--no-stdin", "--", "pf-host", "backup"]))
-    print("  " + shlex.join(["fly", "sprites", "file", "pull", "-o", org, "-s", name, "/workspace/downloads/space.gpg", "./space.gpg"]))
-    print("To recover, give the backup and recovery password to a replacement host.")
+    print("Save this password for recovery. See Help in the host interface for details.")
 
 
 def save_inbox(kind, purpose, token):
+    token = clean_token(token)
     folder = HOME / "inbox"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for metadata in folder.glob("[a-f0-9]" * 8 + ".json"):
@@ -837,30 +887,12 @@ def save_inbox(kind, purpose, token):
     record(folder / (reference + ".json"), {"kind": kind, "purpose": purpose})
 
 
-def connect_host_ai(provider, key):
+def connect_host_ai(ai):
     try:
-        password = (HOME / "browser-password").read_text().strip()
-    except OSError:
-        return False
-    auth = base64.b64encode(("opencode:" + password).encode()).decode()
-    request = urllib.request.Request(
-        "http://127.0.0.1:4096/api/integration/" + urllib.parse.quote(provider, safe="") + "/connect/key",
-        data=json.dumps({"key": key}).encode(),
-        headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"},
-        method="POST")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for attempt in range(6):
-        try:
-            with opener.open(request, timeout=20) as response:
-                return 200 <= response.status < 300
-        except urllib.error.HTTPError as error:
-            if error.code not in (404, 502, 503, 504):
-                return False
-        except OSError:
-            pass
-        if attempt < 5:
-            time.sleep(1)
-    return False
+        return run("elixir", "-r", ROOT / "lib/proof_friends/chat_key.ex",
+                   "-e", "ProofFriends.ChatKey.bootstrap()", payload=json.dumps(ai), capture=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "saved"
 
 
 def initialize():
@@ -869,6 +901,7 @@ def initialize():
         require(json.loads(HOST.read_text()) == setup["host"], "Host mismatch")
     record(HOST, setup["host"])
     save(HOME / "sprites.token", setup["token"])
+    save_inbox("Sprites", "Host administration", setup["token"])
     if not (HOME / "recovery.key").exists():
         save(HOME / "recovery.key", secrets.token_hex(24))
     if not (SPACE / "manifest.json").exists():
@@ -882,11 +915,9 @@ def initialize():
     ai = credentials.get("ai")
     status = None
     if ai:
-        if connect_host_ai(ai["provider"], ai["key"]):
-            status = "connected"
-        else:
-            save_inbox("AI provider", ai["provider"], ai["key"])
-            status = "saved"
+        ai["key"] = clean_token(ai["key"])
+        save_inbox("AI provider", ai["provider"], ai["key"])
+        status = connect_host_ai(ai)
     print(json.dumps({"recovery": (HOME / "recovery.key").read_text().strip(), "ai": status}))
 
 def main():
@@ -899,7 +930,6 @@ def main():
 
     commands.add_parser("status", help="List space resources without waking them")
     commands.add_parser("test", help="Check a guest workspace and its proof engines").add_argument("name")
-    commands.add_parser("sharing", help="Enable the shared project repository")
     commands.add_parser("backup", help="Export encrypted administrative state")
     export = commands.add_parser("export", help="Export shared or private projects").add_mutually_exclusive_group(required=True)
     export.add_argument("--shared", action="store_true")
@@ -923,12 +953,15 @@ def main():
     recover.add_argument("archive", type=Path)
     recover.add_argument("--password-file", type=Path)
     commands.add_parser("resume", help="Finish recovery after checking the inventory").add_argument("--confirm", required=True)
+    update = commands.add_parser("update", help="Update the host and guest software from this checkout")
+    update.add_argument("name")
+    update.add_argument("--token", type=Path)
     delete = commands.add_parser("delete-host", help="Delete a retired host from another computer")
     delete.add_argument("name")
     delete.add_argument("--token", type=Path)
 
     # Keep the host handshake out of the public command list.
-    if len(sys.argv) == 2 and sys.argv[1] in ("_init", "_retired"):
+    if len(sys.argv) == 2 and sys.argv[1] in ("_init", "_retired", "_update_guests"):
         commands.add_parser(sys.argv[1])
     args = parser.parse_args()
     if args.action == "bootstrap":
@@ -936,6 +969,8 @@ def main():
     if args.action == "_init":
         return initialize()
 
+    if args.action == "update":
+        return update_space(args)
     if args.action == "delete-host":
         return delete_host(args)
     require(HOST.exists(), "Use this command on the space host")
@@ -943,12 +978,14 @@ def main():
     require(os.environ["SPRITE_TOKEN"], "Missing Sprites token")
     with (HOME / "space.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        (HOME / "progress.json").unlink(missing_ok=True)
         space = Space(SPACE)
         if args.action == "_retired":
             require(space.data.get("retired"), "Space is active")
             return print(json.loads(HOST.read_text())["id"])
         if args.action == "backup":
-            return backup(space)
+            backup(space)
+            return print("Space settings:", space.link("space.gpg"))
         if args.action == "export":
             return export_projects(space, args)
         if args.action == "restore":
@@ -965,6 +1002,12 @@ def main():
                 "Space retired or awaiting recovery review")
         if space.data.get("retiring"):
             require(args.action in ("status", "retire"), "Complete interrupted retirement first")
+        if args.action == "_update_guests":
+            guests = list(space.members())
+            require(not any(g.data.get("pending") for g in guests), "Finish pending invitations and retry update")
+            for guest in guests:
+                guest.update(guest.key.removeprefix("guest-"))
+            return print(f"Updated the host and {len(guests)} guest workspace(s). Reload open tabs.")
         if args.action == "test":
             return space.test(args.name)
         if args.action == "retire":
@@ -974,6 +1017,7 @@ def main():
             return space.manage(args)
         backup_status(True)
         space.manage(args)
+        (HOME / "missing.json").unlink(missing_ok=True)
         if not space.data.get("retired"):
             backup(space)
 

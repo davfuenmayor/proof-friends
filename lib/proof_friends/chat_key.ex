@@ -1,12 +1,25 @@
 defmodule ProofFriends.ChatKey do
   @moduledoc false
 
+  @defaults ~w(openrouter openai anthropic)
+
+  def bootstrap do
+    {:ok, _} = Application.ensure_all_started(:inets)
+    input = IO.read(:stdio, :eof)
+
+    case install(input, host: true) do
+      :ok -> IO.puts("connected")
+      :manual -> IO.puts("manual")
+      _ -> System.halt(1)
+    end
+  end
+
   def install(input, opts \\ []) do
     config = System.get_env("XDG_CONFIG_HOME") || Path.expand("~/.config")
     password_file = Path.join([config, "proof-friends", "browser-password"])
     base = Keyword.get(opts, :base, "http://127.0.0.1:4096")
 
-    with {:ok, credential} <- parse(input),
+    with {:ok, credential} <- parse(input, opts),
          {:ok, password} <- File.read(password_file),
          auth = "Basic " <> Base.encode64("opencode:" <> String.trim(password)),
          provider = credential["provider"],
@@ -22,20 +35,32 @@ defmodule ProofFriends.ChatKey do
              true
            ),
          :ok <- configure_region(config, credential, provider, base, auth),
-         {:ok, model} <- await_model(base, auth, credential),
-         {:ok, _} <-
-           request(:patch, base <> "/api/experimental/config", auth, %{
-             agents: %{build: %{model: provider <> "/" <> model}}
-           }) do
+         :ok <- select_default(config, credential, provider, base, auth) do
       :ok
     else
+      :manual ->
+        :manual
+
       _ ->
         {:error,
          "Could not configure AI provider. Check the credential, model and OpenCode service."}
     end
   end
 
-  defp parse(input) do
+  defp select_default(config, credential, provider, base, auth) do
+    if credential["model"] || provider in @defaults do
+      with {:ok, model} <- await_model(base, auth, credential) do
+        update_settings(config, base, auth, fn settings ->
+          id = provider <> "/" <> model
+          settings |> Map.put("model", id) |> put_in(["agents", "build", "model"], id)
+        end)
+      end
+    else
+      :manual
+    end
+  end
+
+  defp parse(input, opts) do
     value = String.trim(input)
 
     result =
@@ -56,14 +81,14 @@ defmodule ProofFriends.ChatKey do
     with {:ok, %{"key" => key} = credential} <- result,
          true <- is_binary(key) and Regex.match?(~r/^\S+$/, key),
          true <- is_nil(credential["region"]) or is_binary(credential["region"]),
-         {:ok, provider, model} <- provider_model(credential) do
+         {:ok, provider, model} <- provider_model(credential, opts) do
       {:ok, credential |> Map.put("provider", provider) |> Map.put("model", model)}
     else
       _ -> :error
     end
   end
 
-  defp provider_model(%{"model" => model} = credential) when is_binary(model) do
+  defp provider_model(%{"model" => model} = credential, _opts) when is_binary(model) do
     case String.split(model, "/", parts: 2) do
       [provider, id] when id != "" ->
         if Regex.match?(~r/^[a-zA-Z0-9_-]+$/, provider) and
@@ -76,10 +101,14 @@ defmodule ProofFriends.ChatKey do
     end
   end
 
-  defp provider_model(%{"provider" => provider})
-       when provider in ["openrouter", "openai", "anthropic"], do: {:ok, provider, nil}
+  defp provider_model(%{"provider" => provider}, opts) when is_binary(provider) do
+    if provider in @defaults or
+         (opts[:host] == true and Regex.match?(~r/^[a-zA-Z0-9_-]+$/, provider)),
+       do: {:ok, provider, nil},
+       else: :error
+  end
 
-  defp provider_model(_), do: :error
+  defp provider_model(_, _), do: :error
 
   defp configure_region(_config, %{"region" => nil}, _provider, _base, _auth), do: :ok
 
@@ -87,20 +116,27 @@ defmodule ProofFriends.ChatKey do
        when not is_map_key(credential, "region"), do: :ok
 
   defp configure_region(config, credential, provider, base, auth) do
+    update_settings(config, base, auth, fn settings ->
+      put_in(
+        settings,
+        [
+          Access.key("providers", %{}),
+          Access.key(provider, %{}),
+          Access.key("settings", %{}),
+          "region"
+        ],
+        credential["region"]
+      )
+    end)
+  end
+
+  defp update_settings(config, base, auth, edit) do
     path = Path.join([config, "opencode", "opencode.json"])
 
     with {:ok, content} <- File.read(path),
          {:ok, settings} when is_map(settings) <- JSON.decode(content),
-         providers = Map.get(settings, "providers", %{}),
-         current = Map.get(providers, provider, %{}),
-         options = Map.put(Map.get(current, "settings", %{}), "region", credential["region"]),
-         settings =
-           Map.put(
-             settings,
-             "providers",
-             Map.put(providers, provider, Map.put(current, "settings", options))
-           ),
-         :ok <- File.write(path, JSON.encode!(settings)),
+         :ok <- File.write(path <> ".tmp", JSON.encode!(edit.(settings))),
+         :ok <- File.rename(path <> ".tmp", path),
          {:ok, _} <- request(:post, base <> "/api/location/reload", auth, nil) do
       :ok
     end
