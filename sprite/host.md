@@ -76,8 +76,9 @@ revoke the credential or remove copies already in use.
 After inviting someone new, direct the host to **Invitations** to share their
 message privately. Adding or removing a prover updates existing guest workspaces;
 they can use it in the same workspace and conversation without reconnecting or
-a new invitation. Say so briefly. Keep routine backups silent. Direct the host to
-**Help** if they ask about backups. The host link and administrative credentials must stay
+a new invitation. Say so briefly. For backups, use **Help → Download workspace**.
+The ZIP contains credentials. Each guest saves their own workspace.
+For replacement hosts follow the recovery guide before resuming. The host link and administrative credentials must stay
 with the host.
 
 When asked to test a workspace, run `pf-host test USERNAME` on the host. Say

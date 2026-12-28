@@ -101,16 +101,19 @@
               and <strong>Invitations</strong> to share guest logins.
             </p>
           </section>
-          <section class="help-card">
-            <h3>Backups</h3>
-            <p>
-              ProofFriends automatically backs up space settings after changes.
-              Download the encrypted file here and use your recovery password
-              to restore it. Guest and shared projects need separate exports.
-            </p>
-            <p id="backup"></p>
-          </section>
         </div>
+        <section class="help-card" id="workspace">
+          <h3>My workspace</h3>
+          <p>Save your changes first. The ZIP includes your files, chat and credentials.
+            Anyone with the ZIP can read them.</p>
+          <p id="workspace-scope"></p>
+          <div class="actions">
+            <a href="/workspace.zip" download>Download workspace</a>
+            <button id="restore">Restore workspace</button>
+            <input id="archive" type="file" accept=".zip" hidden />
+          </div>
+          <p role="status" id="restore-status"></p>
+        </section>
       </aside>
       <aside id="space-panel" hidden>
         <div class="panel-title">

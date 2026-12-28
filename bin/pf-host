@@ -13,7 +13,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import unicodedata
@@ -499,6 +498,11 @@ os.replace(tmp, path)''', payload=payload)
         grants = json.loads(fly("grants", "list", "--service", "projects", "--json", capture=True))
         current = next((g for g in grants["grants"] if g["id"] == grant), None)
         source, target = self.owner + "-members", host["label"]
+        previous = self.data.get("previous_host")
+        if current and previous and current["target"]["labels_all"] == [previous]:
+            require(current["source"]["labels_all"] == [source], "Grant mismatch")
+            fly("grants", "delete", grant, "--service", "projects", "--yes")
+            current = None
         if current:
             require(current["source"]["labels_all"] == [source] and
                     current["target"]["labels_all"] == [target], "Grant mismatch")
@@ -528,6 +532,7 @@ os.replace(tmp, path)''', payload=payload)
                 fly("grants", "create", grant, "--service", "projects", "--source-label", source,
                     "--target-label", target)
             self.data["share"] = f"git://projects--{host['sprite']}.sprite.internal:9418/projects.git"
+        self.data.pop("previous_host", None)
         self.save()
 
     def manage(self, args):
@@ -593,89 +598,6 @@ os.replace(tmp, path)''', payload=payload)
             self.data["retired"] = True
             self.save()
             print("Managed resources retired. The host and borrowed resources remain.")
-
-
-def backup_status(stale):
-    archive = DOWNLOADS / "space.gpg"
-    if archive.is_file():
-        record(DOWNLOADS / "backup.json", dict(created=archive.stat().st_mtime, stale=stale))
-
-
-def backup(space):
-    with tempfile.TemporaryDirectory() as tmp:
-        plain = Path(tmp) / "space.tar.gz"
-        with tarfile.open(plain, "w:gz") as archive:
-            archive.add(SPACE, arcname="space")
-            for worker in space.workers():
-                if worker.provider == "hetzner":
-                    for key in (Path.home() / ".ssh").glob("byom-" + worker.session + "*"):
-                        if key.is_file() and not key.is_symlink():
-                            archive.add(key, arcname="space/ssh/" + key.name)
-        encrypt(plain, "space.gpg")
-        backup_status(False)
-
-
-def encrypt(source, name):
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
-    output = DOWNLOADS / name
-    stage = output.with_suffix(".tmp")
-    run("gpg", "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase-file",
-        HOME / "recovery.key", "--symmetric", "--output", stage, source)
-    stage.replace(output)
-
-
-def export_projects(space, args):
-    key = "files" if args.shared else "guest-" + username(args.name)
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "projects.tar.gz"
-        if args.shared:
-            require((Path.home() / "projects.git").is_dir(), "No shared projects")
-            run("tar", "czf", path, "-C", Path.home(), "projects.git")
-        else:
-            sprite = space.sprite(key)
-            require(sprite.inspect() != "destroyed", "Missing project source")
-            with path.open("wb") as stream:
-                subprocess.run(["fly", "sprites", "exec", "-o", sprite.org, "-s", sprite.name,
-                                "--no-port-forward", "--no-stdin", "--", "bash", "-ec",
-                                'cd /workspace && tar czf - projects'], check=True, stdout=stream)
-        run("tar", "tzf", path)
-        encrypt(path, key + ".gpg")
-        print("Project export:", space.link(key + ".gpg"))
-
-
-def restore(space, archive, password):
-    require(not space.data["workers"] and not space.data["sprites"] and not space.data.get("review"),
-            "Restore only on an empty replacement host")
-    with tempfile.TemporaryDirectory(dir=HOME) as tmp:
-        plain = Path(tmp) / "backup"
-        subprocess.run(["gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
-                        "--output", plain, "--decrypt", archive], check=True, text=True,
-                       input=(password.read_text().strip() if password else getpass.getpass("Original recovery password: ")) + "\n")
-        with tarfile.open(plain) as data:
-            for entry in data:
-                require(entry.isfile() or entry.isdir(), "Unsupported archive item")
-                require(Path(entry.name).parts[:1] == ("space",) and ".." not in Path(entry.name).parts,
-                        "Invalid recovery path")
-                data.extract(entry, tmp)
-        recovered = Space(Path(tmp) / "space")
-        require(recovered.plan["org"] == space.plan["org"] and recovered.data["version"] == 1, "Wrong organization or version")
-        for key in (recovered.dir / "ssh").glob("*"):
-            require(re.fullmatch(r"byom-pf-[a-f0-9]{24}-(lean|isabelle)(\.pub|\.known_hosts)?", key.name),
-                    "Unexpected SSH key")
-            target = Path.home() / ".ssh" / key.name
-            require(not target.exists() or target.read_bytes() == key.read_bytes(), "Conflicting SSH key")
-            target.parent.mkdir(mode=0o700, exist_ok=True)
-            key.replace(target)
-        recovered.data["review"] = True
-        recovered.save()
-        old = Path(tmp) / "empty"
-        SPACE.rename(old)
-        try:
-            recovered.dir.rename(SPACE)
-        except OSError:
-            old.rename(SPACE)
-            raise
-        print("Recovery paused. Review pf-host status before resuming.")
 
 
 def clean_token(value):
@@ -894,9 +816,7 @@ def bootstrap(args):
         print("AI key saved under Tokens, but setup was incomplete. Check the provider and model in chat.")
     if credentials.get("byom"):
         print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
-    print("\n── Recovery ──")
-    print("Recovery password:", result["recovery"])
-    print("Save the login and recovery password above. Only the login is needed in the browser.")
+    print("Save the host link, username and password above.")
     print("Next, open the URL and choose Open host chat. You can invite yourself to try the guest experience.")
 
 
@@ -930,8 +850,6 @@ def initialize():
     record(HOST, setup["host"])
     save(HOME / "sprites.token", setup["token"])
     save_inbox("Sprites", "Host administration", setup["token"])
-    if not (HOME / "recovery.key").exists():
-        save(HOME / "recovery.key", secrets.token_hex(24))
     if not (SPACE / "manifest.json").exists():
         Space(SPACE, setup["manifest"])
     for engine in ENGINES:
@@ -946,7 +864,7 @@ def initialize():
         ai["key"] = clean_token(ai["key"])
         save_inbox("AI provider", ai["provider"], ai["key"])
         status = connect_host_ai(ai)
-    print(json.dumps({"recovery": (HOME / "recovery.key").read_text().strip(), "ai": status}))
+    print(json.dumps({"ai": status}))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -958,10 +876,6 @@ def main():
 
     commands.add_parser("status", help="List space resources without waking them")
     commands.add_parser("test", help="Check a guest workspace and its proof engines").add_argument("name")
-    commands.add_parser("backup", help="Export encrypted administrative state")
-    export = commands.add_parser("export", help="Export shared or private projects").add_mutually_exclusive_group(required=True)
-    export.add_argument("--shared", action="store_true")
-    export.add_argument("--name")
     commands.add_parser("retire", help="Delete managed resources while retaining the host").add_argument("--confirm", required=True)
     commands.add_parser("configure", help="Prepare engines and chat settings from a JSON file").add_argument("config", type=Path)
     invite = commands.add_parser("invite", help="Create a guest workstation and invitation")
@@ -977,9 +891,6 @@ def main():
         sub.add_argument("engine", choices=ENGINES, nargs=None if action == "destroy" else "?")
         if action == "start":
             sub.add_argument("--refresh", action="store_true")
-    recover = commands.add_parser("restore", help="Load a backup on an empty replacement host")
-    recover.add_argument("archive", type=Path)
-    recover.add_argument("--password-file", type=Path)
     commands.add_parser("resume", help="Finish recovery after checking the inventory").add_argument("--confirm", required=True)
     update = commands.add_parser("update", help="Update the host and guest software from this checkout")
     update.add_argument("name")
@@ -1016,21 +927,15 @@ def main():
         if args.action == "_retired":
             require(space.data.get("retired"), "Space is active")
             return print(json.loads(HOST.read_text())["id"])
-        if args.action == "backup":
-            backup(space)
-            return print("Space settings:", space.link("space.gpg"))
-        if args.action == "export":
-            return export_projects(space, args)
-        if args.action == "restore":
-            restore(space, args.archive, args.password_file)
-            return backup_status(True)
         if args.action == "resume":
             require(space.data.get("review") and args.confirm == space.data["name"], "Check space name")
             missing = space.manage(argparse.Namespace(action="status"))
             require(not missing, "Recovery paused. Missing resources: " + ", ".join(missing))
+            if space.data.get("previous_host"):
+                space.sharing()
             del space.data["review"]
             space.save()
-            return backup(space)
+            return print("Space resumed. Run pf-host start to refresh guest connections.")
         require(args.action == "status" or not (space.data.get("retired") or space.data.get("review")),
                 "Space retired or awaiting recovery review")
         if space.data.get("retiring"):
@@ -1048,11 +953,8 @@ def main():
         DOWNLOADS.mkdir(parents=True, exist_ok=True)
         if args.action == "status":
             return space.manage(args)
-        backup_status(True)
         space.manage(args)
         (HOME / "missing.json").unlink(missing_ok=True)
-        if not space.data.get("retired"):
-            backup(space)
 
 if __name__ == "__main__":
     try:

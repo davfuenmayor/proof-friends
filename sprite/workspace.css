@@ -159,7 +159,7 @@ iframe {
   font-size: 0.9rem;
   margin: 0;
 }
-#backup:not(:empty) {
+#workspace {
   margin-top: 0.4rem;
 }
 #preview {

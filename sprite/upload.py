@@ -3,6 +3,9 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import fcntl
+import sqlite3
+import zipfile
+import workspace
 import json
 import shutil
 import os
@@ -177,7 +180,53 @@ def download(path, published):
 
 
 class Upload(BaseHTTPRequestHandler):
+    def receive(self, stream, left):
+        while left:
+            chunk = self.rfile.read(min(left, 65536))
+            if not chunk:
+                return False
+            stream.write(chunk)
+            left -= len(chunk)
+        return True
+
+    def workspace(self, restore=False):
+        try:
+            with TemporaryFile() as stream, (home / "space.lock").open("a") as lock:
+                if restore:
+                    if self.headers.get("X-PF-Restore") != "1":
+                        return self.send_error(403)
+                    left = int(self.headers.get("Content-Length", "0"))
+                    if left <= 0:
+                        return self.send_error(411)
+                    if not self.receive(stream, left):
+                        return self.send_error(400)
+                    stream.seek(0)
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with imports, sync:
+                    if restore:
+                        return self.reply(workspace.restore(home, stream))
+                    workspace.download(home, stream)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                role = "host" if (home / "host.json").exists() else "guest"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{role}-workspace.zip"')
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(stream.tell()))
+                self.end_headers()
+                stream.seek(0)
+                shutil.copyfileobj(stream, self.wfile)
+        except BlockingIOError:
+            self.reply("Workspace busy. Retry when setup finishes.", 409)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except (ValueError, KeyError, TypeError, AttributeError, RuntimeError,
+                zipfile.BadZipFile, sqlite3.Error, OSError) as exc:
+            self.reply(str(exc) if type(exc) is ValueError else "Could not read the workspace. Check the ZIP and free space.", 400)
+
     def do_GET(self):
+        if self.path == "/workspace.zip":
+            return self.workspace()
         if self.path.startswith(("/download/", "/published/")):
             path = unquote(self.path.split("/", 2)[2])
             try:
@@ -239,9 +288,9 @@ class Upload(BaseHTTPRequestHandler):
             return self.send_error(404)
         self.reply(data)
 
-    def reply(self, data):
+    def reply(self, data, status=200):
         body = json.dumps(data).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
@@ -259,6 +308,8 @@ class Upload(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self.path == "/workspace.zip":
+            return self.workspace(restore=True)
         if self.path == "/pf-livebook":
             if (home / "host.json").exists() or self.headers.get("X-PF-Start") != "1":
                 return self.send_error(403)
@@ -316,12 +367,8 @@ class Upload(BaseHTTPRequestHandler):
                         return self.send_error(400)
                     temp.write(key + b"\n")
                     left = 0
-                while left:
-                    chunk = self.rfile.read(min(left, 65536))
-                    if not chunk:
-                        return self.send_error(400)
-                    temp.write(chunk)
-                    left -= len(chunk)
+                if not self.receive(temp, left):
+                    return self.send_error(400)
                 temp.flush()
                 if self.headers.get("X-PF-Token"):
                     (folder / name).hardlink_to(temp.name)

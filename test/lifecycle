@@ -75,7 +75,6 @@ case $2 in
     fi
     case ${!#} in
       _init|_retired|_update_guests) XDG_CONFIG_HOME="$STATE/host" "$STATE/pf/bin/pf-host" "${!#}" ;;
-      *"tar czf"*) tar czf - installed ;;
     esac ;;
  services) ;;
  grants)
@@ -161,7 +160,7 @@ esac
     assert "Open host chat" in bootstrap and "Add optional keys" not in bootstrap
     assert "Your name:" in bootstrap and "Host Sprite: lab" in bootstrap
     assert "Host administration: lab" in bootstrap and "Username: chriss" in bootstrap
-    assert "Recovery password:" in bootstrap and "space.gpg" not in bootstrap
+    assert "Recovery password:" not in bootstrap
     assert "ProofFriends chat:" not in bootstrap
     token_file = base / "sprite-token"
     token_file.write_text("  t e\ns t  \\r\\n\r\n")
@@ -218,18 +217,16 @@ esac
     pf("invite", "Gottlob Frege", fail=True)
     pf("test", "gottlobf", fail=True)
     assert "invitation unfinished" in pf("status")
-    assert json.loads((downloads / "backup.json").read_text())["stale"]
     pf("start")
     assert not (downloads / "gottlobf.txt").exists()
     (base / "pause").unlink()
     invitation = pf("invite", "Gottlob Frege")
-    assert "space.gpg" not in invitation and "backup" not in invitation.lower()
+    assert "backup" not in invitation.lower()
     entries = json.loads((base / "lab-gottlobf.destinations").read_text())
     assert {e["engine"]: e["version"] for e in entries} == {"lean": "4.26.0", "isabelle": "Isabelle2026"}
     assert (base / "grants").exists()
     assert "git://projects--lab.sprite.internal:9418/projects.git" in (base / "published").read_text()
     assert "unfinished" not in pf("status")
-    assert not json.loads((downloads / "backup.json").read_text())["stale"]
     pf("invite", "Ada", "--personal", "--about", "Loves number theory")
     pf("invite", "Ada", "--personal")
     manifest = json.loads((state / "space/manifest.json").read_text())
@@ -287,15 +284,17 @@ esac
     assert len((base / "published").read_text().splitlines()) == before + 1
     pf("status")
     assert "--workspace ada isabelle/fly lean/fly" in pf("test", "ada")
-    pf("export", "--shared")
-    pf("export", "--name", "ada")
-    assert (downloads / "files.gpg").is_file() and (downloads / "guest-ada.gpg").is_file()
-    assert "space.gpg" in pf("backup")
-    assert (downloads / "space.gpg").stat().st_size
-    (state / "space").rename(base / "lost")
-    (state / "space").mkdir()
-    (state / "space/manifest.json").write_text(initial)
-    pf("restore", downloads / "space.gpg", "--password-file", state / "recovery.key")
+    # A replacement host must inspect the recovered inventory before resuming.
+    manifest = state / "space/manifest.json"
+    grant = json.loads((base / "grants").read_text())
+    target = grant["grants"][0]["target"]["labels_all"]
+    original = target[0]
+    target[0] = "previous-host"
+    (base / "grants").write_text(json.dumps(grant))
+    recovered = json.loads(manifest.read_text())
+    recovered.pop("sharing_installed")
+    recovered.pop("share")
+    manifest.write_text(json.dumps(dict(recovered, review=True, previous_host="previous-host")))
     pf("destroy", "lean", fail=True)
     row = next(base.glob("*-ada.row"))
     row.rename(base / "hidden")
@@ -303,6 +302,8 @@ esac
     pf("start", fail=True)
     (base / "hidden").rename(row)
     pf("resume", "--confirm", "lab")
+    assert json.loads((base / "grants").read_text())["grants"][0]["target"]["labels_all"] == [original]
+    assert "previous_host" not in json.loads(manifest.read_text())
     (base / "offline").touch()
     pf("destroy", "lean", fail=True)
     (base / "offline").unlink()

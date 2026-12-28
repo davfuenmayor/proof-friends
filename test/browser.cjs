@@ -10,7 +10,7 @@ async function main() {
   const password = login.match(/^Password: (\S+)/m)[1]
   const anonymous = await request.newContext({ baseURL: url })
   try {
-    for (const path of ['/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/refresh-shared', '/download/uploads/sample', '/published/shared/sample', '/terminal/', '/editor/', '/notebook.html', '/pf-livebook', '/livebook/'])
+    for (const path of ['/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/workspace.zip', '/refresh-shared', '/download/uploads/sample', '/published/shared/sample', '/terminal/', '/editor/', '/notebook.html', '/pf-livebook', '/livebook/'])
       assert.equal((await anonymous.get(path)).status(), 401, path)
   } finally { await anonymous.dispose() }
 

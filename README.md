@@ -93,6 +93,22 @@ Bookmark your link and reopen it to resume your conversation. Your workspace
 sleeps automatically when idle. The first check after a break may take longer
 while the prover wakes up.
 
+### Keep your workspace
+
+Save your work, then choose **Help → Download workspace**. Hosts and guests
+each get one ZIP with projects, Git history, saved chat, settings and credentials.
+Hosts also get space settings, invitations and the shared repository.
+Each guest keeps their own private files.
+
+**Anyone with the ZIP can read the credentials inside it.** Keep it private.
+You can open the `projects/` folder in any ZIP viewer.
+
+To bring your work back, choose **Help → Restore workspace** and select
+your ZIP. Use a host ZIP on a host and a guest ZIP on a guest. Matching
+project folders, settings and chat will be replaced. Reload your tabs
+afterwards. Your current browser login stays the same.
+See [host recovery](docs/PROVISIONING.md#recovery-and-retirement) if the original host is gone.
+
 ## I want to host a space
 
 Use a computer once to create the space. Then manage it from a browser.
@@ -141,11 +157,8 @@ be available in your Fly organization.
 Setup can take several minutes. If interrupted, repeat the command on
 the same computer with the same space name.
 
-**Save the host link, username, password and recovery password** before
-closing the terminal. The host Sprite name is your space name. The recovery
-password unlocks encrypted space backups and separately exported projects;
-it is not your browser login password. To recover a lost host, give the
-backup and recovery password to the assistant on a replacement host.
+**Save your host link, username and password.** Your space name is also
+the host Sprite name.
 
 ### Invite yourself first
 
@@ -186,9 +199,8 @@ guests and restarts their browser services.
 
 ### Back up or close the space
 
-See **Help → Backups** in the host interface for space recovery.
-**Projects need a separate export.** Ask the assistant to export them and
-download the files before removing guests.
+[Download your host workspace](#keep-your-workspace) before closing the
+space. Ask each guest to download theirs before you remove their workspace.
 
 To close the space, ask the assistant to retire it and report what
 remains billable. [Delete the host](docs/PROVISIONING.md#recovery-and-retirement)

@@ -487,33 +487,28 @@ $("send").onclick = () =>
   navigator.share({ text: preview.textContent }).catch(error => {
     if (error.name !== "AbortError") status("Couldn’t share. Try copying the invitation.");
   });
-$("help").onclick = async () => {
-  if (!toggle("guide")) return;
-  if (!host) return;
-  const info = $("backup");
-  info.textContent = "";
+$("help").onclick = () => toggle("guide");
+$("workspace-scope").textContent = host
+  ? "Includes space settings, invitations and shared files. Each guest downloads their own workspace."
+  : "Includes your local copy of shared files. Restoring it won’t publish changes.";
+$("restore").onclick = () => $("archive").click();
+$("archive").onchange = async () => {
+  const file = $("archive").files[0];
+  $("archive").value = "";
+  if (!file || !confirm(`Restore ${file.name}? This replaces matching project folders, chat, settings and credentials. Only restore your own ZIP.`)) return;
+  const message = $("restore-status");
+  $("restore").disabled = true;
+  message.textContent = "Restoring your workspace…";
   try {
-    const reply = await fetch("/space/backup.json", {
-      cache: "no-store",
+    const response = await fetch("/workspace.zip", {
+      method: "POST", headers: { "X-PF-Restore": "1" }, body: file
     });
-    if (reply.status === 404) {
-      info.textContent = "No backup yet.";
-      return;
-    }
-    if (!reply.ok) throw Error();
-    const { created, stale } = await reply.json(),
-      link = document.createElement("a");
-    link.href = "/space/space.gpg";
-    link.download = "space.gpg";
-    link.textContent =
-      "Download backup · " +
-      new Date(created * 1000).toLocaleDateString();
-    if (stale)
-      info.append("This backup may be out of date. Ask for a new one. ");
-    info.append(link);
+    message.textContent = await response.json();
+    if (response.ok) refreshWelcome();
   } catch {
-    info.textContent =
-      "Backup details unavailable. Ask the assistant to check.";
+    message.textContent = "Couldn’t confirm the restore. Check your connection and try again.";
+  } finally {
+    $("restore").disabled = false;
   }
 };
 const frame = document.querySelector("iframe");

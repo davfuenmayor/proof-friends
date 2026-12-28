@@ -30,6 +30,10 @@ async function check(browser, role, width = 375) {
       case '/welcome.png': return route.fulfill({ path: 'examples/assets/ProofFriends.png', contentType: 'image/png' })
       case '/api/location': chatRequests++; return route.fulfill({ status: ready ? 200 : 503, json: {} })
       case '/space-info': return route.fulfill({ json: info })
+      case '/workspace.zip':
+        assert.equal(req.method(), 'POST')
+        assert.equal(req.headers()['x-pf-restore'], '1')
+        return route.fulfill({ json: 'Workspace restored.' })
       case '/refresh-shared':
         refreshed = true
         info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd'], edited: ['Edited.lean'] }
@@ -87,6 +91,10 @@ async function check(browser, role, width = 375) {
   assert(await page.isHidden('#welcome'))
   await page.waitForSelector('#retry')
   await page.tap('#help')
+  assert.equal(await page.getAttribute('#workspace a', 'href'), '/workspace.zip')
+  page.once('dialog', dialog => dialog.accept())
+  await page.setInputFiles('#archive', { name: 'workspace.zip', mimeType: 'application/zip', buffer: Buffer.from('zip') })
+  await page.getByText('Workspace restored.').waitFor()
   await page.tap('[data-close="guide"]')
   ready = true
   await page.tap('#retry')

@@ -32,6 +32,9 @@ guest’s terms. Explain what the result establishes.
 
 ## Files and attachments
 
+For a personal backup, point to **Help → Download workspace**. Restore
+from the same panel. The ZIP contains credentials, so keep it private.
+
 Starter examples live in `~/.local/lib/proof-friends/examples/`. When asked,
 copy only the requested files into matching paths under the project's
 `examples/` folder. For the full starter project, copy the whole folder.

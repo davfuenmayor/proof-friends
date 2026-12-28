@@ -30,7 +30,7 @@ async function main() {
     await host.locator('#help').tap()
     const backup = host.locator('#guide a[download]')
     const [download] = await Promise.all([host.waitForEvent('download'), backup.tap()])
-    assert.equal(download.suggestedFilename(), 'space.gpg')
+    assert.equal(download.suggestedFilename(), 'host-workspace.zip')
     assert((await download.path()) && !await download.failure())
     await host.locator('#space').tap()
     assert(await host.locator('#guide').isHidden())

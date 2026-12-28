@@ -68,8 +68,7 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | Refresh credentials and rerun checks | `pf-host start --refresh` |
 | Pause compute or remove one deployment | `pf-host stop`, `pf-host stop lean` or `pf-host destroy lean` |
 | Remove a guest and delete their private files | `pf-host remove adal` |
-| Download an encrypted project snapshot | `pf-host export --shared` or `pf-host export --name adal` |
-| Export administrative state | `pf-host backup` |
+| Save or restore your workspace | **Help → Download workspace** or **Restore workspace** |
 
 The workspace test may wake workers. It checks guest login, OpenCode, installed editor extensions,
 shared repository access and each active proof destination. PF sets up
@@ -112,7 +111,7 @@ Services requiring extra setup such as AWS profiles need separate configuration.
 
 Ask before sharing a saved key with a guest. Pass its **AI provider** inbox
 file directly to `--key`. PF saves a copy with the guest’s setup in the
-encrypted backup. Deleting the inbox entry leaves that copy in use.
+host ZIP. Deleting the inbox entry leaves that copy in use.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
@@ -140,7 +139,7 @@ image exists. Fly builds remotely. Ask the host only for the necessary
 provider access and decisions.
 
 Keep provider tokens, endpoint files and model keys inside
-`~/.config/proof-friends/space/` so they travel with the encrypted backup.
+`~/.config/proof-friends/space/` so they travel with the host ZIP.
 Use absolute paths. For worker credentials, confirm the purpose and copy the matching file from
 `~/.config/proof-friends/inbox/<reference>.token` to its intended location
 without displaying the value.
@@ -213,35 +212,28 @@ to support guests.
 
 ## Recovery and retirement
 
-Download the latest automatic backup under **Help → Backups**. From your computer, sign in with `fly auth login` or set
-`SPRITE_TOKEN`, then run (replace the organization and space names):
+**Help → Download workspace** creates a fresh ZIP on demand. Save work and
+pause edits, sharing and setup first. The ZIP is readable without a password.
+It contains browser credentials, provider keys, SSH files and chat history.
+Keep it private. Projects include Git metadata and local shared edits.
+The host also saves its token inbox, managed space, invitations and shared
+repository. Each guest downloads their own ZIP before removal.
 
-```sh
-fly sprites exec -o ORG -s SPACE --no-port-forward --no-stdin -- pf-host backup
-fly sprites file pull -o ORG -s SPACE /workspace/downloads/space.gpg ./space.gpg
-```
+**Help → Restore workspace** accepts the same role's ZIP. Matching top-level
+project folders are replaced as a whole. Other top-level projects remain.
+The current login, Sprite identity, membership and active Sprites token
+stay in place. Restore does not publish guest edits. Installed tools, links
+to other locations, running processes and unsaved buffers are outside the ZIP.
+Restart open sessions after restore. Expired tokens still need renewal.
 
-The encrypted archive covers the space directory, manifests, login files
-and managed Hetzner SSH keys. It excludes host access, chat history and
-guest and shared project data. With consent, use `pf-host export` for each
-project snapshot. These are encrypted tar archives using the same recovery
-password. They contain the personal projects folder or the shared Git
-repository stored on the host Sprite. Sharing wakes the host on access; everyone
-in the space can read and change shared files. Download exports before retiring anyone. A copy on the host
-will disappear when the host is deleted.
+To replace a lost host, bootstrap a fresh host in the same Fly organization.
+Restore the host ZIP there. Ask host chat to run `pf-host status` and check
+the surviving guests and workers. After review, run
+`pf-host resume --confirm "original-space-name"` and `pf-host start` to
+reconnect sharing and refresh guest access. A missing resource blocks resume.
+Keep the replacement host's URL and login.
 
-If the host is lost, bootstrap a replacement with a new name in the same
-organization. This avoids reusing the lost host’s local retry record.
-Import the archive through **Files → Import files** and use **Tokens** for the
-original recovery password. Have the assistant run `pf-host restore ARCHIVE --password-file FILE`
-on the empty replacement. Remove that password file after use. Inspect
-`pf-host status`, check surviving identities and missing credentials, then run
-`pf-host resume --confirm "Original space name"` and `pf-host start`. Save a new backup
-with the replacement host’s recovery password. Restoring the separate shared-project
-export and reconnecting its grant to a replacement host are not yet automated;
-shared files may be unavailable after host loss.
-
-For permanent removal, export first. On the host run
+For permanent removal, download the workspaces first. On the host run
 `pf-host retire --confirm "space-name"`. This deletes guests and managed engines,
 and disables access to shared files. The shared repository remains on the host
 until the host is deleted. Parent apps, projects, borrowed endpoints and keys
@@ -256,7 +248,7 @@ or `SPRITE_TOKEN`, or enter the token when prompted. PF checks retirement first.
 From the repository root, install Elixir dependencies with `mix deps.get`,
 then run the local checks. The lifecycle test uses simulated provider
 commands; it does not create cloud resources. It also needs Python, Bash,
-`jq`, tar and GnuPG.
+`jq` and tar.
 
 ```sh
 mix test
@@ -265,6 +257,7 @@ python3 test/byom_install
 python3 test/lifecycle
 test/update
 python3 test/uploads.py
+python3 test/workspace.py
 shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke test/update
 ```
 

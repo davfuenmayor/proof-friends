@@ -16,7 +16,7 @@ quiet() {
   return "$status"
 }
 packages=(ttyd caddy jq python3)
-if [[ $PF_ROLE == host ]]; then packages+=(gnupg tmux); fi
+if [[ $PF_ROLE == host ]]; then packages+=(tmux); fi
 quiet sudo apt-get update
 quiet sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 quiet sudo systemctl --quiet disable --now caddy ttyd
@@ -112,7 +112,7 @@ fi
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
 sudo install -m644 sprite/brand.png /usr/local/share/proof-friends/brand.png
 sudo install -m644 examples/assets/ProofFriends.png /usr/local/share/proof-friends/welcome.png
-sudo install -m644 sprite/{upload.py,workspace.css,workspace.js} /usr/local/share/proof-friends/
+sudo install -m644 sprite/{upload.py,workspace.py,workspace.css,workspace.js} /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$lib/Caddyfile"
 # Retire only the unchanged prompts shipped in the previous beta.
 legacy=/workspace/projects/AGENTS.md
