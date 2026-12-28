@@ -1,0 +1,110 @@
+# ProofFriends guest guide
+
+1. Open your link in a browser and enter the username and password from
+   your invitation. Keep the invitation private.
+2. The welcome page shows who invited you and which remote provers are
+   configured. Choose **Open chat**. Your next visit goes straight to OpenCode.
+   Select the **ProofFriends logo** to revisit Welcome without losing your chat.
+3. Tell the assistant what you want to do. If you’re curious about what
+   your host set up, ask *“What can you check for me here?”*
+
+## Choose an AI provider
+
+Use the model selector in chat to connect a provider or switch models.
+If your host supplied a key, a model is already selected for you.
+Follow OpenCode’s instructions to sign in. Your workspace
+saves the connection. Your provider bills your account for paid usage.
+If you have no key, chat starts with Big Pickle when available.
+For a host-provided key, ProofFriends suggests the latest available GPT Terra
+on OpenRouter or OpenAI, or Claude Sonnet on Anthropic.
+
+## Explore mathematical tools
+
+Choose **Explore mathematical tools** on the welcome page or open **Space**
+later. Pick a question, copy it into chat and ask the assistant to try it.
+Clingo searches for finite solutions, Egglog rewrites expressions, SWI-Prolog
+explores relations and Rudof queries knowledge graphs. Your workspace downloads
+each tool on first use.
+
+[Try two investigations](../examples/README.md#mathematical-investigations)
+even if your host hasn’t connected a prover. With Isabelle, you can also
+check the general arguments behind them.
+
+## Work in a notebook
+
+**Terminal**, **Editor** and **Livebook** each open in a new tab and share your
+project files. Choose **Livebook** to start a notebook.
+For an imported or shared `.livemd` file, choose **Open in Livebook** in
+**Files** or **Space**. You can also ask chat to prepare a notebook.
+
+Cells run on your guest workspace with access to your files. Review unfamiliar
+code before running it. Save your notebooks, then choose **Shut Down** on
+Livebook’s home page to end all your notebook sessions.
+
+## Try a proof
+
+Your workspace starts empty. If Lean is available, ask in chat.
+
+> Bring in the broken Lean example and check it. Explain the error,
+> fix a copy and show me both results.
+
+For Isabelle, ask for the broken Isabelle example. Ask to see the saved
+verdict to confirm what was checked. You can also [try more examples](../examples/README.md).
+
+## Work with your files
+
+Attach an image or document in chat when you want the assistant to look at it.
+To work with files in your workspace, choose **Files → Import files** (up to
+50 MiB each), then tell the assistant what to do. Imports go directly into
+`uploads/`. Duplicate names get numbered copies, such as `my (2).pdf`.
+Select a filename under **Files** or **Space → Shared files** to open your
+copy in **Editor**. Ask the assistant to publish edits to shared files.
+
+For live proof goals, ask your assistant to set up [Lean](https://lean-lang.org/install/),
+[Isabelle](https://github.com/real-yfprojects/vscode-isabelle),
+[Rocq](https://github.com/rocq-prover/vsrocq) or
+[HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode). The editor
+extensions are installed. Your assistant can install the matching prover
+in your workspace and help you check that it works.
+
+For a batch of independent **Lean or Isabelle** files, ask for a remote
+BYOM check. Each file goes to a worker separately. You can skip local
+installation or use the same prover version for interactive work.
+
+The assistant can edit files and run commands without permission prompts.
+Other guests see only the files you publish to the space. Your host can
+administer your workspace.
+
+## Share files
+
+**Space** lists everyone in the space and the remote provers configured
+for you. Opening it leaves sleeping workers alone. Choose **Refresh shared
+files** to fetch published changes. This can wake the host. If edits conflict,
+ask the assistant to help merge them.
+
+**Download** saves a file to your device. For shared files with local edits,
+you can download your copy or the last published copy separately. Everyone in
+the space can read and change published files.
+
+## Return to your work
+
+Bookmark your link and reopen it to resume your conversation. Your workspace
+sleeps automatically when idle. The first check after a break may take longer
+while the prover wakes up.
+
+## Keep your workspace
+
+Save your work, then choose **Help → Download workspace**. Your ZIP includes
+projects, Git history, saved chat, settings and credentials. Download your
+own copy before leaving the space. The host’s ZIP omits your private files.
+
+**Anyone with the ZIP can read the credentials inside it.** Keep it private.
+You can open the `projects/` folder in any ZIP viewer.
+
+To bring your work back, choose **Help → Restore workspace** and select
+your ZIP. Use your own guest ZIP. Matching
+project folders, settings and chat will be replaced. Reload your tabs
+afterwards. Your current browser login stays the same.
+
+If something fails, tell your host what you tried and what appeared.
+Leave passwords and keys out of screenshots.

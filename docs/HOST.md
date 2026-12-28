@@ -1,19 +1,83 @@
-# ProofFriends host reference
+# ProofFriends host guide
+
+[Bootstrap](../README.md#1-bootstrap-your-space) creates the space on Fly.
+After that, use your host link in a browser to manage it. Each guest gets a
+separate workspace. Invite yourself as a guest for your own mathematical work.
+
+## Administer your space
+
+### Invite yourself first
+
+Open your host link and sign in. **Tokens** lists the credentials you gave
+during bootstrap. See [chat credentials](#chat-credentials) for model defaults and provider options.
+
+When you invite someone, the assistant asks before sharing your AI key.
+Guests who receive it can spend its credits. They can also use their own
+provider. Try this in chat, replacing Ada with your name.
+
+> Invite me as Ada with my own AI access. Test my
+> workspace. Ask me before creating anything billable.
+
+1. Follow setup progress in **Space**. Under **Invitations**, select your
+   name and username. Copy the full invitation or just the link, username
+   or password. Try the guest link in a private browser window to stay
+   signed in as host.
+2. [Try chat and upload a file](GUEST.md). If you want
+   proof checks, [add a prover](#add-a-prover) and [try a proof](GUEST.md#try-a-proof).
+3. Ask the host assistant to invite your friends. Send each person only
+   their own invitation. It includes their password.
+
+### Add a prover
+
+Ask the host assistant to set up Lean or Isabelle on Fly or Hetzner.
+For example, *“Set up Lean on Fly. Tell me what you need, then test
+Ada’s workspace.”* Use **Tokens** to save and label credentials. Tell the assistant which provider or label to use. Removing a saved entry removes only that inbox copy.
+
+See [provider setup](#configure-proof-engines) for
+the provider account and image. Bootstrap installs the BYOM tools. The host can fetch missing tools later.
+
+### Update or close the space
+
+Use your setup computer to [update the space](#update-a-space). To close it,
+ask the host assistant to retire the space and report what remains billable.
+[Delete the host](#recovery-and-retirement) from your computer to finish.
+
+## Beta status
+
+Lean and Isabelle have been tested in a space on Fly and Hetzner. A guest
+used OpenCode with OpenRouter to check an Isabelle proof on Fly. Personal
+Slurm access is experimental; shared HPC is not yet available. Recovery has
+been tested for an empty space, but not yet with guests and workers. Restoring
+shared projects needs manual steps.
 
 ## Bootstrap options
+
+Your Fly organization needs [Sprites 2](https://docs.fly.io/sprites/quickstart).
+You can also get a token from the [Fly dashboard](https://fly.io/dashboard).
+Choose your organization and open **Sprites → Tokens**. Give the token
+permission to manage Sprites, services and grants. A full-access token
+can manage all Sprites in the organization.
+
+Your space name doubles as the host Sprite name. Choose an available name
+in your organization using 1–50 lowercase letters, digits or hyphens.
+Start and end with a letter or digit. Guest links include the space and
+guest names plus a short organization identifier.
 
 Run `bin/pf-host bootstrap "space-name"` on the setup computer. Supply
 the Sprites token at the prompt, with `--token FILE` or via `SPRITE_TOKEN`.
 Paste it on one line at the prompt; token files and environment variables may
 contain spaces or line breaks.
-Your name is requested once; `--host-name "Ada Lovelace"` supplies it directly.
+Use `--host-name "Ada Lovelace"` to supply your name in advance.
 The host username is derived from it, just like guest usernames.
+Chris becomes `chris` and Ada Lovelace becomes `adal`. Guests’ assistants also receive your name.
 Bootstrap lists all supplied credentials under **Tokens**. It connects the
-host AI key using the [same defaults as guests](#chat-credentials). For other
+host AI key using the [same defaults as guests](#chat-credentials). Without
+a key, host chat starts with Big Pickle when available. For other
 providers or incomplete setup, choose the provider and model in chat.
-Fly and Hetzner setup can wait until you need a prover. Each guest configures
+Saving a Fly or Hetzner token does not create a worker. Each guest configures
 personal HPC access.
-The retry record and login live under
+If setup is interrupted, repeat the command on the same computer with the
+same space name. The retry record and login live under
 `~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
 
 ## Guest notebooks

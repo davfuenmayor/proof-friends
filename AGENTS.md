@@ -1,6 +1,6 @@
 # ProofFriends
 
-Help a host manage a ProofFriends space. Read the [guide](docs/PROVISIONING.md)
+Help a host manage a ProofFriends space. Read the [guide](docs/HOST.md)
 for operations. Leave mathematical work to the guest workspace.
 
 The host knows their friends. You know the tools. Ask one question at a
