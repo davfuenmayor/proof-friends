@@ -8,7 +8,7 @@ files=(config/{opencode-v2,editor-settings}.json lib/*.ex lib/proof_friends/*.ex
   examples/lean/{Example,Broken,Incomplete}.lean examples/isabelle/{Example,Broken,Incomplete}.thy
   sprite/{bootstrap,service,upload.py,workspace.py,index.html,notebook.html,workspace.css,workspace.js,brand.png,personalize,Caddyfile,chat.md,provers.md,tools.md,share})
 if [[ $role == host ]]; then
-  files+=(bin/pf-host AGENTS.md docs/{HOST.md,templates/invitation.md}
+  files+=(bin/pf-host AGENTS.md README.md LICENSE docs/{HOST.md,GUEST.md,templates/invitation.md}
     sprite/{install,provision,destinations,host.md,endpoints.env.example} test/smoke)
 fi
 # shellcheck disable=SC2016

@@ -20,8 +20,8 @@ on OpenRouter or OpenAI, or Claude Sonnet on Anthropic.
 
 ## Explore mathematical tools
 
-Choose **Explore mathematical tools** on the welcome page or open **Space**
-later. Pick a question, copy it into chat and ask the assistant to try it.
+Choose **Explore mathematical tools** on the welcome page or open **Explore**
+in the toolbar. Pick a question, copy it into chat and ask the assistant to try it.
 Clingo searches for finite solutions, Egglog rewrites expressions, SWI-Prolog
 explores relations and Rudof queries knowledge graphs. Your workspace downloads
 each tool on first use.
@@ -34,8 +34,8 @@ check the general arguments behind them.
 
 **Terminal**, **Editor** and **Livebook** each open in a new tab and share your
 project files. Choose **Livebook** to start a notebook.
-For an imported or shared `.livemd` file, choose **Open in Livebook** in
-**Files** or **Space**. You can also ask chat to prepare a notebook.
+Choose **Open in Livebook** for imported notebooks in **Files** or top-level
+notebooks in **Space**. For nested notebooks, open `shared/` in Livebook. You can also ask chat to prepare a notebook.
 
 Cells run on your guest workspace with access to your files. Review unfamiliar
 code before running it. Save your notebooks, then choose **Shut Down** on
@@ -67,8 +67,9 @@ For live proof goals, ask your assistant to set up [Lean](https://lean-lang.org/
 extensions are installed. Your assistant can install the matching prover
 in your workspace and help you check that it works.
 
-For a batch of independent **Lean or Isabelle** files, ask for a remote
-BYOM check. Each file goes to a worker separately. You can skip local
+For a batch of independent **Lean or Isabelle** files, ask the assistant
+to check them on a separate machine connected by your host. This is called
+Bring Your Own Machine (BYOM). Each file is checked separately. You can skip local
 installation or use the same prover version for interactive work.
 
 The assistant can edit files and run commands without permission prompts.
@@ -82,9 +83,11 @@ for you. Opening it leaves sleeping workers alone. Choose **Refresh shared
 files** to fetch published changes. This can wake the host. If edits conflict,
 ask the assistant to help merge them.
 
-**Download** saves a file to your device. For shared files with local edits,
-you can download your copy or the last published copy separately. Everyone in
-the space can read and change published files.
+**Space** shows top-level folders and files. Folder counts include nested
+files and flag changes to your local copy. Open `shared/` in OpenCode’s file
+browser to browse and download files, or in **Editor** to edit them.
+Ask the assistant to publish your changes. Everyone in the space can read
+and change published files.
 
 ## Return to your work
 
@@ -95,10 +98,11 @@ while the prover wakes up.
 ## Keep your workspace
 
 Save your work, then choose **Help → Download workspace**. Your ZIP includes
-projects, Git history, saved chat, settings and credentials. Download your
+projects, Git history, saved chat and settings. Download your
 own copy before leaving the space. The host’s ZIP omits your private files.
 
-**Anyone with the ZIP can read the credentials inside it.** Keep it private.
+Saved logins, SSH keys and prover credentials stay on the workspace.
+The ZIP still contains any secrets in files, settings, Git history or chat.
 You can open the `projects/` folder in any ZIP viewer.
 
 To bring your work back, choose **Help → Restore workspace** and select

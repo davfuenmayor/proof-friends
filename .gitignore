@@ -21,6 +21,7 @@ playwright-report/
 test-results/
 
 # Local workstation state and private invitation drafts
+/output/
 /.config/proof-friends/
 .opencode/
 login

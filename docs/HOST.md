@@ -29,7 +29,10 @@ provider. Try this in chat, replacing Ada with your name.
 
 ### Add a prover
 
-Ask the host assistant to set up Lean or Isabelle on Fly or Hetzner.
+Guests can set up Lean, Isabelle, Rocq or HOL4 in their editor. For Lean
+and Isabelle, you can also share a separate machine for checking proof files.
+This is called Bring Your Own Machine (BYOM). Ask the host assistant to set
+one up on Fly or Hetzner.
 For example, *“Set up Lean on Fly. Tell me what you need, then test
 Ada’s workspace.”* Use **Tokens** to save and label credentials. Tell the assistant which provider or label to use. Removing a saved entry removes only that inbox copy.
 
@@ -76,9 +79,16 @@ a key, host chat starts with Big Pickle when available. For other
 providers or incomplete setup, choose the provider and model in chat.
 Saving a Fly or Hetzner token does not create a worker. Each guest configures
 personal HPC access.
-If setup is interrupted, repeat the command on the same computer with the
-same space name. The retry record and login live under
-`~/.config/proof-friends/bootstrap/` (or `XDG_CONFIG_HOME`).
+
+Bootstrap saves your login in `output/<space-name>/host/login` and the setup
+record in `output/<space-name>/manifest.json` inside the checkout. If interrupted,
+repeat the command from this checkout with the same space name. The first
+use of an older setup moves its record and login here automatically.
+
+Git ignores `output/`. **Deleting the checkout deletes your local login and
+setup record.** To move to another computer, copy the space’s folder into
+the new checkout’s `output/`. Use separate checkouts for spaces with the
+same name in different Fly organizations.
 
 ## Guest notebooks
 
@@ -90,7 +100,7 @@ Save work and use Livebook’s **Shut Down** before updating the space.
 
 ## Update a space
 
-On the computer that bootstrapped the space, pull the latest code and run
+In the checkout containing the space’s `output/` folder, pull the latest code and run
 `bin/pf-host update space-name`. Use the same Sprites token options as
 bootstrap. The local setup record identifies the host. The host checks
 guest ownership before updating each workspace.
@@ -173,8 +183,8 @@ use a Bedrock API key, the AWS region and a model available there.
 Services requiring extra setup such as AWS profiles need separate configuration.
 
 Ask before sharing a saved key with a guest. Pass its **AI provider** inbox
-file directly to `--key`. PF saves a copy with the guest’s setup in the
-host ZIP. Deleting the inbox entry leaves that copy in use.
+file directly to `--key`. PF stores a copy with the guest’s setup on the
+host, outside the ZIP. Deleting the inbox entry leaves that copy in use.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
@@ -202,7 +212,7 @@ image exists. Fly builds remotely. Ask the host only for the necessary
 provider access and decisions.
 
 Keep provider tokens, endpoint files and model keys inside
-`~/.config/proof-friends/space/` so they travel with the host ZIP.
+`~/.config/proof-friends/space/` and save them separately for recovery.
 Use absolute paths. For worker credentials, confirm the purpose and copy the matching file from
 `~/.config/proof-friends/inbox/<reference>.token` to its intended location
 without displaying the value.
@@ -277,10 +287,14 @@ to support guests.
 
 **Help → Download workspace** creates a fresh ZIP on demand. Save work and
 pause edits, sharing and setup first. The ZIP is readable without a password.
-It contains browser credentials, provider keys, SSH files and chat history.
-Keep it private. Projects include Git metadata and local shared edits.
-The host also saves its token inbox, managed space, invitations and shared
-repository. Each guest downloads their own ZIP before removal.
+It includes projects, Git history, chat, settings, the space manifest and
+shared repository. Secrets pasted into chat, files or settings remain readable.
+Each guest downloads their own ZIP before removal.
+
+**Save access details separately.** The ZIP excludes the token inbox,
+Sprites and cloud tokens, SSH keys, saved provider logins, worker credentials
+and guest invitations. Keep copies of any keys you cannot reissue. Older
+ZIPs with credential files are rejected on restore.
 
 **Help → Restore workspace** accepts the same role's ZIP. Matching top-level
 project folders are replaced as a whole. Other top-level projects remain.
@@ -290,7 +304,9 @@ to other locations, running processes and unsaved buffers are outside the ZIP.
 Restart open sessions after restore. Expired tokens still need renewal.
 
 To replace a lost host, bootstrap a fresh host in the same Fly organization.
-Restore the host ZIP there. Ask host chat to run `pf-host status` and check
+Restore the host ZIP there. Ask the assistant to check which credential
+files the space manifest references. Supply the required keys, tokens and
+external endpoint files at those paths. Ask host chat to run `pf-host status` and check
 the surviving guests and workers. After review, run
 `pf-host resume --confirm "original-space-name"` and `pf-host start` to
 reconnect sharing and refresh guest access. A missing resource blocks resume.
@@ -345,7 +361,7 @@ interface locally without credentials.
 For a live space, `pf-host test USERNAME` checks its guest workspace and
 configured provers. This can wake workers; it does not send a chat message.
 The browser tests need Playwright and Chromium on the test computer. Supply
-private files containing the host login and the guest invitation. The first
+private files containing the host login printed by bootstrap and the guest invitation. The first
 test emulates a mobile browser and uses the guest username; the second sends
 a model request and may incur charges. The third imports and evaluates a notebook
 and shuts down Livebook. Use a disposable guest for that test.

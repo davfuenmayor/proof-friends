@@ -61,12 +61,8 @@ if (host) {
   $("guest-help").hidden = true;
   $("secret").hidden = $("space").hidden = false;
 } else {
-  $("explore").hidden = $("math-tools").hidden = false;
-  $("explore").onclick = () => {
-    if ($("space-panel").hidden) $("space-details").click();
-    $("math-title").focus();
-    $("math-title").scrollIntoView({ block: "start" });
-  };
+  $("explore").hidden = $("explore-menu").hidden = false;
+  $("explore").onclick = $("explore-menu").onclick = () => toggle("math-tools");
   for (const example of document.querySelectorAll("#math-tools details")) {
     const button = document.createElement("button");
     button.textContent = "Copy question";
@@ -101,7 +97,9 @@ function orient(info) {
 async function spaceInfo(path = "/space-info?summary") {
   const response = await fetch(path, { cache: "no-store" });
   if (!response.ok) throw Error();
-  return response.json();
+  const info = await response.json();
+  $("isabelle-lesson").hidden = host || !info.provers?.some(p => p.engine === "isabelle");
+  return info;
 }
 function refreshWelcome() {
   spaceInfo().then(orient).catch(() => ($("space-name").textContent = "Space unavailable"));
@@ -156,8 +154,8 @@ $("files").onchange = async () => {
   await showFiles();
   if (saved.length && !failed.length && !$("file-panel").hidden) closePanels();
 };
-function addFile(list, label, path, sharing = {}) {
-  const edited = sharing.edited?.includes(label), removed = sharing.removed?.includes(label);
+function addFile(list, label, path, sharing) {
+  const edited = sharing?.edited?.includes(label), removed = sharing?.removed?.includes(label);
   const item = document.createElement("li");
   const file = path.split("/").map(encodeURIComponent).join("/");
   if (host || removed) {
@@ -192,9 +190,9 @@ function addFile(list, label, path, sharing = {}) {
     actions.append(notebook);
   }
   if (edited) item.append(removed ? " · Deleted locally" : " · Local changes");
-  if (!removed) download("download", edited ? "Download my copy" : "Download");
+  if (!sharing || host) download("download", "Download");
   if (edited) download("published", "Download published copy");
-  item.append(actions);
+  if (actions.childElementCount) item.append(actions);
   list.append(item);
 }
 function showPeople(info) {
@@ -213,7 +211,6 @@ function showPeople(info) {
   $("progress").textContent = info.progress || "";
 }
 function showProvers(info) {
-  $("isabelle-lesson").hidden = host || !info.provers?.some(p => p.engine === "isabelle");
   const list = $("provers");
   list.replaceChildren();
   for (const { engine, provider, version, name, state } of info.provers || []) {
@@ -245,23 +242,25 @@ async function showSpace(refreshed = false) {
       message.textContent = "Refresh to get your first copy.";
     } else if (sharing.state === "ready") {
       message.textContent = host ? "Published in this space."
-        : refreshed ? "Shared files refreshed. Your edits stay private until published."
-        : "Your last synced copy. Ask your assistant to publish edits.";
+        : (refreshed ? "Shared files refreshed. " : "") +
+          "Open shared/ in OpenCode to browse and download files, or in Editor to edit your copy.";
+      for (const [name, { count, edited }] of Object.entries(sharing.folders || {})) {
+        const item = document.createElement("li");
+        item.textContent = `${name}/ · ${count} ${count === 1 ? "file" : "files"}`;
+        if (edited) item.append(` · ${edited} changed locally`);
+        list.append(item);
+      }
       for (const file of sharing.files)
         addFile(list, file, "shared/" + file, sharing);
-      if (!sharing.files.length) list.textContent = "No shared files yet.";
+      if (!list.childElementCount) list.textContent = "No shared files yet.";
     } else message.textContent = "Could not list shared files.";
   } catch {
     if (current !== selection) return;
     $("space-members").textContent = "Space information unavailable. Reopen Space to retry.";
     $("guests").replaceChildren();
     $("provers").replaceChildren();
-    $("isabelle-lesson").hidden = true;
     list.replaceChildren();
     message.textContent = "Could not list shared files.";
-  } finally {
-    if (document.activeElement === $("math-title"))
-      $("math-title").scrollIntoView({ block: "start" });
   }
 }
 $("space-details").onclick = () => {
@@ -480,13 +479,13 @@ $("send").onclick = () =>
   });
 $("help").onclick = () => toggle("guide");
 $("workspace-scope").textContent = host
-  ? "Includes space settings, invitations and shared files. Each guest downloads their own workspace."
-  : "Includes your local copy of shared files. Restoring it won’t publish changes.";
+  ? "Includes space settings and shared files. Saved credentials and invitations are excluded. Keep Sprites and cloud tokens, SSH keys and guest invitations separately for recovery. Each guest downloads their own workspace."
+  : "Includes your local copy of shared files. Saved logins and prover credentials are excluded. Restoring won’t publish changes.";
 $("restore").onclick = () => $("archive").click();
 $("archive").onchange = async () => {
   const file = $("archive").files[0];
   $("archive").value = "";
-  if (!file || !confirm(`Restore ${file.name}? This replaces matching project folders, chat, settings and credentials. Only restore your own ZIP.`)) return;
+  if (!file || !confirm(`Restore ${file.name}? This replaces matching project folders, chat and settings. Current logins stay in place. Only restore your own ZIP.`)) return;
   const message = $("restore-status");
   $("restore").disabled = true;
   message.textContent = "Restoring your workspace…";
@@ -503,6 +502,7 @@ $("archive").onchange = async () => {
   }
 };
 const frame = document.querySelector("iframe");
+const workspaceId = document.body.dataset.workspace;
 async function openChat() {
   const startup = $("startup"), message = startup.querySelector("span");
   startup.hidden = false;
@@ -519,6 +519,9 @@ async function openChat() {
     if (!response?.ok) throw Error();
     frame.hidden = !$("welcome").hidden;
     frame.src = "/chat/?directory=%2Fworkspace%2Fprojects";
+    try {
+      localStorage.setItem("pf-welcome", workspaceId);
+    } catch {}
     startup.hidden = true;
   } catch {
     message.textContent = "Chat hasn’t started yet. Try again.";
@@ -536,9 +539,6 @@ $("home").onclick = () => {
   refreshWelcome();
 };
 $("begin").onclick = () => {
-  try {
-    localStorage.setItem("pf-welcome", "1");
-  } catch {}
   $("welcome").hidden = true;
   if (frame.hasAttribute("src")) frame.hidden = false;
   else if ($("startup").hidden) openChat();
@@ -546,7 +546,7 @@ $("begin").onclick = () => {
 };
 let returning = false;
 try {
-  returning = !!localStorage.getItem("pf-welcome");
+  returning = workspaceId && localStorage.getItem("pf-welcome") === workspaceId;
 } catch {}
 if (returning) openChat();
 else $("welcome").hidden = false;

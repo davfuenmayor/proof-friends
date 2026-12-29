@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs')
 const assert = require('node:assert/strict')
 
 async function open(browser, login) {
-  const url = login.match(/^ProofFriends chat: (https:\/\/\S+)/m)[1]
+  const url = login.match(/^(?:URL|ProofFriends chat): (https:\/\/\S+)/m)[1]
   const username = login.match(/^Username: (\S+)/m)[1]
   const password = login.match(/^Password: (\S+)/m)[1]
   const page = await browser.newPage({

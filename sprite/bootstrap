@@ -44,7 +44,7 @@ if [[ $PF_ROLE == host ]]; then
     sudo install -m755 "$HOME/.fly/bin/fly" /usr/local/bin/fly
   fi
   mkdir -p "$HOME/proof-friends"
-  cp -r bin config sprite test docs lib examples AGENTS.md mix.exs mix.lock "$HOME/proof-friends/"
+  cp -r bin config sprite test docs lib examples AGENTS.md README.md LICENSE mix.exs mix.lock "$HOME/proof-friends/"
   sudo ln -sf "$HOME/proof-friends/bin/pf-host" /usr/local/bin/pf-host
   install -m644 sprite/host.md "$config/AGENTS.md"
   sed -i 's/data-role="guest"/data-role="host"/' sprite/index.html
@@ -109,6 +109,9 @@ EXTENSIONS
   wait "$notebook"
   pf-guest status
 fi
+# Recreated workspaces can reuse the same browser address.
+if [[ ! -s $lib/welcome-id ]]; then openssl rand -hex 12 > "$lib/welcome-id"; fi
+sed -i "s/<body /<body data-workspace='$(cat "$lib/welcome-id")' /" sprite/index.html
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
 sudo install -m644 sprite/brand.png /usr/local/share/proof-friends/brand.png
 sudo install -m644 examples/assets/ProofFriends.png /usr/local/share/proof-friends/welcome.png

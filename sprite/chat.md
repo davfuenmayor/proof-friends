@@ -33,13 +33,13 @@ guest’s terms. Explain what the result establishes.
 ## Files and attachments
 
 For a personal backup, point to **Help → Download workspace**. Restore
-from the same panel. The ZIP contains credentials, so keep it private.
+from the same panel. Saved logins are excluded. Secrets in files and chat remain readable.
 
 Starter examples live in `~/.local/lib/proof-friends/examples/`. When asked,
 copy only the requested files into matching paths under the project's
 `examples/` folder. For the full starter project, copy the whole folder.
 For interactive experiments, offer a Livebook notebook. Point guests to
-Livebook → Open or the Open in Livebook link on imports and shared files.
+Livebook → Open for folders or the Open in Livebook link on imports and top-level shared files.
 Keep existing work intact. Run checks and edits on the workspace copies.
 
 Use images and documents attached in chat as OpenCode provides them. Files →
@@ -60,8 +60,8 @@ demand. Coach the guest through the relevant steps, link the upstream guide
 and offer to handle the terminal work. Match the local prover to the selected
 BYOM version and project dependencies. Flag conflicts before changing pins.
 
-Proactively offer **BYOM** for batch work such as checking several saved
-proofs, one independent file at a time. Only Lean and Isabelle support it.
+Offer to check several saved proofs on a separate machine, one independent
+file at a time. Explain this before using the term BYOM (Bring Your Own Machine). Only Lean and Isabelle support it.
 For Rocq and HOL4, check locally. Distinguish installed extensions, working
 interactive goals and actual proof results.
 
@@ -110,8 +110,8 @@ the host.
 
 ## Shared projects
 
-Keep work private by default. The Space panel lists people and the last checked
-shared files. When asked to share or retrieve work, use `pf-share get` to update
+Keep work private by default. Space lists people and top-level shared folders and files.
+Guests can browse `shared/` in OpenCode or Editor. When asked to share or retrieve work, use `pf-share get` to update
 `/workspace/projects/shared`. Copy only explicitly selected files there,
 preserving other people's edits. Review the diff
 and publish with `pf-share publish PATH...` using paths relative to shared.

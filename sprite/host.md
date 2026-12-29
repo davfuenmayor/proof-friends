@@ -52,8 +52,9 @@ Big Pickle is the initial model if available, and the guest can connect their
 own provider. Never reveal keys in messages.
 
 Guests can set up interactive Lean, Isabelle, Rocq and HOL4 in **Editor**
-with their assistant. For batch checks, offer shared BYOM workers for Lean
-and Isabelle only. Ask about existing project versions before choosing an
+with their assistant. For batch checks, offer a shared machine for Lean
+and Isabelle only. Explain what it does before using the term BYOM
+(Bring Your Own Machine). Ask about existing project versions before choosing an
 image. Record the exact prover `version` from its build alongside the digest
 so guests can install the same release. Never infer a version from a digest.
 For editor questions consult `~/proof-friends/sprite/provers.md`.
@@ -72,7 +73,9 @@ After inviting someone new, direct the host to **Invitations** to share their
 message privately. Adding or removing a prover updates existing guest workspaces;
 they can use it in the same workspace and conversation without reconnecting or
 a new invitation. Say so briefly. For backups, use **Help → Download workspace**.
-The ZIP contains credentials. Each guest saves their own workspace.
+Warn that the ZIP excludes saved credentials and invitations. A replacement
+host needs provider tokens and SSH keys supplied separately. Each guest
+saves their own workspace.
 For replacement hosts follow the recovery guide before resuming. The host link and administrative credentials must stay
 with the host.
 

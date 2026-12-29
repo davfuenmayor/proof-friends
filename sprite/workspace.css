@@ -198,14 +198,23 @@ iframe {
   border-radius: 0.6rem;
 }
 #welcome button { margin: 0.4rem 0.15rem; }
-#math-title { scroll-margin-top: 4rem; }
+.capabilities {
+  max-width: 64ch;
+  margin: 1.25rem auto;
+  border-top: 1px solid #e6daf7;
+  text-align: left;
+}
+.capabilities h2 { font-size: 1.1rem; margin: 1rem 0 0; }
+.capabilities ul { padding-left: 1.2rem; margin: 0.6rem 0; }
+.capabilities li { margin-bottom: 0.4rem; }
+.capabilities a { color: #563b82; }
 #math-tools details { border-bottom: 1px solid #e6daf7; padding: 0.25rem 0; }
 #math-tools summary {
   padding: 0.65rem 0;
   color: #563b82;
   cursor: pointer;
 }
-#math-tools button { margin: 0.4rem 0.75rem 0.4rem 0; }
+#math-tools details button { margin: 0.4rem 0.75rem 0.4rem 0; }
 #welcome h1 { font-size: clamp(1.4rem, 4vw, 2rem); overflow-wrap: anywhere; }
 #welcome p {
   overflow-wrap: anywhere;
@@ -279,7 +288,7 @@ main aside:not(.status) {
   background: white;
 }
 #credential button { justify-self: start; padding-inline: 1.5rem; }
-#space-panel h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+#space-panel h3, #math-tools h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 #space-panel ul { margin: 0; padding-left: 1.2rem; }
 #space-panel li, #files-list li { margin-bottom: 0.35rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -294,6 +303,9 @@ main aside:not(.status) {
     gap: 0.15rem;
     width: 100%;
   }
+  [data-role="guest"] nav { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  [data-role="guest"] nav button { grid-column: span 3; }
+  [data-role="guest"] nav a { grid-column: span 4; }
   nav button, nav a {
     justify-content: center;
     font-size: 0.9rem;

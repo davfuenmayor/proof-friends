@@ -3,7 +3,9 @@
 <img src="examples/assets/ProofFriends.png" alt="ProofFriends" width="320">
 
 Explore mathematics with an AI assistant in your browser. Share projects
-with friends and check proofs with Lean or Isabelle.
+with friends and work with Lean, Isabelle, Rocq or HOL4. For Lean and
+Isabelle, hosts can also connect a separate machine to check proof files
+remotely (BYOM, short for Bring Your Own Machine).
 
 A **space** brings friends together around shared files and mathematical tools.
 Each guest has a private workspace.
@@ -49,7 +51,8 @@ bin/pf-host bootstrap
 ```
 
 Enter a space name, your Sprites token and your name. AI and prover
-credentials are optional. **Save your host link, username and password.**
+credentials are optional. Your **host link, username and password** are
+saved in `output/<space-name>/host/login` inside this checkout.
 
 ### 2. Administer your space
 

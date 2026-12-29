@@ -38,11 +38,13 @@ def exercise(root, role, other=None):
     write(projects / ".git/HEAD", "commit")
     write(projects / "shared/Draft.livemd", "local edit")
     write(config / "browser-password", "login")
-    write(user / ".ssh/worker", "key")
+    write(user / ".ssh/worker", "secret-ssh")
+    write(user / ".aws/credentials", "secret-aws")
+    write(user / ".local/share/opencode/auth.json", "secret-api")
     write(user / ".config/opencode/AGENTS.md", "internal")
     (projects / "link").symlink_to(user / ".config")
     db = user / ".local/share/opencode/opencode.db"
-    db.parent.mkdir(parents=True)
+
     if role == "host":
         host = dict(id="old", org="lab", label="old-label")
         write(config / "host.json", json.dumps(host))
@@ -50,7 +52,11 @@ def exercise(root, role, other=None):
         write(config / "space/manifest.json", json.dumps(space))
         write(config / "inbox/example.token", "AI key")
         write(config / "sprites.token", "admin")
-        write(root / "downloads/ada.txt", "invitation")
+        write(root / "downloads/ada.txt", "secret-invitation")
+        write(config / "space/guest-ada/login", "secret-login")
+        write(config / "space/guest-ada/chat.key", "secret-ai")
+        write(config / "space/managed-lean.env", "secret-endpoint")
+        write(config / "space/fly.token", "secret-fly")
         write(user / "projects.git/HEAD", "published")
     else:
         write(config / "space-context.json", '{"space":"lab"}')
@@ -67,28 +73,35 @@ def exercise(root, role, other=None):
         with closing(sqlite3.connect(db)) as chat:
             chat.execute("pragma journal_mode=wal")
             chat.execute("create table credential (value text)")
-            chat.execute("insert into credential values ('example')")
+            chat.execute("insert into credential values ('secret-provider')")
+            chat.execute("create table session_message (data text)")
+            chat.execute("insert into session_message values ('example')")
             chat.commit()
             status, data = call()
             assert status == 200
             with ZipFile(BytesIO(data)) as archive:
                 assert archive.read("projects/λ/P.lean") == b"proof"
-                assert archive.read("credentials/browser-password") == b"login"
-                assert archive.read("credentials/ssh/worker") == b"key"
-                assert not any("AGENTS.md" in name or "projects/link" in name for name in archive.namelist())
+                names = archive.namelist()
+                assert not any(name.startswith(("credentials/", "invitations/", "projects/link"))
+                               or "AGENTS.md" in name for name in names)
+                assert not any(b"secret-" in archive.read(name) for name in names)
                 if role == "host":
-                    assert archive.read("credentials/sprites.token") == b"admin"
-                    assert archive.read("invitations/ada.txt") == b"invitation"
+                    assert [n for n in names if n.startswith("space/")] == ["space/manifest.json"]
                     assert archive.read("shared.git/HEAD") == b"published"
                 else:
-                    assert archive.read("settings/destinations.json") == b"endpoint"
+                    assert "settings/destinations.json" not in names
             proof.write_text("changed")
-            chat.execute("delete from credential")
+            chat.execute("update credential set value='current'")
+            chat.execute("delete from session_message")
             chat.commit()
             write(config / "browser-password", "current")
             assert call(b"bad zip")[0] == 400
             if other:
                 assert call(other)[0] == 400
+            injected = BytesIO(data)
+            with ZipFile(injected, "a") as archive:
+                archive.writestr("space/fly.token" if role == "host" else "settings/destinations.json", "bad")
+            assert call(injected.getvalue())[0] == 400
             unsafe = BytesIO(data)
             with ZipFile(unsafe, "a") as archive:
                 archive.writestr("projects/../../escape", "bad")
@@ -97,9 +110,11 @@ def exercise(root, role, other=None):
             if role == "host":
                 write(config / "host.json", json.dumps(dict(host, id="replacement")))
                 write(config / "sprites.token", "replacement token")
-                (config / "inbox/example.token").unlink()
+                write(config / "inbox/example.token", "replacement key")
+                write(config / "space/fly.token", "replacement token")
             else:
                 write(config / "space-context.json", '{"space":"new"}')
+                write(config / "destinations.json", "current endpoint")
             broken = BytesIO(data)
             with ZipFile(broken, "a") as archive:
                 archive.writestr("projects/unrelated", "new")
@@ -115,12 +130,15 @@ def exercise(root, role, other=None):
             assert call(data)[0] == 200
             assert proof.read_text() == "proof"
             assert (config / "browser-password").read_text() == "current"
-            assert chat.execute("select value from credential").fetchone() == ("example",)
+            assert chat.execute("select value from credential").fetchone() == ("current",)
+            assert chat.execute("select data from session_message").fetchone() == ("example",)
             if role == "host":
                 assert (config / "sprites.token").read_text() == "replacement token"
-                assert (config / "inbox/example.token").read_text() == "AI key"
+                assert (config / "inbox/example.token").read_text() == "replacement key"
+                assert (config / "space/fly.token").read_text() == "replacement token"
                 assert json.loads((config / "space/manifest.json").read_text())["review"]
             else:
+                assert (config / "destinations.json").read_text() == "current endpoint"
                 assert json.loads((config / "space-context.json").read_text())["space"] == "new"
             return data
     finally:

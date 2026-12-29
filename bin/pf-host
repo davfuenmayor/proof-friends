@@ -649,15 +649,27 @@ def bootstrap_context(token_file):
 
 
 def bootstrap_dir(org, name):
-    return HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+    require(re.fullmatch(SPACE_NAME, name), "Use the space name")
+    state = ROOT / "output" / name
+    # Move an existing setup once, without leaving a second login behind.
+    old = HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
+    if not state.exists() and (old / "manifest.json").is_file():
+        state.parent.mkdir(exist_ok=True)
+        shutil.move(old, state)
+    if (state / "manifest.json").exists():
+        space = Space(state)
+        require(space.data["name"] == name and space.plan["org"] == org,
+                f"{state} belongs to a different space or organization. Use a separate checkout.")
+    else:
+        require(not (state / "host/login").exists(), f"Missing setup record in {state}")
+    return state
 
 
 def update_space(args):
     org, _ = bootstrap_context(args.token)
     state = bootstrap_dir(org, args.name)
-    require((state / "host/login").is_file(), "Run update on the computer used to bootstrap this space")
+    require((state / "host/login").is_file(), f"Missing {state / 'host/login'}. Use the checkout that created this space.")
     space = Space(state)
-    require(space.data["name"] == args.name and space.plan["org"] == org, "Wrong space")
     host = space.sprite("host")
     host.update(username(space.data["host"]))
     print(host.exec("pf-host", "_update_guests").strip())
@@ -666,12 +678,10 @@ def update_space(args):
 def delete_host(args):
     org, _ = bootstrap_context(args.token)
     state = bootstrap_dir(org, args.name)
-    if state.exists():
+    if (state / "manifest.json").is_file():
         space = Space(state)
         host = space.sprite("host")
-        require(space.data["name"] == args.name, "Wrong space")
     else:
-        require(re.fullmatch(SPACE_NAME, args.name), "Use the space name")
         row = inventory(org).get(args.name)
         if not row:
             print("Host already absent.")
@@ -684,8 +694,12 @@ def delete_host(args):
     elif status != "destroyed":
         require(host.exec("pf-host", "_retired").strip() == host.data["id"], "Retire the space from the browser first")
         host.destroy()
-    if state.exists():
-        shutil.rmtree(state)
+    if (state / "manifest.json").is_file():
+        (state / "host/login").unlink(missing_ok=True)
+        (state / "manifest.json").unlink()
+        for folder in (state / "host", state):
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
 
 
 def wizard_credentials():
@@ -786,7 +800,6 @@ def bootstrap(args):
         base = bootstrap_dir(org, name)
     if (base / "manifest.json").exists():
         space = Space(base)
-        require(space.data["name"] == name, "Use a different space name")
         require(not args.host_name or args.host_name == space.data["host"], "Use the original host name when retrying")
     else:
         if not args.host_name:
@@ -808,7 +821,8 @@ def bootstrap(args):
     print("Preparing the host and its tools; this may take a few minutes.", flush=True)
     host.install("host")
     host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
-    login = (base / "host/login").read_text()
+    login_file = base / "host/login"
+    login = login_file.read_text()
     metadata = dict(name=name, org=org, id=host.data["id"], sprite=host.name, label=host.data["label"],
                     url=login.splitlines()[0].split()[-1])
     setup = dict(space.data, sprites={})
@@ -828,6 +842,7 @@ def bootstrap(args):
         print("AI key saved under Tokens, but setup was incomplete. Check the provider and model in chat.")
     if credentials.get("byom"):
         print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
+    print("Host login saved to:", login_file)
 
 
 def save_inbox(kind, purpose, token):

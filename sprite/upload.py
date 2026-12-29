@@ -68,7 +68,7 @@ def import_file(temp, folder, name, batch):
         return target.name
 
 
-def shared_files(manifest):
+def shared_files(manifest, *, overview=False):
     if manifest is not None:
         if not manifest.get("share"):
             return {"state": "ready", "files": []}
@@ -94,14 +94,33 @@ def shared_files(manifest):
                                 capture_output=True, check=True, timeout=5)
         files = [name.decode("utf-8", errors="replace") for name in result.stdout.split(b"\0") if name]
         details = {"state": "ready", "files": files}
+        if not overview:
+            return details
+
+        changed = set()
         if manifest is None:
             diff = subprocess.run(["git", "-C", "shared", "diff", "--no-renames", "--name-only", "-z", ref, "--"],
                                   capture_output=True, check=True, timeout=5)
             changed = set(diff.stdout.split(b"\0"))
-            edited = [f for f in files if f.encode() in changed]
-            if edited:
-                details["edited"] = edited
-                details["removed"] = [f for f in edited if not (Path("shared") / f).is_file()]
+
+        # Only the top level travels to Space. Counts refer to the published tree.
+        folders = {}
+        top = []
+        for path in files:
+            name, slash, _ = path.partition("/")
+            if slash:
+                folder = folders.setdefault(name, {"count": 0, "edited": 0})
+                folder["count"] += 1
+                folder["edited"] += path.encode() in changed
+            else:
+                top.append(name)
+        details["files"] = top
+        if folders:
+            details["folders"] = folders
+        edited = [f for f in top if f.encode() in changed]
+        if edited:
+            details["edited"] = edited
+            details["removed"] = [f for f in edited if not (Path("shared") / f).is_file()]
         return details
     except (OSError, subprocess.SubprocessError):
         return {"state": "unavailable"}
@@ -264,7 +283,7 @@ class Upload(BaseHTTPRequestHandler):
                 data = {"space": name, "host": host, "members": sorted(members, key=str.casefold),
                         **(host_details(admin) if admin is not None else guest_details(data))}
                 if self.path == "/space-info":
-                    data["sharing"] = shared_files(admin)
+                    data["sharing"] = shared_files(admin, overview=True)
             except (OSError, ValueError, KeyError, TypeError):
                 return self.send_error(503, "Space name unavailable")
         elif self.path == "/files":

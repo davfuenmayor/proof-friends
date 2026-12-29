@@ -54,6 +54,7 @@
 
   @landing path / /workspace.css /workspace.js /brand.png /welcome.png
   handle @landing {
+    header Cache-Control "no-cache"
     root * /usr/local/share/proof-friends
     file_server
   }

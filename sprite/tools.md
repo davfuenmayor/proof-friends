@@ -19,7 +19,7 @@ their companion proof files for remote checks. If startup fails, inspect
 
 ## Guided investigations
 
-The two questions in **Space → Mathematical tools** refer to the pairs
+The two questions in **Explore** refer to the pairs
 below in `~/.local/lib/proof-friends/examples/investigations/`. Copy the
 requested pair into a fresh workspace folder. Run its script, explain the
 result, then check the corresponding theory with `pf-guest` if requested

@@ -8,7 +8,8 @@ async function check(browser, role, width = 375) {
     viewport: { width, height: 720 }, hasTouch: true, isMobile: true
   })
   page.setDefaultTimeout(5000)
-  const html = readFileSync('sprite/index.html', 'utf8').replace('data-role="guest"', 'data-role="' + role + '"')
+  let html = readFileSync('sprite/index.html', 'utf8').replace('data-role="guest"', 'data-role="' + role + '"')
+  html = html.replace('<body ', '<body data-workspace="first" ')
   let ready = false, refreshed = false, chatRequests = 0
   const info = {
     space: 'math-friends', host: 'Katherine', guest: 'Ada',
@@ -34,7 +35,8 @@ async function check(browser, role, width = 375) {
         return route.fulfill({ json: 'Workspace restored.' })
       case '/refresh-shared':
         refreshed = true
-        info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd'], edited: ['Edited.lean'] }
+        info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd'], edited: ['Edited.lean'],
+          folders: { Foundations: { count: 240, edited: 2 }, Notes: { count: 1, edited: 0 } } }
         return route.fulfill({ status: 204 })
       case '/space/people.json': return route.fulfill({ json: ['ada', 'chris'] })
       case '/space/ada.txt': return route.fulfill({ body: 'ProofFriends chat: https://ada.example/\nUsername: ada\nPassword: example\n' + 'Long invitation\n'.repeat(30) })
@@ -50,24 +52,28 @@ async function check(browser, role, width = 375) {
     const delay = window.setTimeout
     window.setTimeout = (f, ms) => delay(f, ms === 1000 ? 1 : ms)
   })
+  if (role === 'host') await page.addInitScript(() => {
+    if (!localStorage.getItem('pf-welcome')) localStorage.setItem('pf-welcome', '1')
+  })
   await page.goto('https://pf.example/')
   await page.waitForSelector('#welcome')
+  assert.match(await page.innerText('.capabilities'), /Lean, Isabelle, Rocq and HOL4/)
+  assert.match(await page.innerText('.capabilities'), /BYOM.*Bring Your Own Machine/s)
+  assert.equal(await page.locator('.capabilities a[href$="_elixir"]').count(), 5)
   await page.locator('#welcome img').evaluate(image => image.decode())
   await page.getByText(role === 'guest' ? 'Welcome, Ada!' : 'Welcome, Katherine!').waitFor()
   if (role === 'guest') assert.match(await page.innerText('#welcome'), /Katherine.*math-friends.*Isabelle and Lean/s)
   if (role === 'guest') {
-    info.sharing = { state: 'ready', files: Array.from({length: 20}, (_, i) => 'File' + i + '.lean') }
+    assert.deepEqual(await page.locator('nav button:visible').allTextContents(), ['Space', 'Files', 'Explore', 'Help'])
     await page.tap('#explore')
-    await page.waitForSelector('#provers li')
-    await page.waitForSelector('#isabelle-lesson')
-    await page.waitForSelector('#shared-files-list li')
-    assert(await page.locator('#math-title').evaluate(title => {
-      const box = title.getBoundingClientRect()
-      return box.top >= document.querySelector('#space-panel .panel-title').getBoundingClientRect().bottom && box.bottom <= innerHeight
-    }))
+    await page.waitForSelector('#math-title')
+    assert(await page.isHidden('#space-panel'))
+    assert.equal(await page.getAttribute('#explore-menu', 'aria-expanded'), 'true')
+    assert(await page.isVisible('#isabelle-lesson'))
+    assert.equal(await page.locator('#shared-files-list li').count(), 0)
     const examples = page.locator('#math-tools details')
     assert.equal(await examples.count(), 6)
-    assert.equal(await page.locator('#math-tools a[target="_blank"]').count(), 4)
+    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 4)
     for (const example of await examples.all()) {
       await example.locator('summary').tap()
       await example.getByRole('button', { name: 'Copy question' }).tap()
@@ -79,6 +85,7 @@ async function check(browser, role, width = 375) {
     assert(!refreshed)
   } else {
     assert(await page.isHidden('#explore'))
+    assert(await page.isHidden('#explore-menu'))
     assert.equal(await page.innerText('#begin'), 'Open administration chat')
     assert.match(await page.innerText('#welcome-hint'), /who you’d like to invite/)
   }
@@ -89,6 +96,9 @@ async function check(browser, role, width = 375) {
   await page.waitForSelector('#retry')
   await page.tap('#help')
   assert.equal(await page.getAttribute('#workspace a', 'href'), '/workspace.zip')
+  assert.match(await page.innerText('#workspace-scope'), role === 'host'
+    ? /Sprites and cloud tokens, SSH keys and guest invitations separately/
+    : /prover credentials are excluded/)
   page.once('dialog', dialog => dialog.accept())
   await page.setInputFiles('#archive', { name: 'workspace.zip', mimeType: 'application/zip', buffer: Buffer.from('zip') })
   await page.getByText('Workspace restored.').waitFor()
@@ -125,7 +135,12 @@ async function check(browser, role, width = 375) {
     assert(!refreshed)
     await page.tap('#refresh')
     await page.waitForSelector('a[href="/published/shared/Edited.lean"]')
-    assert.match(await page.innerText('#shared-files-list'), /Local changes/)
+    const rows = await page.locator('#shared-files-list li').allTextContents()
+    assert.equal(rows.length, 4)
+    assert.deepEqual(rows.slice(0, 2), ['Foundations/ · 240 files · 2 changed locally', 'Notes/ · 1 file'])
+    assert.match(rows[2], /Local changes/)
+    assert.match(await page.innerText('#shared-files-status'), /shared\/ in OpenCode/)
+    assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 0)
     assert.equal(await page.getByText('Open in Livebook').getAttribute('href'),
       '/notebook.html#shared/Proof%20notes.livemd')
     await page.keyboard.press('Escape')
@@ -139,13 +154,32 @@ async function check(browser, role, width = 375) {
     await page.tap('#begin')
     await page.tap('#space-details')
     await page.getByText('No remote prover configured yet.').waitFor()
-    assert(await page.isHidden('#isabelle-lesson'))
+    assert(await page.isHidden('#math-tools'))
+    await page.getByRole('button', { name: 'Explore', exact: true }).tap()
+    assert(await page.isHidden('#space-panel'))
     assert(await page.isVisible('#math-tools'))
+    assert.match(await page.innerText('#math-tools'), /Bring Your Own Machine.*Lean or Isabelle/s)
+    assert(await page.isHidden('#isabelle-lesson'))
+    await page.tap('[data-close="math-tools"]')
+    assert(await page.isHidden('#math-tools'))
+    assert(await page.isVisible('iframe'))
     return
   }
+  await page.reload()
+  await page.waitForSelector('iframe[src]')
+  assert(await page.isHidden('#welcome'))
+  const previous = chatRequests
+  html = html.replace('data-workspace="first"', 'data-workspace="replacement"')
+  await page.reload()
+  await page.waitForSelector('#welcome')
+  assert.equal(chatRequests, previous)
+  await page.tap('#begin')
+  await page.waitForSelector('iframe[src]')
   info.progress = 'Setting up a workspace…'
+  info.sharing = { state: 'ready', files: [], folders: { Notes: { count: 3, edited: 0 } } }
   await page.tap('#space-details')
   await page.waitForSelector('#progress')
+  assert.equal(await page.innerText('#shared-files-list li'), 'Notes/ · 3 files')
   assert.match(await page.innerText('#progress'), /Setting up/)
   assert.match(await page.innerText('#guests'), /Ada Lovelace.*configured/)
   await page.tap('#space')
@@ -179,7 +213,7 @@ async function main() {
   const browser = await chromium.launch()
   try {
     for (const role of ['guest', 'host']) await check(browser, role)
-    await check(browser, 'guest', 1280)
+    for (const role of ['guest', 'host']) await check(browser, role, 1280)
     console.log('Workspace interface checks passed')
   } finally {
     await browser.close()

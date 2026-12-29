@@ -156,7 +156,7 @@ esac
     pf("bootstrap", "taken", "--host-name", "Chris", fail=True)
     assert json.loads((base / "taken.row").read_text())["id"] == "foreign"
     token = env.pop("SPRITE_TOKEN")
-    bootstrap = subprocess.run([cli, "bootstrap"], env=env, start_new_session=True,
+    bootstrap = subprocess.run([cli, "bootstrap"], cwd=repo / "bin", env=env, start_new_session=True,
                                input="Bad Name\ntaken\n  test\\n \n lab \\r\\n\n\n Chris Smith\t\\n \n", capture_output=True, text=True, check=True).stdout
     env["SPRITE_TOKEN"] = token
     assert bootstrap.count("Space name:") == 3 and "already in use" in bootstrap
@@ -164,9 +164,31 @@ esac
     assert "( ^_^ )" in bootstrap and "── Sprites access (required) ──" in bootstrap
     assert "Your name:" in bootstrap and "Host Sprite: lab" in bootstrap
     assert "Host administration: lab" in bootstrap and "Username: chriss" in bootstrap
+    state_record = repo / "output/lab"
+    login = state_record / "host/login"
+    assert f"Host login saved to: {login}" in bootstrap
+    assert "Username: chriss" in login.read_text() and "Password:" in login.read_text()
+    assert (state_record / "manifest.json").is_file()
+    assert not (base / "proof-friends/bootstrap").exists()
+    legacy = base / "proof-friends/bootstrap/org" / hashlib.sha256(b"lab").hexdigest()[:16]
+    legacy.parent.mkdir(parents=True)
+    state_record.rename(legacy)
     assert "Recovery password:" not in bootstrap
     assert "ProofFriends chat:" not in bootstrap
     assert "Username: chriss" in pf("bootstrap", " lab\r\n", "--host-name", " Chris Smith\\n ")
+    assert login.exists() and not legacy.exists()
+    record = state_record / "manifest.json"
+    original = record.read_text()
+    foreign = json.loads(original)
+    foreign["plan"]["org"] = "elsewhere"
+    record.write_text(json.dumps(foreign))
+    for action in ("bootstrap", "update", "delete-host"):
+        result = subprocess.run([cli, action, "lab"], env=env, capture_output=True, text=True)
+        assert result.returncode and "different space or organization" in result.stderr
+    record.write_text(original)
+    for action in ("update", "delete-host"):
+        pf(action, "../pf", fail=True)
+    assert login.exists()
     token_file = base / "sprite-token"
     token_file.write_text("  t e\ns t  \\r\\n\r\n")
     assert "Username: chriss" in pf("bootstrap", "lab", "--token", token_file)
@@ -340,7 +362,6 @@ esac
     pf("retire", "--confirm", "other", fail=True)
     pf("retire", "--confirm", "lab")
     env["XDG_CONFIG_HOME"] = tmp
-    state_record = base / "proof-friends/bootstrap/org" / hashlib.sha256(b"lab").hexdigest()[:16]
     state_record.rename(base / "saved-bootstrap")
     pf("delete-host", "lab")
     (base / "saved-bootstrap").rename(state_record)

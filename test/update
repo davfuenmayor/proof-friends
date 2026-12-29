@@ -45,8 +45,13 @@ for role in guest host; do
   sed "s@/workspace/projects@$HOME/projects@g" sprite/bootstrap > check
   # shellcheck disable=SC1091,SC2317
   (tar(){ :; }; sha256sum(){ cat >/dev/null; }; source ./check)
+  if [[ $step == 0 ]]; then welcome_id=$(cat "$lib/welcome-id"); fi
+  [[ $welcome_id && $(<sprite/index.html) == *"data-workspace='$welcome_id'"* ]]
   if [[ $role == host ]]; then
     target="$HOME/proof-friends/sprite"
+    for file in README.md LICENSE docs/{HOST,GUEST}.md; do
+      cmp "$root/$file" "$HOME/proof-friends/$file"
+    done
     test ! -e "$lib/livebook"
   else
     target=$lib

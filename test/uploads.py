@@ -144,6 +144,20 @@ with TemporaryDirectory() as root:
         assert sharing() == {"state": "ready", "files": ["new.lean", "published.lean"]}
         share("get")
         assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"]}
+        project = clone / "Foundations"
+        (project / "Lemmas").mkdir(parents=True)
+        (project / "ROOT").write_text("root")
+        (project / "Lemmas/A.thy").write_text("published")
+        (project / "Lemmas/B.thy").write_text("other")
+        share("publish", "Foundations")
+        (project / "Lemmas/A.thy").write_text("local")
+        (project / "Lemmas/B.thy").unlink()
+        (project / "unpublished.txt").write_text("private")
+        assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"],
+                             "folders": {"Foundations": {"count": 3, "edited": 2}}}
+        assert request("GET", "/download/shared/Foundations/Lemmas/A.thy") == (200, b"local")
+        assert request("GET", "/published/shared/Foundations/Lemmas/A.thy") == (200, b"published")
+        assert request("GET", "/download/shared/Foundations/unpublished.txt")[0] == 404
         git("update-ref", "-d", "refs/proof-friends/shared", cwd=clone)
         assert sharing() == {"state": "not_synced"}
         (home / "share").write_text("")
@@ -163,7 +177,8 @@ with TemporaryDirectory() as root:
         manifest.update(share="enabled", workers={"lean": {"state": "created"}},
                         plan={"workers": {"lean": {"provider": "fly", "version": "4.26.0", "token": "private"}}})
         (home / "space/manifest.json").write_text(json.dumps(manifest))
-        assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"]}
+        assert sharing() == {"state": "ready", "files": ["elsewhere.lean", "new.lean", "published.lean"],
+                             "folders": {"Foundations": {"count": 3, "edited": 0}}}
         assert request("GET", "/download/shared/published.lean") == (200, b"remote change")
         (home / "host.json").touch()
         assert request("POST", "/pf-livebook", {"X-PF-Start": "1"})[0] == 403

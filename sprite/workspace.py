@@ -16,6 +16,24 @@ def database(source, target):
         src.backup(dst)
 
 
+def chat_history(snapshot, current=None):
+    # Only edit the staged copy. OpenCode 2.6.6 stores logins alongside messages.
+    with ExitStack() as stack:
+        db = stack.enter_context(closing(sqlite3.connect(snapshot)))
+        local = stack.enter_context(closing(sqlite3.connect(current))) if current and current.exists() else None
+        for table in ("credential", "env_secret", "account_state", "account", "control_account", "machine"):
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                continue
+            db.execute(f'DELETE FROM "{table}"')
+            if local:
+                rows = local.execute(f'SELECT * FROM "{table}"')
+                placeholders = ",".join("?" for _ in rows.description)
+                db.executemany(f'INSERT INTO "{table}" VALUES ({placeholders})', rows)
+        db.commit()
+        if not current:
+            db.execute("VACUUM")  # Omit deleted records and free pages from the ZIP.
+
+
 def paths(config):
     home = Path.home()
     data = home / ".local/share"
@@ -24,30 +42,23 @@ def paths(config):
         "preferences/editor.json": data / "code-server/User/settings.json",
         "preferences/opencode.json": config.parent / "opencode/opencode.json",
         "chat/opencode.db": data / "opencode/opencode.db",
-        "credentials/auth.json": data / "opencode/auth.json",
-        "credentials/ssh": home / ".ssh",
-        "credentials/aws": home / ".aws",
-        "credentials/browser-password": config / "browser-password",
         "settings/latest-import.json": config / "latest-import.json",
     }
     if (config / "host.json").is_file():
         paths.update({
-            "space": config / "space",
+            # The rest of space/ includes guest logins, worker endpoints and keys.
+            "space/manifest.json": config / "space/manifest.json",
             "shared.git": home / "projects.git",
-            "invitations": Path.cwd().parent / "downloads",
-            "credentials/inbox": config / "inbox",
-            "credentials/sprites.token": config / "sprites.token",
             "settings/host.json": config / "host.json",
         })
     else:
-        for name in ("space-context.json", "destinations.json", "share"):
-            paths["settings/" + name] = config / name
+        paths["settings/space-context.json"] = config / "space-context.json"
     return paths
 
 
 def download(config, stream):
     roots = paths(config)
-    role = "host" if "space" in roots else "guest"
+    role = "host" if "settings/host.json" in roots else "guest"
     with TemporaryDirectory() as tmp, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED,
                                                        compresslevel=1, strict_timestamps=False) as archive:
         archive.writestr("manifest.json", json.dumps(dict(version=1, role=role)))
@@ -57,16 +68,15 @@ def download(config, stream):
             if name == "chat/opencode.db":
                 database(root, Path(tmp) / "chat.db")
                 root = Path(tmp) / "chat.db"
+                chat_history(root)
             for item in chain((root,), root.rglob("*") if root.is_dir() else ()):
                 if item.is_symlink() or not (item.is_file() or item.is_dir()):
-                    continue
-                if name == "invitations" and item != root and item.name != "people.json" and item.suffix != ".txt":
                     continue
                 archive.write(item, Path(name) / item.relative_to(root))
 
 
 def unpack(stream, stage, roots):
-    role = "host" if "space" in roots else "guest"
+    role = "host" if "settings/host.json" in roots else "guest"
     with zipfile.ZipFile(stream) as archive:
         if "manifest.json" not in archive.namelist() or json.loads(archive.read("manifest.json")) != dict(version=1, role=role):
             raise ValueError(f"Choose a ProofFriends {role} workspace ZIP.")
@@ -75,7 +85,8 @@ def unpack(stream, stage, roots):
                 continue
             path = Path(item.filename)
             if path.is_absolute() or ".." in path.parts or not path.parts or not any(
-                    path.is_relative_to(name) for name in roots):
+                    path == Path(name) or (name in ("projects", "shared.git") and path.is_relative_to(name))
+                    for name in roots):
                 raise ValueError("Unexpected file in workspace ZIP.")
             target = stage / path
             if item.is_dir():
@@ -121,20 +132,14 @@ def restore(config, stream):
     with TemporaryDirectory(dir=config) as tmp, ExitStack() as rollback:
         stage = Path(tmp)
         unpack(stream, stage, roots)
-        review = "space" in roots and prepare_host(stage, config)
-        # Keep the receiving Sprite's identity, login and space membership.
-        for key in ("credentials/browser-password", "settings/host.json", "settings/space-context.json",
-                    "settings/share", "credentials/sprites.token"):
-            roots.pop(key, None)
+        review = "settings/host.json" in roots and prepare_host(stage, config)
+        # Keep the receiving Sprite's identity, credentials and membership.
+        roots.pop("settings/host.json", None)
+        roots.pop("settings/space-context.json", None)
         db = roots.pop("chat/opencode.db")
-        # Keep the working directory and machine-specific SSH access in place.
-        for folder in ("projects", "credentials/ssh"):
-            dest = roots.pop(folder)
-            if (stage / folder).is_dir():
-                for child in (stage / folder).iterdir():
-                    if folder == "credentials/ssh" and child.name == "authorized_keys":
-                        continue
-                    roots[folder + "/" + child.name] = dest / child.name
+        projects = roots.pop("projects")
+        for child in (stage / "projects").iterdir():
+            roots["projects/" + child.name] = projects / child.name
         for key, target in roots.items():
             source = stage / key
             if not source.exists():
@@ -151,7 +156,8 @@ def restore(config, stream):
             rollback.callback(target.rename, source)
         if (stage / "chat/opencode.db").is_file():
             db.parent.mkdir(parents=True, exist_ok=True)
+            chat_history(stage / "chat/opencode.db", db)
             database(stage / "chat/opencode.db", db)
         rollback.pop_all()
-    return ("Restored. Ask host chat to check the recovered space and resume it." if review else
+    return ("Restored. Reconnect credentials before asking host chat to check the recovered space and resume it." if review else
             "Workspace restored. Reload your tabs to see the changes.")

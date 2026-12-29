@@ -19,7 +19,7 @@ In `examples/`, open [Remote proof checks](Checks.livemd) or
 
 ## Mathematical investigations
 
-Open **Space → Mathematical tools** and copy an investigation question into
+Open **Explore** and copy an investigation question into
 chat. The assistant can bring in just that example. To run it yourself, open
 **Terminal** and run the commands below from `examples/`.
 Each script fetches its own dependencies. The final Isabelle step is optional.
