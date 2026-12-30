@@ -228,12 +228,17 @@ esac
     saved = list((state / "inbox").glob("*.token"))
     assert len(saved) == 3 and {path.read_text() for path in saved} == {"test", "FlyV1 test", "sk-or-example"}
     token = base / "test.key"
-    token.write_text("test")
+    token.write_text("sk-test-provider")
+    management = base / "worker.token"
+    management.write_text("test-worker-token")
     config = base / "plan"
     config.write_text(json.dumps(dict(chat_key=str(token), workers={
-        e: dict(provider="fly", app="test", token=str(token), version="4.26.0" if e == "lean" else "Isabelle2026", image=e+"@sha256:"+"a"*64)
+        e: dict(provider="fly", app="test", token=str(management), version="4.26.0" if e == "lean" else "Isabelle2026", image=e+"@sha256:"+"a"*64)
         for e in ("lean", "isabelle")})))
     invalid = base / "invalid"
+    for source in (byom_key, state / "sprites.token"):
+        invalid.write_text(json.dumps({"chat_key": str(source)}))
+        pf("configure", invalid, fail=True)
     endpoint = base / "endpoint.env"
     endpoint.write_text("ISABELLE_URL=https://worker\nISABELLE_PASSWORD=test\n")
     invalid.write_text(json.dumps({"endpoints": [str(endpoint)]}))
@@ -245,6 +250,9 @@ esac
     pf("configure", config)
     pf("start")
     pf("invite", "Nobody", "--key", base / "missing", fail=True)
+    for secret in ("fm2_example", "test", management.read_text(), "-----BEGIN OPENSSH PRIVATE KEY-----"):
+        invalid.write_text(json.dumps({"provider": "example", "key": secret}))
+        pf("invite", "Nobody", "--key", invalid, fail=True)
     assert "nobody" not in pf("status")
     (base / "pause").touch()
     pf("test", "nobody", fail=True)
@@ -305,7 +313,10 @@ esac
     foreign.unlink()
     pf("invite", "Chris", "--personal", fail=True)
     pf("invite", "Gottlob Finch", fail=True)
-    token.write_text("rotated")
+    token.write_text("FlyV1 accidental")
+    pf("start", fail=True)
+    assert len((base / "published").read_text().splitlines()) == 4
+    token.write_text("sk-rotated")
     pf("start")
     publications = (base / "published").read_text().splitlines()
     assert len(publications) == 5 and publications[-1].startswith("gottlobf ")
@@ -344,7 +355,7 @@ esac
     pf("destroy", "lean")
     pf("destroy", "lean")
     assert (base / "isabelle-byom.worker").exists()
-    config.write_text(json.dumps(dict(workers={"lean":dict(provider="hetzner", token=str(token),
+    config.write_text(json.dumps(dict(workers={"lean":dict(provider="hetzner", token=str(management),
                                                            image="lean@sha256:"+"a"*64)})))
     pf("configure", config)
     (base / "lean-byom.worker").unlink()

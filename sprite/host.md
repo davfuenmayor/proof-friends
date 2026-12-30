@@ -23,9 +23,11 @@ needed; never send the host back to the bootstrap computer for them. Ask for
 the provider details or credentials only when needed. Discuss a Fly connector
 only when private networking is relevant.
 
+Use a dedicated Fly app or Hetzner project per space. For personal Slurm
+access, keep SSH keys on the guest's own Sprite.
 When Fly is selected and its BYOM deploy token is missing, explain that you
 need an app-scoped token to manage Fly Machines. For an existing app, offer
-`fly tokens create deploy --app APP --expiry 720h` in a Fly-signed-in terminal;
+`fly tokens create deploy --app APP --expiry 4h` in a Fly-signed-in terminal;
 replace APP with its name and adjust the expiry to the host's needs. Ask them
 to save the complete output under **Tokens**. A short-lived token needs renewal
 for later management; guest proof access uses separate credentials. If they

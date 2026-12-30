@@ -38,8 +38,8 @@ On Linux or macOS, you'll need Git, Python 3.10+, Bash, tar and the
 [Fly CLI](https://fly.io/docs/flyctl/install/).
 
 Choose a [Fly.io organization with Sprites 2 enabled](https://docs.fly.io/sprites/quickstart).
-Create a Sprites token so ProofFriends can manage the virtual computers
-for your space. Copy the token for the next step.
+The host can manage every Sprite in that organization. Choose a separate
+organization if you need isolation. Copy the Sprites token for the next step.
 
 ```sh
 fly auth login

@@ -58,8 +58,11 @@ shared projects needs manual steps.
 Your Fly organization needs [Sprites 2](https://docs.fly.io/sprites/quickstart).
 You can also get a token from the [Fly dashboard](https://fly.io/dashboard).
 Choose your organization and open **Sprites → Tokens**. Give the token
-permission to manage Sprites, services and grants. A full-access token
-can manage all Sprites in the organization.
+permission to manage Sprites, services and grants. The host needs admin
+rights to configure browser access. [Scoped Sprites tokens](https://docs.fly.io/sprites/sprites-2/scoped-tokens)
+limited to a space's Sprites cannot change URL settings. Use a dedicated
+organization to isolate a space. Anyone with host shell access can read
+the token and administer the organization's Sprites.
 
 Your space name doubles as the host Sprite name. Choose an available name
 in your organization using 1–50 lowercase letters, digits or hyphens.
@@ -185,6 +188,8 @@ Services requiring extra setup such as AWS profiles need separate configuration.
 Ask before sharing a saved key with a guest. Pass its **AI provider** inbox
 file directly to `--key`. PF stores a copy with the guest’s setup on the
 host, outside the ZIP. Deleting the inbox entry leaves that copy in use.
+PF checks both personal and shared key files before forwarding them.
+Keep management tokens separate from AI keys.
 
 For host-funded access, use `--key FILE` per guest or set `chat_key` to
 an absolute file path in the space plan. Both accept a plain
@@ -230,8 +235,8 @@ fly tokens create deploy --app byom --expiry 4h
 
 If you do not have an app, sign in with `fly auth login` and create one with
 `fly apps create APP --org ORG`, using an available app name and your Fly
-organization. The command above is suitable for a short test; choose a longer
-`--expiry` for ongoing administration. Fly defaults to 20 years if it is omitted.
+organization. Use one app per space. Four hours is the suggested window
+for setup. Extend it only if needed. Fly defaults to 20 years without `--expiry`.
 
 To build an image, follow the [Lean build guide](https://github.com/davfuenmayor/lean-byom/blob/main/providers/fly/README.md)
 or [Isabelle build guide](https://github.com/davfuenmayor/isabelle-byom/blob/main/providers/fly/README.md)

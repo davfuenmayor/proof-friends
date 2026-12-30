@@ -56,6 +56,35 @@ def save(path, text):
     os.replace(f.name, path)
 
 
+def check_ai_key(key, workers):
+    require(isinstance(key, str) and re.fullmatch(r"\S+", key)
+            and not key.startswith(("FlyV1", "fm2_", "-----BEGIN"))
+            and key != os.environ.get("SPRITE_TOKEN"),
+            "Use an AI provider key, not an administrative credential")
+    for spec in workers.values():
+        token = Path(spec["token"])
+        if token.is_file():
+            require(key != trim(token.read_text()), "A worker management token cannot fund chat")
+
+
+def guest_key(file, workers):
+    path = Path(file).resolve()
+    require(path.is_file(), "Missing AI key file")
+    if path.parent == HOME / "inbox":
+        info = json.loads(path.with_suffix(".json").read_text())
+        require(info.get("kind") == "AI provider", "Choose an AI provider key under Tokens")
+    value = trim(path.read_text())
+    if value.startswith("{"):
+        credential = json.loads(value)
+        require(credential.keys() <= {"provider", "model", "region", "key"}, "Invalid AI key file")
+        key = credential.get("key")
+    else:
+        require(value.startswith("sk-"), "Use a supported AI key or a provider JSON file")
+        key = value
+    check_ai_key(key, workers)
+    return value.encode()
+
+
 def username(name):
     parts = name.split()
     require(parts, "Supply a name or username")
@@ -221,7 +250,7 @@ class Sprite:
     def publish(self, login, entries, ai=None, share="", refresh=False, context=None):
         directory = self.space.dir / self.key
         bundle = json.dumps(entries)
-        key = Path(ai).read_bytes() if ai else b""
+        key = guest_key(ai, self.space.plan["workers"]) if ai else b""
         key_hash = hashlib.sha256(key).hexdigest() if key else None
         context_json = json.dumps(context, ensure_ascii=False) if context else ""
         digest = hashlib.sha256(bundle.encode() + key + share.encode() + context_json.encode()).hexdigest()
@@ -395,9 +424,11 @@ os.replace(tmp, path)''', payload=payload)
                                                     for p in paths), "Use absolute endpoint paths in a list")
             self.data["external"] = [{k: d.get(k) for k in ("engine", "version", "provider", "name")}
                                      for d in destinations(paths)]
-        if config.get("chat_key"):
-            require(Path(config["chat_key"]).is_absolute() and Path(config["chat_key"]).is_file(), "Missing shared key")
         workers = {**self.plan["workers"], **config.get("workers", {})}
+        shared = config.get("chat_key", self.plan.get("chat_key"))
+        if shared:
+            require(Path(shared).is_absolute(), "Use an absolute path for the shared AI key")
+            guest_key(shared, workers)
         require(len({w["app"] for w in workers.values() if "app" in w}) <= 1, "Use one Fly app per space")
         for engine in workers:
             ensure_byom(engine)
@@ -440,7 +471,7 @@ os.replace(tmp, path)''', payload=payload)
     def invite(self, args):
         login = username(args.name)
         if args.key:
-            require(args.key.is_file() and args.key.read_bytes().strip(), "Missing or empty key file")
+            credential = guest_key(args.key, self.plan["workers"])
         key = "guest-" + login
         if key in self.data["sprites"]:
             guest = self.sprite(key)
@@ -453,11 +484,9 @@ os.replace(tmp, path)''', payload=payload)
         if args.key:
             source = args.key.resolve()
             if source.parent == HOME / "inbox":
-                info = json.loads(source.with_suffix(".json").read_text())
-                require(info.get("kind") == "AI provider", "Choose an AI provider key under Tokens")
                 target = self.dir / key / "chat.key"
                 target.parent.mkdir(exist_ok=True)
-                save(target, trim(source.read_text()))
+                save(target, credential.decode())
                 source = target
             guest.data["key"] = str(source)
         elif args.personal:
@@ -827,6 +856,9 @@ def bootstrap(args):
         command = shlex.join([sys.argv[0], "delete-host", name])
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
     credentials = wizard_credentials()
+    if ai := credentials.get("ai"):
+        check_ai_key(ai["key"], {})
+        require(ai["key"] != credentials.get("byom", {}).get("token"), "Use separate AI and management credentials")
     print(f"\n── Creating {host.name} in {org} ──", flush=True)
     print("Preparing your host workspace. This may take a few minutes.", flush=True)
     host.install("host")
