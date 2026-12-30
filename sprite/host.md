@@ -51,7 +51,7 @@ strong mathematics model, as described in the guide. Without a host key,
 Big Pickle is the initial model if available, and the guest can connect their
 own provider. Never reveal keys in messages.
 
-Guests can set up interactive Lean, Isabelle, Rocq and HOL4 in **Editor**
+Guests can set up interactive Lean, Isabelle, Rocq, HOL4 and Agda in **Editor**
 with their assistant. For batch checks, offer a shared machine for Lean
 and Isabelle only. Explain what it does before using the term BYOM
 (Bring Your Own Machine). Ask about existing project versions before choosing an

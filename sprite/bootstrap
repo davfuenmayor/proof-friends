@@ -87,6 +87,7 @@ leanprover/lean4/0.0.247 4d15c8a6820977ad7691a94baa3a80bada2efb844e277b21d608bcd
 yfprojects/vscode-isabelle/2026.12.0 9c379b46ed2a8c72bb5ce07af8d49c29bd2fd256c29df09161fe744cbc1ef90b
 rocq-prover/vsrocq/2.6.1 894bfb7e9c3db359aa1a5efe0c2b11ccfd7e2eed0f6e8ec5d26a9bef87c9a78d
 HOL4Developers/hol4-vscode/0.6.2 262fb552b56d868ef4ebdbf659c606ee215986a559dda6eabe1f987ff44ba6a1
+banacorn/agda-mode/0.12.5 fb90e3e5fa69209fb24953e0252680219e488d5cfa995ef3e57f0d55abaa441f
 EXTENSIONS
   if (( ${#extensions[@]} )); then quiet code-server "${extensions[@]}"; fi
   settings="$HOME/.local/share/code-server/User/settings.json"

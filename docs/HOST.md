@@ -29,7 +29,7 @@ provider. Try this in chat, replacing Ada with your name.
 
 ### Add a prover
 
-Guests can set up Lean, Isabelle, Rocq or HOL4 in their editor. For Lean
+Guests can set up Lean, Isabelle, Rocq, HOL4 or Agda in their editor. For Lean
 and Isabelle, you can also share a separate machine for checking proof files.
 This is called Bring Your Own Machine (BYOM). Ask the host assistant to set
 one up on Fly or Hetzner.
@@ -149,7 +149,7 @@ the shared repository automatically on the first invitation.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
-Guest code-server includes Lean, Isabelle, VsRocq and HOL4 extensions.
+Guest code-server includes Lean, Isabelle, VsRocq, HOL4 and Agda extensions.
 See the [interactive setup guide](../sprite/provers.md). The editor and assistant share `/workspace/projects`;
 the editor runs on the guest Sprite behind the same browser login. Local
 prover setup is optional. BYOM checks currently support Lean and Isabelle only.

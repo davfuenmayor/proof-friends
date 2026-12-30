@@ -57,7 +57,7 @@ async function check(browser, role, width = 375) {
   })
   await page.goto('https://pf.example/')
   await page.waitForSelector('#welcome')
-  assert.match(await page.innerText('.capabilities'), /Lean, Isabelle, Rocq and HOL4/)
+  assert.match(await page.innerText('.capabilities'), /Lean, Isabelle, Rocq, HOL4 and Agda/)
   assert.match(await page.innerText('.capabilities'), /BYOM.*Bring Your Own Machine/s)
   assert.equal(await page.locator('.capabilities a[href$="_elixir"]').count(), 5)
   await page.locator('#welcome img').evaluate(image => image.decode())

@@ -62,8 +62,9 @@ copy in **Editor**. Ask the assistant to publish edits to shared files.
 
 For live proof goals, ask your assistant to set up [Lean](https://lean-lang.org/install/),
 [Isabelle](https://github.com/real-yfprojects/vscode-isabelle),
-[Rocq](https://github.com/rocq-prover/vsrocq) or
-[HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode). The editor
+[Rocq](https://github.com/rocq-prover/vsrocq),
+[HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode) or
+[Agda](https://github.com/banacorn/agda-mode-vscode). The editor
 extensions are installed. Your assistant can install the matching prover
 in your workspace and help you check that it works.
 

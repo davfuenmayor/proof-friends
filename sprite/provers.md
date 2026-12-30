@@ -65,3 +65,13 @@ then `bin/build`. Verify `bin/hol` supports the `lsp` subcommand and
 `bin/Holmake` works. Set `hol4-mode.holdir` to the absolute HOL root,
 including when prompted for HOLDIR. Open a `*Script.sml` file and use
 **HOL: Toggle HOL Goals pane**. Check the LSP output if goals are missing.
+
+## Agda
+
+Follow [agda-mode](https://github.com/banacorn/agda-mode-vscode#connecting-to-agda).
+Check the project’s `.agda-lib` and library versions. Reuse a compatible
+[Agda installation](https://agda.readthedocs.io/en/latest/getting-started/installation.html)
+(2.7.0 or later). If Agda is outside PATH, add its absolute executable path
+to `agdaMode.connection.paths` in the remote settings. Without Agda, the
+extension can offer Agda Language Server. Open an `.agda` file and run
+**Agda: Load** (Ctrl+C, Ctrl+L). Check that a hole shows its expected type.

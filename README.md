@@ -3,7 +3,7 @@
 <img src="examples/assets/ProofFriends.png" alt="ProofFriends" width="320">
 
 Explore mathematics with an AI assistant in your browser. Share projects
-with friends and work with Lean, Isabelle, Rocq or HOL4. For Lean and
+with friends and work with Lean, Isabelle, Rocq, HOL4 or Agda. For Lean and
 Isabelle, hosts can also connect a separate machine to check proof files
 remotely (BYOM, short for Bring Your Own Machine).
 
