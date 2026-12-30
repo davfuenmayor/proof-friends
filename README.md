@@ -30,6 +30,10 @@ If needed, connect your own AI provider in chat.
 
 ### 1. Bootstrap your space
 
+ProofFriends runs workspaces on Fly.io Sprites, so hosts need a
+[Fly.io account](https://fly.io/app/sign-up?s=sprites). New accounts include
+free trial credit for Sprites. No credit card is required to sign up.
+
 On Linux or macOS, you'll need Git, Python 3.10+, Bash, tar and the
 [Fly CLI](https://fly.io/docs/flyctl/install/).
 

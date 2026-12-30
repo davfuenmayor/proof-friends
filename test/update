@@ -57,6 +57,7 @@ for role in guest host; do
     target=$lib
     test -x "$lib/livebook"
     test -s sprite/notebook.html
+    test -s "$lib/.names"
   fi
   for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
   examples=$lib/examples

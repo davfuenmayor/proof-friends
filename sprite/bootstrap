@@ -105,7 +105,8 @@ EXTENSIONS
     git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
   fi
   install -m644 sprite/chat.md "$config/AGENTS.md"
-  cp -r examples sprite/{provers,tools}.md "$lib/"
+  cp -r examples sprite/{provers,tools}.md sprite/.origins "$lib/"
+  cut -f1 "$lib/.origins" > "$lib/.names"
   wait "$notebook"
   pf-guest status
 fi

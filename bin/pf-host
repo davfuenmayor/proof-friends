@@ -170,7 +170,17 @@ class Sprite:
             self.data["creating"] = True
             self.space.save()
             labels = ["--label", self.space.owner + "-members"] if self.key.startswith("guest-") else []
-            fly("create", self.name, "--label", self.data["label"], *labels, "--json", "--skip-console")
+            args = ("create", self.name, "--label", self.data["label"], *labels, "--json", "--skip-console")
+            if self.key == "host":
+                # Bootstrap already shows the space and organization. Keep Fly diagnostics.
+                result = subprocess.run(["fly", "sprites", *args], text=True, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                for line in result.stderr.splitlines():
+                    if line != f"Creating sprite {self.name} in organization of the SPRITE_TOKEN token...":
+                        print(line, file=sys.stderr)
+                result.check_returncode()
+            else:
+                fly(*args)
             require(self.inspect() != "destroyed", "Sprite creation pending. Retry.")
 
     def exec(self, *args, payload=None):
@@ -619,7 +629,7 @@ def bootstrap_context(token_file):
     token = token_file.read_text() if token_file else os.environ.get("SPRITE_TOKEN")
     prompted = not token and token_file is None
     if prompted:
-        print("I need a Sprites token to create and manage the cloud computers for your space.")
+        print("Your Sprites token lets ProofFriends create and manage the computers in your space.")
         print("After 'fly auth login', get one with 'fly tokens create sprites'.", flush=True)
     while True:
         if prompted:
@@ -707,11 +717,11 @@ def wizard_credentials():
     if not sys.stdin.isatty():
         return {}
     print("\n── AI for your host assistant ──")
-    print("Without a key, the host starts with Big Pickle when available. Connect another AI provider now or later in the browser.")
-    print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Another API-key provider  0. Later")
-    print("Later, connect in chat or save a key under Tokens. Subscription and cloud IAM sign-ins use chat.")
+    print("Without an API key, your assistant uses a free model when available.")
+    print("For a subscription or cloud sign-in, choose Later and connect in chat.")
+    print("1. OpenRouter  2. OpenAI  3. Anthropic  4. Other provider  0. Later")
     while True:
-        choice = answer("AI provider [0]: ") or "0"
+        choice = answer("Enter provider number only [0]: ") or "0"
         if choice in ("0", "1", "2", "3", "4"):
             break
         print("Choose 0, 1, 2, 3 or 4.")
@@ -722,21 +732,21 @@ def wizard_credentials():
             provider = answer("OpenCode provider ID (or Enter to do this later): ")
         if provider:
             require(re.fullmatch(r"[a-zA-Z0-9_-]+", provider), "Invalid provider ID")
-            key = trim(getpass.getpass("AI API key (or Enter to do this later): "))
+            key = trim(getpass.getpass("Paste your API key (hidden, Enter to skip): "))
             if key:
                 credentials["ai"] = {"provider": provider, "key": key}
 
     print("\n── Prover hosting ──")
-    print("BYOM runs Lean or Isabelle on a remote computer for your space.")
+    print("You can run proof assistants like Lean or Isabelle on your own remote machine.")
     print("1. Fly  2. Hetzner  3. Personal HPC/Slurm (experimental)  0. Later")
-    print("You can also provide credentials later using Tokens in the host interface.")
+    print("This step only saves credentials. You can also add them later under Tokens.")
     while True:
-        choice = answer("Where might you run provers? [0]: ") or "0"
+        choice = answer("Hosting option number [0]: ") or "0"
         if choice in ("0", "1", "2", "3"):
             break
         print("Choose 0, 1, 2 or 3.")
     if choice == "1":
-        print("Fly uses an existing app and an app-scoped deploy token.")
+        print("Choose an existing Fly app. You’ll need a deploy token for that app.")
         app = answer("Fly app name (or Enter to do this later): ")
         if app:
             require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", app), "Use a valid Fly app name")
@@ -751,7 +761,7 @@ def wizard_credentials():
         if token:
             credentials["byom"] = {"kind": "Hetzner", "purpose": "BYOM project", "token": token}
     elif choice == "3":
-        print("HPC is personal and experimental for now; guests configure their own cluster access later.")
+        print("Each guest sets up their own Slurm access later.")
     return credentials
 
 
@@ -779,7 +789,7 @@ def bootstrap(args):
 |_|   |_|  \___/ \___/|_| |_|  |_|  |_|\___|_| |_|\__,_|___/
                          ( ^_^ )
 """, flush=True)
-    print("Let’s set up your space. I’ll ask for a few details; the optional keys can wait.")
+    print("Let’s set up your space. You can add AI and prover credentials later.")
     print("\n── Your space ──")
     if not args.name:
         print("A space brings your guests together with shared files and the provers you choose.", flush=True)
@@ -803,7 +813,7 @@ def bootstrap(args):
         require(not args.host_name or args.host_name == space.data["host"], "Use the original host name when retrying")
     else:
         if not args.host_name:
-            print("\nYour name is used for your login and to introduce you to your guests.", flush=True)
+            print("\nWe’ll use your name to create your username and introduce you to guests.", flush=True)
 
         def check_person(person):
             require(person and len(person) <= 100 and person.isprintable(), "Enter your name or a nickname on one line.")
@@ -818,7 +828,7 @@ def bootstrap(args):
         raise ValueError(f"The previous host is gone. Run {command} to clear its old setup, then retry.")
     credentials = wizard_credentials()
     print(f"\n── Creating {host.name} in {org} ──", flush=True)
-    print("Preparing the host and its tools; this may take a few minutes.", flush=True)
+    print("Preparing your host workspace. This may take a few minutes.", flush=True)
     host.install("host")
     host.publish(username(space.data["host"]), [], context=dict(space=name, host=space.data["host"]))
     login_file = base / "host/login"
@@ -835,13 +845,15 @@ def bootstrap(args):
     print("\n".join(lines[1:]))
     print("Host Sprite:", host.name)
     if result.get("ai") == "connected":
-        print("AI key saved under Tokens. OpenCode selected the latest available Terra or Sonnet.")
+        print("AI key saved under Tokens.")
+        if result.get("model"):
+            print("Host chat model:", result["model"])
     elif result.get("ai") == "manual":
         print("AI key saved under Tokens. Choose a model in chat.")
     elif result.get("ai") == "saved":
         print("AI key saved under Tokens, but setup was incomplete. Check the provider and model in chat.")
     if credentials.get("byom"):
-        print("BYOM credential saved under Tokens. Ask the assistant to set up a prover.")
+        print(f"{credentials['byom']['kind']} token saved under Tokens. Ask your assistant to set up a prover.")
     print("Host login saved to:", login_file)
 
 
@@ -889,7 +901,13 @@ def initialize():
         ai["key"] = trim(ai["key"])
         save_inbox("AI provider", ai["provider"], ai["key"])
         status = connect_host_ai(ai)
-    print(json.dumps({"ai": status}))
+    result = {"ai": status}
+    if status == "connected":
+        try:
+            result["model"] = json.loads((HOME.parent / "opencode/opencode.json").read_text())["model"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # A missing display name must not interrupt setup.
+    print(json.dumps(result))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

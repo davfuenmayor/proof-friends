@@ -58,6 +58,8 @@ case $2 in
     jq -n --slurpfile sprites <(cat *.row 2>/dev/null || true) '{org:{name:"org"},sprites:$sprites}' ;;
  create)
     [[ ! -e $3.row ]]
+    echo "Creating sprite $3 in organization of the SPRITE_TOKEN token..." >&2
+    echo "Fly diagnostic for $3" >&2
     jq -n --arg name "$3" --arg owner "$5" '{id:$name,name:$name,labels:[$owner],status:"suspended"}' > "$3.row" ;;
  info) cat "$4.row" ;;
  destroy) [[ ! -e deleting ]] && unlink "$4.row" ;;
@@ -156,8 +158,10 @@ esac
     pf("bootstrap", "taken", "--host-name", "Chris", fail=True)
     assert json.loads((base / "taken.row").read_text())["id"] == "foreign"
     token = env.pop("SPRITE_TOKEN")
-    bootstrap = subprocess.run([cli, "bootstrap"], cwd=repo / "bin", env=env, start_new_session=True,
-                               input="Bad Name\ntaken\n  test\\n \n lab \\r\\n\n\n Chris Smith\t\\n \n", capture_output=True, text=True, check=True).stdout
+    first_run = subprocess.run([cli, "bootstrap"], cwd=repo / "bin", env=env, start_new_session=True,
+                               input="Bad Name\ntaken\n  test\\n \n lab \\r\\n\n\n Chris Smith\t\\n \n", capture_output=True, text=True, check=True)
+    assert "SPRITE_TOKEN token" not in first_run.stderr and "Fly diagnostic for lab" in first_run.stderr
+    bootstrap = first_run.stdout
     env["SPRITE_TOKEN"] = token
     assert bootstrap.count("Space name:") == 3 and "already in use" in bootstrap
     (base / "taken.row").unlink()
@@ -215,7 +219,10 @@ esac
     assert json.loads(byom_key.with_suffix(".json").read_text())["purpose"] == "BYOM app demo"
     script(base / "elixir", 'jq -e \' .provider == "openrouter" and .key == "sk-or-example" \' >/dev/null && echo connected')
     setup["credentials"]["ai"] = {"provider": "openrouter", "key": "sk-or-example"}
-    assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "connected"
+    settings = state.parent / "opencode/opencode.json"
+    settings.parent.mkdir()
+    settings.write_text('{"model":"openrouter/example","key":"private"}')
+    assert json.loads(pf("_init", stdin=json.dumps(setup))) == {"ai": "connected", "model": "openrouter/example"}
     script(base / "elixir", "exit 1")
     assert json.loads(pf("_init", stdin=json.dumps(setup)))["ai"] == "saved"
     saved = list((state / "inbox").glob("*.token"))
