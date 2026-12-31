@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Check or install native Agda for agda-mode."""
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from local_setup import DATA, MACHINE, configure, settings, setup, stage, unpack
+
+BINARY = DATA / "agda-2.9.0"
+KEY = "agdaMode.connection.paths"
+
+
+def main():
+    paths = settings(MACHINE).get(KEY)
+    if paths and paths[-1] != str(BINARY):
+        selected = shutil.which(paths[-1])
+        if not selected or Path(selected).name == "als":
+            sys.exit("Check the existing Agda connection in Editor before changing it.")
+        binary = Path(selected)
+    else:
+        binary = BINARY if paths else Path(shutil.which("agda") or BINARY)
+    if binary == BINARY and not binary.exists():
+        stage("Downloading Agda 2.9.0")
+        with unpack("https://github.com/agda/agda/releases/download/v2.9.0/Agda-v2.9.0-linux.tar.xz",
+                    "a9f9b19dc911b363e97f7f7938ae642d02e814f71d2e1eec5428825f1aede786") as tmp:
+            (tmp / "agda").rename(binary)
+    version = subprocess.check_output([binary, "--version"], text=True)
+    match = re.match(r"Agda version (\d+)\.(\d+)", version)
+    if not match or tuple(map(int, match.groups())) < (2, 7):
+        sys.exit("agda-mode needs Agda 2.7 or later. Check the selected binary.")
+    stage(version.splitlines()[0])
+    stage("Checking an identity proof")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "Example.agda").write_text(
+            "module Example where\nopen import Agda.Builtin.Nat\nid : Nat → Nat\nid x = x\n")
+        subprocess.run([binary, "--no-libraries", "Example.agda"], cwd=tmp, check=True, timeout=120)
+    configure(KEY, paths, paths or [str(binary)], MACHINE)
+    stage("Proof checked. Reload Editor and run Agda: Load in an Agda file.")
+
+
+if __name__ == "__main__":
+    setup(main)

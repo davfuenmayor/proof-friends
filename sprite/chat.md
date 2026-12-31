@@ -55,6 +55,11 @@ commands or send files elsewhere.
 
 For live goals, **Editor** includes Lean, Isabelle, VsRocq, HOL4 and Agda
 extensions. Their provers run on the guest Sprite and may need installation.
+For “where do I click?” questions, answer immediately without tools. Open
+**Editor** and the file. In Lean click before a tactic for Infoview, in Rocq
+or HOL4 click inside the proof. In Isabelle select a lemma and use **F1 →
+Isabelle: Show Infoview**. In Agda use **F1 → Agda: Load** on a file with a hole.
+
 For setup or diagnostics read `~/.local/lib/proof-friends/provers.md` on
 demand. Coach the guest through the relevant steps, link the upstream guide
 and offer to handle the terminal work. Match the local prover to the selected

@@ -57,8 +57,12 @@ for role in guest host; do
     target=$lib
     test -x "$lib/livebook"
     test -s sprite/notebook.html
+    python3 -m zipfile -e guide.vsix "$HOME/guide"
+    diff -r sprite/extension "$HOME/guide/extension"
     test -s "$lib/.names"
   fi
+  for prover in lean hol4 agda isabelle rocq; do test -x "$target/provers/$prover"; done
+  test -s "$target/provers/local_setup.py"
   for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
   examples=$lib/examples
   if [[ $role == host ]]; then examples="$HOME/proof-friends/examples"; fi

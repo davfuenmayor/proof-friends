@@ -74,7 +74,9 @@ else
     sudo tar -xzf editor.tar.gz -C /opt
   fi
   sudo ln -sf "/opt/code-server-$editor-linux-amd64/bin/code-server" /usr/local/bin/code-server
-  extensions=()
+  cp examples/assets/ProofFriends.png sprite/extension/
+  (cd sprite && python3 -m zipfile -c ../guide.vsix extension)
+  extensions=(--install-extension guide.vsix)
   installed=$(code-server --list-extensions --show-versions)
   while read -r extension checksum; do
     IFS=/ read -r publisher name version <<< "$extension"
@@ -89,7 +91,7 @@ rocq-prover/vsrocq/2.6.1 894bfb7e9c3db359aa1a5efe0c2b11ccfd7e2eed0f6e8ec5d26a9be
 HOL4Developers/hol4-vscode/0.6.2 262fb552b56d868ef4ebdbf659c606ee215986a559dda6eabe1f987ff44ba6a1
 banacorn/agda-mode/0.12.5 fb90e3e5fa69209fb24953e0252680219e488d5cfa995ef3e57f0d55abaa441f
 EXTENSIONS
-  if (( ${#extensions[@]} )); then quiet code-server "${extensions[@]}"; fi
+  quiet code-server "${extensions[@]}"
   settings="$HOME/.local/share/code-server/User/settings.json"
   if [[ ! -f $settings ]]; then install -Dm644 config/editor-settings.json "$settings"; fi
   sed -i 's/^  #guest /  /' sprite/Caddyfile
@@ -106,7 +108,7 @@ EXTENSIONS
     git -C /workspace/projects -c user.name=ProofFriends -c user.email=pf@localhost commit --allow-empty --only -qm "Start workspace"
   fi
   install -m644 sprite/chat.md "$config/AGENTS.md"
-  cp -r examples sprite/{provers,tools}.md sprite/.origins "$lib/"
+  cp -r examples sprite/provers sprite/{provers,tools}.md sprite/.origins "$lib/"
   cut -f1 "$lib/.origins" > "$lib/.names"
   wait "$notebook"
   pf-guest status

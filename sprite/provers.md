@@ -16,18 +16,28 @@ the editor's live session or verify a multi-file build in one request.
    confirm the release with the host before claiming parity. If project and
    worker disagree, preserve the project and suggest a compatible worker
    or local-only verification. Check libraries and session imports too.
-3. Use absolute paths in code-server's user settings under
-   `~/.local/share/code-server/User/settings.json`. Merge only the needed
-   settings. A shell export alone won't reach a running editor. Ask the
-   guest to run **Developer: Reload Window** after changes.
+3. If the matching prover is already prepared, open the project directly.
+   For setup or repair, run the matching installer below in the project
+   directory. Preserve existing settings. If a custom path is
+   missing after restore, confirm before clearing it. Ask the guest to
+   run **Developer: Reload Window** after changes.
 4. Check a tiny proof locally. Ask the guest to confirm live goals if you
    cannot see the editor. For a requested remote comparison, check the
    same saved file on the selected worker and report both outcomes.
+
+If setup disconnects, check the guest process and build log before retrying.
+The job may still be running. Reuse the same installer after it exits. Do
+not recreate the guest or remove project files.
 
 ## Lean
 
 Follow [Lean setup](https://lean-lang.org/install/) and the
 [Lean extension](https://github.com/leanprover/vscode-lean4). Use Elan.
+From the project directory run `~/.local/lib/proof-friends/provers/lean`.
+It checks a proof with Std. Elan respects project pins and existing defaults.
+With neither, the installer sets the first configured Lean worker's version
+or 4.26.0 after the check passes. If the project is pinned to another version,
+keep it and explain the difference. Check project dependencies separately.
 Respect `lean-toolchain` and `lake-manifest.json`. For a new project pin
 `leanprover/lean4:vVERSION` in its own `lean-toolchain`. Confirm with
 `lake env lean --version` in a Lake project or `lean --version` otherwise.
@@ -36,42 +46,50 @@ Open a `.lean` file and check the Infoview inside a proof.
 
 ## Isabelle
 
-Install the [matching release](https://isabelle.in.tum.de/) and follow
-[Isabelle/PIDE for VS Code](https://github.com/real-yfprojects/vscode-isabelle).
-Set `isabelle.home` to the distribution root containing `bin/isabelle`.
-Run that executable with `version`. Check the project's ROOT and session
-dependencies. Open a `.thy` file importing Main and check the proof state.
-The standard BYOM session is HOL. Extra sessions need separate preparation.
+Run `~/.local/lib/proof-friends/provers/isabelle`. It reuses `isabelle.home`
+or an installation on PATH. The default [Isabelle2026](https://isabelle.in.tum.de/)
+download is 1.4 GB. It checks a HOL proof before setting the editor path.
+Check ROOT and session dependencies separately. In a theory importing Main,
+run **Isabelle: Show Infoview** on the lemma. See the [extension guide](https://github.com/real-yfprojects/vscode-isabelle).
 
 ## Rocq
 
-Follow [Rocq setup](https://rocq-prover.org/install) and
-[VsRocq](https://github.com/rocq-prover/vsrocq#installing-vsrocq).
-Check `_CoqProject`, dune and opam files. Use the project's opam switch
-or create an isolated one with a compatible Rocq release. Install
-`vsrocq-language-server.VERSION` with opam, matching the **extension**
-version exactly. Set `vsrocq.path` to the absolute path from
-`opam exec -- which vsrocqtop` in that switch. For a missing server or
-version mismatch use **Rocq: Troubleshooting: Show setup**. Open a `.v`
-file and step through a proof to see the goals.
+Check `_CoqProject`, dune and opam files. Run
+`~/.local/lib/proof-friends/provers/rocq` with the project's switch active
+if applicable. It reuses `vsrocq.path` or `vsrocqtop` on PATH. Otherwise
+it builds [Rocq](https://rocq-prover.org/install) 9.3.1 with Stdlib 9.2.0
+and [VsRocq](https://github.com/rocq-prover/vsrocq#installing-vsrocq)
+2.6.1 in an isolated switch. Allow many minutes and follow the build log.
+The server must match the extension. Check **Rocq: Troubleshooting: Show setup**
+if needed. Move into the proof body to see goals. Continuous mode is the
+default for a fresh setup. Respect manual stepping if already configured.
 
 ## HOL4
 
-Follow the [HOL4 build guide](https://github.com/HOL-Theorem-Prover/HOL#installation)
-and [HOL4 extension guide](https://github.com/HOL-Theorem-Prover/hol4-vscode).
-Use Poly/ML and a HOL revision with the [required language server](https://github.com/HOL-Theorem-Prover/HOL/blob/develop/tools-poly/lsp/README.md).
-Build in its final location with `poly --script tools/smart-configure.sml`
-then `bin/build`. Verify `bin/hol` supports the `lsp` subcommand and
-`bin/Holmake` works. Set `hol4-mode.holdir` to the absolute HOL root,
-including when prompted for HOLDIR. Open a `*Script.sml` file and use
-**HOL: Toggle HOL Goals pane**. Check the LSP output if goals are missing.
+Check project requirements and existing `hol4-mode.holdir` first. Use
+`~/.local/lib/proof-friends/provers/hol4` on the guest. Pass `--root /path/to/HOL`
+to check an existing recent checkout without building. Respect project
+pins. The default installs a pinned [HOL4](https://github.com/HOL-Theorem-Prover/HOL)
+base and reuses it on later runs. A cold source build can take many minutes.
+Run it once and relay progress from the reported build log. Use `-j N`
+only to override automatic concurrency.
+
+Wait for the saved state, language-server handshake and Holmake checks
+before opening a script. The installer sets `hol4-mode.holdir` after these pass.
+Reload Editor, open a `*Script.sml` and check the goal inside a proof.
+Use **HOL: Toggle HOL Goals pane** if the pane is hidden. Check the [extension guide](https://github.com/HOL-Theorem-Prover/hol4-vscode)
+if goals are missing. Check the project's imports separately. For missing
+theories build only the required library with Holmake where possible.
+For example, build `sortingTheory.uo` with `../../bin/Holmake sortingTheory.uo`
+from HOL's `src/sort`. Include `$(HOLDIR)/src/sort` in the project's
+Holmakefile `INCLUDES` alongside existing entries. Recheck the project.
+A full build requires `bin/build --fullbuild` from the HOL root.
 
 ## Agda
 
-Follow [agda-mode](https://github.com/banacorn/agda-mode-vscode#connecting-to-agda).
-Check the project’s `.agda-lib` and library versions. Reuse a compatible
-[Agda installation](https://agda.readthedocs.io/en/latest/getting-started/installation.html)
-(2.7.0 or later). If Agda is outside PATH, add its absolute executable path
-to `agdaMode.connection.paths` in the remote settings. Without Agda, the
-extension can offer Agda Language Server. Open an `.agda` file and run
-**Agda: Load** (Ctrl+C, Ctrl+L). Check that a hole shows its expected type.
+Check the project's `.agda-lib` and library versions first. Run
+`~/.local/lib/proof-friends/provers/agda` for native [Agda](https://agda.readthedocs.io/en/latest/getting-started/installation.html).
+It reuses the configured binary or installs 2.9.0 and checks a small proof.
+Keep any custom [agda-mode connection](https://github.com/banacorn/agda-mode-vscode#connecting-to-agda)
+in remote Machine settings. Open an `.agda` file, run **Agda: Load**
+(Ctrl+C, Ctrl+L) and check a hole's expected type.

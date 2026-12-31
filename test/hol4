@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# A failed or interrupted setup must leave the guest's editor alone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp"
+root="$tmp/HOL"
+settings="$HOME/.local/share/code-server/User/settings.json"
+mkdir -p "$root/bin" "$root/tools-poly/lsp/tests" "$(dirname "$settings")"
+echo '{"editor.fontSize":16}' > "$settings"
+cp "$settings" "$tmp/original"
+setup() { sprite/provers/hol4 --root "$root"; }
+fails() {
+  if setup >"$tmp/log" 2>&1; then exit 1; fi
+  cmp "$settings" "$tmp/original"
+}
+fails
+touch "$root/bin/hol.state"
+echo 'raise SystemExit(1)' > "$root/tools-poly/lsp/tests/lsp_tests.py"
+fails
+echo 'import sys; assert sys.argv[1:] == ["smoke_handshake"]' > "$root/tools-poly/lsp/tests/lsp_tests.py"
+ln -s /bin/false "$root/bin/Holmake"
+fails
+ln -sf /bin/true "$root/bin/Holmake"
+setup
+sprite/provers/hol4
+jq -e --arg root "$root" '.["editor.fontSize"] == 16 and .["hol4-mode.holdir"] == $root' "$settings" >/dev/null

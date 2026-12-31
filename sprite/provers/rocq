@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Check an existing VsRocq installation or build an isolated, matching switch."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from local_setup import DATA, build_step, configure, packages, settings, setup, stage, workers
+
+SERVER = "2.6.1"
+ROOT = DATA / "opam"
+SWITCH = "rocq-9.3.1"
+PREFIX = ROOT / SWITCH
+DEFAULT = PREFIX / "bin/vsrocqtop"
+KEY = "vsrocq.path"
+
+
+def build():
+    if not (ROOT / "config").exists():
+        stage("Installing Rocq build tools")
+        packages("opam", "ocaml", "ocaml-findlib", "libfindlib-ocaml-dev", "libgmp-dev",
+                 "libffi-dev", "build-essential", "pkg-config", "rsync", "patch", "unzip", "bubblewrap")
+    env = dict(os.environ, OPAMROOT=str(ROOT), OPAMYES="1", OPAMJOBS=str(workers()))
+    env.pop("OPAMSWITCH", None)
+    log = DATA / "rocq-build.log"
+    stage(f"Building Rocq with {env['OPAMJOBS']} job(s). This takes several minutes. See {log}")
+    if not (ROOT / "config").exists():
+        build_step(log, "opam", "init", "--bare", "--no-setup", env=env)
+    if not (PREFIX / ".opam-switch/switch-config").exists():
+        build_step(log, "opam", "switch", "create", SWITCH, "ocaml-system", env=env)
+    env["OCAMLPATH"] = str(PREFIX / "lib")
+    install = ("opam", "install", "--switch", SWITCH, "rocq-core.9.3.1",
+               "rocq-stdlib.9.2.0", f"vsrocq-language-server.{SERVER}")
+    try:
+        build_step(log, *install, env=env)
+    except subprocess.CalledProcessError:
+        # After termination, a compiler can briefly outlive opam's build lock.
+        if "Directory not empty" not in log.read_text():
+            raise
+        stage("Waiting for the previous build to finish before retrying")
+        time.sleep(10)
+        build_step(log, *install, env=env)
+
+
+def check(server, tmp):
+    stage("Checking VsRocq initialization")
+    body = (b'{"jsonrpc":"2.0","id":1,"method":"initialize",'
+            b'"params":{"processId":null,"rootUri":null,"capabilities":{}}}')
+    request = b"Content-Length: %d\r\n\r\n" % len(body) + body
+    reply = subprocess.check_output([server], input=request, cwd=tmp, timeout=30)
+    first = reply.partition(b"\r\n\r\n")[2].decode()
+    response, _ = json.JSONDecoder().raw_decode(first)
+    version = response.get("result", {}).get("serverInfo", {}).get("version")
+    if version != SERVER:
+        sys.exit(f"Expected VsRocq {SERVER}, got {version}. Check vsrocq.path in Editor.")
+    stage("Checking a proof with the Rocq standard library")
+    (Path(tmp) / "Example.v").write_text(
+        "From Stdlib Require Import List.\nTheorem twice (xs : list nat) : rev (rev xs) = xs.\n"
+        "Proof. apply rev_involutive. Qed.\n")
+    subprocess.run([server.with_name("rocq"), "compile", "Example.v"], cwd=tmp, check=True, timeout=120)
+
+
+def main():
+    existing = settings().get(KEY)
+    server = Path(existing or shutil.which("vsrocqtop") or DEFAULT).resolve()
+    if server == DEFAULT and not (server.is_file() and (PREFIX / "lib/rocq-stdlib").is_dir()):
+        build()
+    if not server.is_file():
+        sys.exit(f"Missing {server}. Check vsrocq.path in Editor and retry.")
+    with tempfile.TemporaryDirectory() as tmp:
+        check(server, tmp)
+    configure(KEY, existing, existing or str(server), defaults={"vsrocq.proof.mode": 1})
+    stage("Proof checked. Reload Editor and move into the proof body to see the goal.")
+
+
+if __name__ == "__main__":
+    setup(main)

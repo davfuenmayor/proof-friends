@@ -74,6 +74,12 @@ case $2 in
       echo "$sprite" >> member-updates
       exit 0
     fi
+    if [[ $* == *"/proof-friends/provers/"* ]]; then
+      flock -n "$STATE/host/proof-friends/space.lock" true
+      [[ ! -e "fail-${!#}" ]] || exit 1
+      echo "$4 ${!#}"
+      exit 0
+    fi
     if [[ " $* " == *" --workspace "* ]]; then
       cat >/dev/null
       echo "$*"
@@ -258,18 +264,24 @@ esac
     pf("test", "nobody", fail=True)
     pf("invite", "Gottlob Frege", fail=True)
     pf("test", "gottlobf", fail=True)
+    pf("prepare", "gottlobf", "hol4", fail=True)
     assert "invitation unfinished" in pf("status")
     pf("start")
     assert not (downloads / "gottlobf.txt").exists()
     (base / "pause").unlink()
-    invitation = pf("invite", "Gottlob Frege")
+    invitation = pf("invite", "Gottlob Frege", "--prepare", "lean", "isabelle")
+    assert invitation.endswith("lab-gottlobf lean\nlab-gottlobf isabelle\n")
     assert "backup" not in invitation.lower()
     entries = json.loads((base / "lab-gottlobf.destinations").read_text())
     assert {e["engine"]: e["version"] for e in entries} == {"lean": "4.26.0", "isabelle": "Isabelle2026"}
     assert (base / "grants").exists()
     assert "git://projects--lab.sprite.internal:9418/projects.git" in (base / "published").read_text()
     assert "unfinished" not in pf("status")
-    pf("invite", "Ada", "--personal", "--about", "Loves number theory")
+    (base / "fail-lean").touch()
+    pf("invite", "Ada", "--personal", "--about", "Loves number theory", "--prepare", "lean", fail=True)
+    (base / "fail-lean").unlink()
+    assert (downloads / "ada.txt").exists()
+    assert pf("prepare", "ada", "lean").strip() == "lab-ada lean"
     pf("invite", "Ada", "--personal")
     manifest = json.loads((state / "space/manifest.json").read_text())
     assert manifest["sprites"]["guest-ada"]["name"] == "lab-ada"
@@ -328,6 +340,12 @@ esac
     pf("invite", "Ada", "--personal")
     assert len((base / "published").read_text().splitlines()) == before + 1
     pf("status")
+    provers = ["lean", "hol4", "agda", "isabelle", "rocq"]
+    assert pf("prepare", "Ada", *provers, "lean").splitlines() == [f"lab-ada {p}" for p in provers]
+    (base / "fail-lean").touch()
+    assert pf("prepare", "Ada", "lean", "hol4", fail=True).strip() == "lab-ada hol4"
+    (base / "fail-lean").unlink()
+    assert pf("prepare", "Ada", "lean").strip() == "lab-ada lean"
     assert "--workspace ada isabelle/fly lean/fly" in pf("test", "ada")
     # A replacement host must inspect the recovered inventory before resuming.
     manifest = state / "space/manifest.json"

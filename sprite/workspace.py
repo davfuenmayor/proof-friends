@@ -127,12 +127,32 @@ def prepare_host(stage, config):
     return replacing
 
 
+def keep_local_provers(saved, current):
+    # Prover installations belong to the receiving Sprite, outside the ZIP.
+    if not saved.is_file():
+        return
+    try:
+        prefs = json.loads(saved.read_text())
+        local = json.loads(current.read_text()) if current.is_file() else {}
+    except (UnicodeError, json.JSONDecodeError):
+        return  # Preserve custom settings with comments verbatim.
+    if not isinstance(prefs, dict) or not isinstance(local, dict):
+        return
+    for key in ("hol4-mode.holdir", "isabelle.home", "vsrocq.path"):
+        prefs.pop(key, None)
+        if key in local:
+            prefs[key] = local[key]
+    saved.write_text(json.dumps(prefs, indent=2) + "\n")
+
+
 def restore(config, stream):
     roots = paths(config)
     with TemporaryDirectory(dir=config) as tmp, ExitStack() as rollback:
         stage = Path(tmp)
         unpack(stream, stage, roots)
         review = "settings/host.json" in roots and prepare_host(stage, config)
+        if "settings/space-context.json" in roots:
+            keep_local_provers(stage / "preferences/editor.json", roots["preferences/editor.json"])
         # Keep the receiving Sprite's identity, credentials and membership.
         roots.pop("settings/host.json", None)
         roots.pop("settings/space-context.json", None)

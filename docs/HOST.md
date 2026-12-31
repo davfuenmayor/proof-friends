@@ -29,8 +29,12 @@ provider. Try this in chat, replacing Ada with your name.
 
 ### Add a prover
 
-Guests can set up Lean, Isabelle, Rocq, HOL4 or Agda in their editor. For Lean
-and Isabelle, you can also share a separate machine for checking proof files.
+Guests can set up Lean, Isabelle, Rocq, HOL4 or Agda in their editor.
+Tell the host assistant which ones to prepare before you send the invitation.
+Guests can add others later. Allow a few GiB for Lean or Isabelle and
+extra time for the Isabelle download and the HOL4 and Rocq builds.
+
+For Lean and Isabelle, you can also share a separate machine for checking proof files.
 This is called Bring Your Own Machine (BYOM). Ask the host assistant to set
 one up on Fly or Hetzner.
 For example, *“Set up Lean on Fly. Tell me what you need, then test
@@ -136,8 +140,10 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | Request | Command |
 | --- | --- |
 | Invite using the shared key, or personal sign-in if none | `pf-host invite "Ada Lovelace"` |
+| Invite and prepare the guest’s preferred tools | `pf-host invite Chris --prepare lean agda` |
 | Give a guest’s assistant context the host wants to share | `pf-host invite "Ada" --about "Interested in number theory"` |
 | Use a dedicated key or require personal sign-in at invitation | `pf-host invite Chris --key FILE` or `pf-host invite Chris --personal` |
+| Prepare local provers after inviting a guest | `pf-host prepare USERNAME lean hol4` |
 | Check login, OpenCode, sharing and all active proof destinations from a guest | `pf-host test adal` |
 | Prepare shared workers from a JSON plan | `pf-host configure FILE` |
 | Start workers and apply settings to guests | `pf-host start` or `pf-host start lean` |
@@ -152,16 +158,19 @@ the shared repository automatically on the first invitation.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
-Guest code-server includes Lean, Isabelle, VsRocq, HOL4 and Agda extensions.
-See the [interactive setup guide](../sprite/provers.md). The editor and assistant share `/workspace/projects`;
-the editor runs on the guest Sprite behind the same browser login. Local
-prover setup is optional. BYOM checks currently support Lean and Isabelle only.
+Choose from `lean`, `isabelle`, `rocq`, `hol4` and `agda`. If setup fails,
+the invitation stays valid. Retry only the failed prover with the guest’s
+login, for example `pf-host prepare chris lean`.
 
-New workspaces start empty. Guests can ask for starter examples, import
+Editor includes extensions for all five provers. The guest can ask chat
+to [install a prover](../sprite/provers.md) later. Editor and chat share
+`/workspace/projects` on the guest Sprite and use the same browser login.
+
+New workspaces start empty. Guests can open examples in Editor, import
 files into `uploads/` or fetch the space’s shared work into `shared/`.
 
-Adding or removing a prover updates existing guest workspaces. Guests keep their
-link, login and conversation; there is no need to resend their invitations.
+Adding or removing a shared worker updates existing guest workspaces.
+Guests keep their link, login and conversation.
 
 Offer an archive before deleting data. Use the generated username for
 removal. PF lowercases the first name and adds the surname initial when
@@ -340,9 +349,12 @@ mix format --check-formatted
 python3 test/byom_install
 python3 test/lifecycle
 test/update
+test/hol4
+test/lean
+test/provers
 python3 test/uploads.py
 python3 test/workspace.py
-shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke test/update
+shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,share} test/smoke test/update test/hol4 test/lean test/provers
 ```
 
 To check the [mathematical tools guide](../sprite/tools.md), run

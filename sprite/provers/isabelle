@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Check an installed Isabelle or prepare the Linux release with its HOL heap."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from local_setup import DATA, configure, packages, settings, setup, stage, unpack, worker_version
+
+RELEASE = "Isabelle2026"
+KEY = "isabelle.home"
+
+
+def ensure_fonts():
+    if not shutil.which("fc-list") or not subprocess.check_output(["fc-list"]).strip():
+        stage("Installing fonts for Isabelle's Java runtime")
+        packages("fontconfig", "fonts-dejavu-core")
+
+
+def main():
+    existing = settings().get(KEY)
+    worker = worker_version("isabelle")
+    found = shutil.which("isabelle")
+    root = Path(existing or (Path(found).resolve().parents[1] if found else DATA / RELEASE))
+    binary = root / "bin/isabelle"
+    if root == DATA / RELEASE and not root.exists():
+        if worker and worker != RELEASE:
+            sys.exit(f"The worker uses {worker}. Select a matching local release in isabelle.home first.")
+        stage(f"Downloading {RELEASE} (1.4 GB)")
+        with ThreadPoolExecutor(1) as pool:
+            fonts = pool.submit(ensure_fonts)
+            with unpack(f"https://isabelle.in.tum.de/website-{RELEASE}/dist/{RELEASE}_linux.tar.gz",
+                        "858c995b32216b3876bf395c3be843147d1f1eee404bc6c958d7534ee335e48d") as tmp:
+                (tmp / RELEASE).rename(root)
+            fonts.result()
+    elif not binary.is_file():
+        sys.exit(f"Missing {binary}. Check isabelle.home in Editor and retry.")
+    else:
+        ensure_fonts()
+    version = subprocess.check_output([binary, "version"], text=True).strip()
+    if worker and version != worker:
+        stage(f"The remote version is {worker}. Keeping the local selection.")
+    stage(f"Checking a proof with {version} and HOL")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "Example.thy").write_text(
+            'theory Example imports Main begin\nlemma "rev (rev xs) = xs" by simp\nend\n')
+        subprocess.run([binary, "process_theories", "-D", tmp, "-l", "HOL", "Example"],
+                       check=True, timeout=180)
+    configure(KEY, existing, str(root))
+    stage("Proof checked. Reload Editor and run Isabelle: Show Infoview on a lemma.")
+
+
+if __name__ == "__main__":
+    setup(main)

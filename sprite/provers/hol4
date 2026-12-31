@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Install the HOL4 base theories on a guest, or check an existing HOL root."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from local_setup import DATA, build_step, configure, packages, settings, setup, stage, unpack, workers
+
+REV = "95726d30e60766951dfec64f4df53df89263a4b4"
+SHA256 = "eb720d64fe4e0603d86e74f4514ff8b9c8f905ac71db415ab6aaec05ec71719a"
+DEFAULT = DATA / f"hol-{REV[:12]}"
+
+
+def run(*cmd, **kwargs):
+    subprocess.run(cmd, check=True, **kwargs)
+
+
+def build(root, jobs):
+    stage("Checking Poly/ML and build tools")
+    if not all(map(shutil.which, ("poly", "make", "g++"))) or not polylib().is_file():
+        packages("polyml", "libpolyml-dev", "build-essential")
+    library = polylib()
+    if not library.is_file():
+        sys.exit("Cannot locate libpolymain.a. Check the Poly/ML development package.")
+    if not root.exists():
+        stage(f"Downloading HOL {REV[:12]}")
+        with unpack(f"https://codeload.github.com/HOL-Theorem-Prover/HOL/tar.gz/{REV}", SHA256) as tmp:
+            (tmp / f"HOL-{REV}").rename(root)
+    if not (root / ".configured").exists():
+        stage("Configuring HOL")
+        (root / "tools-poly/poly-includes.ML").write_text(f'val polymllibdir = "{library.parent}";\n')
+        run("poly", "--script", "tools/smart-configure.sml", cwd=root)
+        (root / ".configured").touch()
+    stage("Building base theories with one worker to save memory. This takes longer."
+          if jobs == 1 else f"Building base theories with {jobs} workers")
+    log = root / "build.log"
+    stage(f"Build output: {log}")
+    # The saved state can appear before the selected sequence has finished.
+    pending = root / ".building"
+    pending.touch()
+    build_step(log, "bin/build", f"-j{jobs}", "--seq", "tools/sequences/upto-hol", cwd=root)
+    pending.unlink()
+
+
+def polylib():
+    return Path(subprocess.check_output(["g++", "-print-file-name=libpolymain.a"], text=True).strip()).resolve()
+
+
+def check(root):
+    if not (root / "bin/hol.state").is_file():
+        sys.exit(f"Missing {root}/bin/hol.state. Finish the HOL build first.")
+    stage("Checking the language server")
+    run(sys.executable, "tools-poly/lsp/tests/lsp_tests.py", "smoke_handshake", cwd=root, timeout=120)
+    stage("Checking a proof with Holmake")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "ExampleScript.sml").write_text(
+            "Theory Example\nAncestors list\n\nTheorem twice:\n"
+            "  REVERSE (REVERSE xs) = xs\nProof\n  simp[]\nQED\n")
+        run(root / "bin/Holmake", "ExampleTheory.uo", cwd=tmp, timeout=120)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, help="check this existing installation without building")
+    parser.add_argument("-j", type=int, help="override automatic build concurrency")
+    args = parser.parse_args()
+    if args.j is not None and args.j < 1:
+        parser.error("-j must be positive")
+    existing = settings().get("hol4-mode.holdir")
+    root = (args.root or Path(existing or os.getenv("HOLDIR") or DEFAULT)).resolve()
+    incomplete = (root / ".building").exists() or not (root / "bin/hol.state").is_file()
+    if not args.root and root == DEFAULT and incomplete:
+        build(root, args.j or workers())
+    check(root)
+    stage(f"Backend checks passed at {root}")
+    configure("hol4-mode.holdir", existing, str(root))
+    stage("Reload Editor and check the HOL Goals pane. Additional libraries may need building.")
+
+
+if __name__ == "__main__":
+    setup(main)

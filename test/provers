@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Check the three editor integrations offline, including failed readiness checks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME=$tmp PATH="$tmp/bin:$PATH" XDG_CONFIG_HOME=$tmp/conf
+user=$HOME/.local/share/code-server/User/settings.json
+machine=$HOME/.local/share/code-server/Machine/settings.json
+mkdir -p "$tmp/bin" "$(dirname "$user")" "$(dirname "$machine")" "$tmp/conf/proof-friends"
+echo '{"editor.fontSize":16,"vsrocq.proof.mode":0}' > "$user"
+echo '{"editor.fontSize":18}' > "$machine"
+cp "$user" "$tmp/original"
+printf '#!/bin/sh\necho font\n' > "$tmp/bin/fc-list"
+chmod +x "$tmp/bin/fc-list"
+cat > "$tmp/bin/vsrocqtop" <<'EOF'
+#!/bin/bash
+cat >/dev/null
+printf 'Content-Length: 45\r\n\r\n{"result":{"serverInfo":{"version":"%s"}}}' "${VERSION:-2.6.1}"
+EOF
+chmod +x "$tmp/bin/vsrocqtop"
+for binary in rocq agda isabelle; do
+  cat > "$tmp/bin/$binary" <<'EOF'
+#!/bin/bash
+case $1 in
+  --version) echo 'Agda version 2.9.0' ;;
+  version) echo Isabelle2026 ;;
+  *) [[ ! -e $HOME/fail ]] ;;
+esac
+EOF
+  chmod +x "$tmp/bin/$binary"
+  touch "$tmp/fail"
+  if "sprite/provers/$binary" >"$tmp/log" 2>&1; then exit 1; fi
+  cmp "$user" "$tmp/original"
+  jq -e 'has("agdaMode.connection.paths") | not' "$machine" >/dev/null
+  unlink "$tmp/fail"
+done
+if VERSION=2.5.0 sprite/provers/rocq >"$tmp/log" 2>&1; then exit 1; fi
+cmp "$user" "$tmp/original"
+for prover in rocq agda isabelle; do "sprite/provers/$prover"; done
+jq -e --arg dir "$tmp" '."editor.fontSize" == 16 and ."vsrocq.proof.mode" == 0 and
+  ."vsrocq.path" == ($dir + "/bin/vsrocqtop") and ."isabelle.home" == $dir' "$user" >/dev/null
+jq -e --arg dir "$tmp" '."editor.fontSize" == 18 and
+  ."agdaMode.connection.paths" == [($dir + "/bin/agda")]' "$machine" >/dev/null
+
+# Resume a real archive without a network connection. Never extract a corrupt one.
+echo ready > "$tmp/proof"
+tar czf "$tmp/release.tar.gz" -C "$tmp" proof
+PYTHONPATH=sprite/provers python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from local_setup import DATA, unpack
+
+release = Path.home() / "release.tar.gz"
+digest = sha256(release.read_bytes()).hexdigest()
+partial = DATA / f"{digest}.part"
+partial.write_bytes(release.read_bytes()[:20])
+with unpack(release.as_uri(), digest) as root:
+    assert (root / "proof").read_text().strip() == "ready"
+assert not partial.exists()
+partial.write_bytes(b"corrupt")
+try:
+    with unpack(release.as_uri(), digest):
+        raise AssertionError("corrupt archive extracted")
+except SystemExit as exc:
+    assert "Checksum mismatch" in str(exc)
+assert not partial.exists()
+PY

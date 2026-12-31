@@ -1,0 +1,93 @@
+{
+  "name": "guide",
+  "publisher": "prooffriends",
+  "displayName": "ProofFriends",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./guide.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "prooffriends.welcome",
+        "title": "ProofFriends: Welcome"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "welcome",
+        "title": "Welcome to ProofFriends",
+        "description": "Choose your prover to try an example.",
+        "steps": [
+          {
+            "id": "start",
+            "title": "Where are my files?",
+            "description": "Editor and chat share your files. In the ProofFriends tab, choose Files → Import files. Open the uploads folder here in Explorer.\n\nOpening an example saves a copy in examples. If goals don’t appear, ask in chat to set up your prover for Editor.",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "lean",
+            "title": "Lean",
+            "description": "Place the cursor before a tactic to see the goal in Lean Infoview. In the example, try simp.\n\n[Open Double.lean](command:prooffriends.Double.lean)\n[Learning Lean](https://lean-lang.org/learn/)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "isabelle",
+            "title": "Isabelle",
+            "description": "In a .thy file, click the lemma, press F1 and run Isabelle: Show Infoview.\n\n[Open Double.thy](command:prooffriends.Double.thy)\n[Isabelle documentation](https://isabelle.in.tum.de/documentation.html)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "rocq",
+            "title": "Rocq",
+            "description": "Move into the proof to see the goal in VsRocq. In the example, stop just before apply.\n\n[Open Double.v](command:prooffriends.Double.v)\n[VsRocq guide](https://github.com/rocq-prover/vsrocq)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "hol4",
+            "title": "HOL4",
+            "description": "Open a file ending in Script.sml and click inside a proof. If the goals are hidden, press F1 and run HOL: Toggle HOL Goals pane.\n\n[Open DoubleScript.sml](command:prooffriends.DoubleScript.sml)\n[HOL4 editor guide](https://github.com/HOL-Theorem-Prover/hol4-vscode)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "agda",
+            "title": "Agda",
+            "description": "Press F1 and run Agda: Load. In the example, look for Nat in All Goals. Replace ? with x and load again.\n\n[Open Identity.agda](command:prooffriends.Identity.agda)\n[Agda editor guide](https://github.com/banacorn/agda-mode-vscode)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "remote",
+            "title": "Remote proof checking",
+            "description": "Your host can connect a separate computer for Lean or Isabelle. Ask in chat which provers and versions are available.\n\nYou can ask the assistant to check several saved files there, each independently. For live goals in Editor, ask for the same version in your workspace.",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

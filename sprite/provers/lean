@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Prepare Lean for the current project without editing project files."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+from local_setup import setup, stage, unpack, worker_version
+
+ELAN = Path.home() / ".elan/bin/elan"
+SHA256 = "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
+DEFAULT = "4.26.0"
+
+
+def install_elan():
+    stage("Installing Elan 4.5.0")
+    url = ("https://github.com/leanprover/elan/releases/download/v4.5.0/"
+           "elan-x86_64-unknown-linux-gnu.tar.gz")
+    with unpack(url, SHA256) as tmp:
+        subprocess.run([tmp / "elan-init", "-y", "--no-modify-path",
+                        "--default-toolchain", "none"], check=True)
+        (ELAN.parent.parent / "toolchains").mkdir(exist_ok=True)
+
+
+def main():
+    if ELAN.exists():
+        os.environ["PATH"] = f"{ELAN.parent}:{os.environ['PATH']}"
+    elif not shutil.which("elan") and not shutil.which("lean"):
+        install_elan()
+        os.environ["PATH"] = f"{ELAN.parent}:{os.environ['PATH']}"
+    worker = worker_version("lean")
+    default = None
+    if shutil.which("elan"):
+        state = json.loads(subprocess.check_output(["elan", "dump-state", "--no-net"]))["toolchains"]
+        if not (state["active_override"] or state["default"]):
+            if worker and not re.fullmatch(r"4\.\d+\.\d+", worker):
+                sys.exit("Check the configured Lean version or select a project toolchain first.")
+            default = f"leanprover/lean4:v{worker or DEFAULT}"
+            os.environ["ELAN_TOOLCHAIN"] = default
+    stage(f"Loading {default or 'the existing Lean toolchain'}")
+    version = subprocess.check_output(["lean", "--version"], text=True).strip()
+    stage(version)
+    if worker and not version.startswith(f"Lean (version {worker},"):
+        stage(f"The remote version is {worker}. Keeping the local selection.")
+    stage("Checking a proof with Std")
+    subprocess.run(["lean", "--stdin"], input="import Std\nexample (xs : List Nat) : "
+                   "xs.reverse.reverse = xs := by simp\n", text=True, check=True, timeout=120)
+    if default:
+        subprocess.run(["elan", "default", default], check=True)
+    stage("Proof checked. Open a Lean file and place the cursor before a tactic to see the goal.")
+
+
+if __name__ == "__main__":
+    setup(main)

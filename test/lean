@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Verify toolchain selection without downloading Lean in the test suite.
+set -euo pipefail
+tool=$(cd "$(dirname "$0")/.." && pwd)/sprite/provers/lean
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+export HOME=$tmp XDG_CONFIG_HOME=$tmp/conf
+unset ELAN_TOOLCHAIN
+mkdir -p .elan/bin conf/proof-friends
+echo '[{"engine":"lean","version":"4.27.0"}]' > conf/proof-friends/destinations.json
+cat > .elan/bin/elan <<'EOF'
+#!/bin/bash
+case $1 in
+  dump-state) echo '{"toolchains":{"active_override":null,"default":null}}' ;;
+  default) echo "$2" >> defaults ;;
+esac
+EOF
+cat > .elan/bin/lean <<'EOF'
+#!/bin/bash
+if [[ $1 == --version ]]; then echo "Lean (version 4.27.0, test)"; exit; fi
+[[ $1 == --stdin && ! -e fail ]] && rg -q 'import Std'
+EOF
+chmod +x .elan/bin/*
+touch fail
+if "$tool"; then exit 1; fi
+test ! -e defaults
+unlink fail
+"$tool"
+[[ $(<defaults) == leanprover/lean4:v4.27.0 ]]
+for key in default active_override; do
+  sed -i "s/\"$key\":null/\"$key\":true/" .elan/bin/elan
+  "$tool"
+  sed -i 's/:true/:null/' .elan/bin/elan
+done
+[[ $(wc -l < defaults) == 1 ]]
+if flock "$HOME/.local/share/proof-friends/prepare.lock" "$tool"; then exit 1; fi

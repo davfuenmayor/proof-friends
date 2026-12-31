@@ -43,6 +43,8 @@ def exercise(root, role, other=None):
     write(user / ".local/share/opencode/auth.json", "secret-api")
     write(user / ".config/opencode/AGENTS.md", "internal")
     (projects / "link").symlink_to(user / ".config")
+    editor = user / ".local/share/code-server/User/settings.json"
+    write(editor, json.dumps({"isabelle.home": "/previous", "vsrocq.path": "/missing", "editor.fontSize": 17}))
     db = user / ".local/share/opencode/opencode.db"
 
     if role == "host":
@@ -91,6 +93,7 @@ def exercise(root, role, other=None):
                 else:
                     assert "settings/destinations.json" not in names
             proof.write_text("changed")
+            write(editor, '{"isabelle.home":"/here","hol4-mode.holdir":"/installed"}')
             chat.execute("update credential set value='current'")
             chat.execute("delete from session_message")
             chat.commit()
@@ -138,6 +141,8 @@ def exercise(root, role, other=None):
                 assert (config / "space/fly.token").read_text() == "replacement token"
                 assert json.loads((config / "space/manifest.json").read_text())["review"]
             else:
+                assert json.loads(editor.read_text()) == {
+                    "isabelle.home": "/here", "hol4-mode.holdir": "/installed", "editor.fontSize": 17}
                 assert (config / "destinations.json").read_text() == "current endpoint"
                 assert json.loads((config / "space-context.json").read_text())["space"] == "new"
             return data

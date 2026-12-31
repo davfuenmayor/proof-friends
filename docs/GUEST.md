@@ -60,13 +60,23 @@ To work with files in your workspace, choose **Files → Import files** (up to
 Select a filename under **Files** or **Space → Shared files** to open your
 copy in **Editor**. Ask the assistant to publish edits to shared files.
 
-For live proof goals, ask your assistant to set up [Lean](https://lean-lang.org/install/),
-[Isabelle](https://github.com/real-yfprojects/vscode-isabelle),
-[Rocq](https://github.com/rocq-prover/vsrocq),
-[HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode) or
-[Agda](https://github.com/banacorn/agda-mode-vscode). The editor
-extensions are installed. Your assistant can install the matching prover
-in your workspace and help you check that it works.
+The first time you open **Editor** without a file, choose your prover in
+the welcome guide. Opening an example saves it in `examples/` and keeps
+any edits you make. Press **F1** and type **ProofFriends: Welcome** to
+reopen the guide.
+
+To see goals in your own file, follow the steps for your prover.
+
+| Prover | In Editor |
+| --- | --- |
+| [Lean](https://lean-lang.org/install/) | Put the cursor before a tactic to see the goal in Infoview. |
+| [Isabelle](https://github.com/real-yfprojects/vscode-isabelle) | Put the cursor on a lemma and run **Isabelle: Show Infoview**. |
+| [Rocq](https://github.com/rocq-prover/vsrocq) | Move into the proof body to see the current goal. |
+| [HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode) | Click inside a proof in a `*Script.sml` file to see the Goals pane. |
+| [Agda](https://github.com/banacorn/agda-mode-vscode) | Run **Agda: Load** in a file with a hole. |
+
+Use **F1** to run editor commands. If a prover is missing, ask your assistant
+to install it. A first installation can take several minutes.
 
 For a batch of independent **Lean or Isabelle** files, ask the assistant
 to check them on a separate machine connected by your host. This is called
@@ -109,7 +119,9 @@ You can open the `projects/` folder in any ZIP viewer.
 To bring your work back, choose **Help → Restore workspace** and select
 your ZIP. Use your own guest ZIP. Matching
 project folders, settings and chat will be replaced. Reload your tabs
-afterwards. Your current browser login stays the same.
+afterwards. Your current browser login stays the same. The ZIP does not
+include local proof assistants. On a new workspace, ask your assistant to
+prepare the ones your projects need.
 
 If something fails, tell your host what you tried and what appeared.
 Leave passwords and keys out of screenshots.
