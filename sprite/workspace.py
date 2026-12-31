@@ -127,8 +127,8 @@ def prepare_host(stage, config):
     return replacing
 
 
-def keep_local_provers(saved, current):
-    # Prover installations belong to the receiving Sprite, outside the ZIP.
+def keep_local_tools(saved, current):
+    # Tool installations belong to the receiving Sprite, outside the ZIP.
     if not saved.is_file():
         return
     try:
@@ -138,7 +138,9 @@ def keep_local_provers(saved, current):
         return  # Preserve custom settings with comments verbatim.
     if not isinstance(prefs, dict) or not isinstance(local, dict):
         return
-    for key in ("hol4-mode.holdir", "isabelle.home", "vsrocq.path"):
+    for key in ("hol4-mode.holdir", "isabelle.home", "vsrocq.path",
+                "julia.environmentPath", "julia.executablePath", "sagemath-for-vscode.sage.condaEnvPath",
+                "sagemath-for-vscode.sage.condaPath", "sagemath-for-vscode.sage.useGlobalEnv"):
         prefs.pop(key, None)
         if key in local:
             prefs[key] = local[key]
@@ -152,7 +154,7 @@ def restore(config, stream):
         unpack(stream, stage, roots)
         review = "settings/host.json" in roots and prepare_host(stage, config)
         if "settings/space-context.json" in roots:
-            keep_local_provers(stage / "preferences/editor.json", roots["preferences/editor.json"])
+            keep_local_tools(stage / "preferences/editor.json", roots["preferences/editor.json"])
         # Keep the receiving Sprite's identity, credentials and membership.
         roots.pop("settings/host.json", None)
         roots.pop("settings/space-context.json", None)

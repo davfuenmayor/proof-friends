@@ -340,7 +340,7 @@ esac
     pf("invite", "Ada", "--personal")
     assert len((base / "published").read_text().splitlines()) == before + 1
     pf("status")
-    provers = ["lean", "hol4", "agda", "isabelle", "rocq"]
+    provers = ["lean", "hol4", "agda", "isabelle", "rocq", "sage", "oscar"]
     assert pf("prepare", "Ada", *provers, "lean").splitlines() == [f"lab-ada {p}" for p in provers]
     (base / "fail-lean").touch()
     assert pf("prepare", "Ada", "lean", "hol4", fail=True).strip() == "lab-ada hol4"

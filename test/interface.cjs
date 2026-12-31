@@ -72,8 +72,8 @@ async function check(browser, role, width = 375) {
     assert(await page.isVisible('#isabelle-lesson'))
     assert.equal(await page.locator('#shared-files-list li').count(), 0)
     const examples = page.locator('#math-tools details')
-    assert.equal(await examples.count(), 6)
-    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 4)
+    assert.equal(await examples.count(), 8)
+    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 6)
     for (const example of await examples.all()) {
       await example.locator('summary').tap()
       await example.getByRole('button', { name: 'Copy question' }).tap()

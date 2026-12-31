@@ -40,14 +40,16 @@ offer to set up a suitable BYOM if needed. Explain any extra infrastructure
 charges. Pass useful context the host wants their assistant to know with
 `pf-host invite NAME --about "..."`; it is shared with that guest.
 
-Include known local provers in the invitation plan. Explain the cost up
+Include known local mathematical tools in the invitation plan. Explain the cost up
 front. Lean and Isabelle need a few GiB each. HOL4 and Rocq can take many
-minutes to build. If the guest's interests are unknown, leave setup for later.
+minutes to build. Offer SageMath for exact computations or OSCAR for
+computational algebra in Julia. Both need several GB and can take time to
+prepare. If the guest's interests are unknown, leave setup for later.
 
 Append `--prepare` and only the agreed names to `pf-host invite`. Choose
-from `lean`, `isabelle`, `rocq`, `hol4` and `agda`. Wait for the checks
+from `lean`, `isabelle`, `rocq`, `hol4`, `agda`, `sage` and `oscar`. Wait for the checks
 before offering the link. A failed setup leaves the invitation valid.
-Retry just that tool with `pf-host prepare USERNAME PROVER`. This runs
+Retry just that tool with `pf-host prepare USERNAME TOOL`. This runs
 on the guest Sprite without a shared worker.
 
 Before each invitation, check **Tokens** metadata for AI provider keys.

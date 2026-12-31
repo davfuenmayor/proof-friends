@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Prepare OSCAR without changing the guest's Julia projects."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from julia_runtime import runtime
+from local_setup import DATA, EDITOR, build_step, capacity, check_space, configure, settings, setup, stage
+
+PROJECT = DATA / "oscar"
+KEY = "julia.environmentPath"
+
+
+def main():
+    selected = settings().get(KEY)
+    julia = [runtime(), "--startup-file=no", f"--project={PROJECT}"]
+    log = DATA / "oscar-build.log"
+    if not (PROJECT / "Manifest.toml").exists():
+        check_space(6)
+        if capacity()[1] < 6_000_000_000:
+            sys.exit("OSCAR needs 6 GB free during installation. Free memory or ask the host for a larger guest.")
+    stage(f"Preparing OSCAR and precompiling Julia packages. This can take several minutes. See {log}")
+    build_step(log, *julia, "-e", """
+        using Pkg
+        if !haskey(Pkg.project().dependencies, "Oscar")
+            Pkg.add(PackageSpec(name="Oscar", version="1.9.0"))
+        end
+        Pkg.instantiate()
+        Pkg.precompile()
+    """, env=dict(os.environ, JULIA_NUM_PRECOMPILE_TASKS="2", JULIA_PKG_PRECOMPILE_AUTO="0"))
+    # The Julia extension uses this loader for both its REPL and its notebooks.
+    loader = next((EDITOR / "extensions").glob(
+        "julialang.language-julia-*/scripts/terminalserver/load_vscodeserver.jl"), None)
+    if loader:
+        stage("Preparing the Julia REPL in Editor")
+        subprocess.run([*julia, "-L", loader, "-e", "nothing"], check=True)
+    stage("Checking a number field and a permutation group")
+    subprocess.run([*julia, "-e", """
+        import Oscar
+        K, a = Oscar.quadratic_field(-5)
+        @assert a^2 == -5
+        @assert Oscar.order(Oscar.symmetric_group(4)) == 24
+    """], check=True)
+    if (selected and selected != str(PROJECT)) or Path("Project.toml").exists():
+        stage(f"Kept your selected Julia environment. To use OSCAR select {PROJECT} in Editor.")
+    else:
+        configure(KEY, selected, str(PROJECT))
+    stage("OSCAR checked. Reload Editor and run Julia: Execute File in REPL.")
+
+
+if __name__ == "__main__":
+    setup(main)

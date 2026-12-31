@@ -64,10 +64,11 @@
         </div>
         <div id="guest-help" class="help-grid">
           <section class="help-card">
-            <h3>Proofs</h3>
+            <h3>Proofs and computer algebra</h3>
             <p>
               Ask your assistant to set up live goals in <strong>Editor</strong>
-              for Lean, Isabelle, Rocq, HOL4 or Agda. Your host can also connect a separate
+              for Lean, Isabelle, Rocq, HOL4 or Agda, or to prepare SageMath or OSCAR
+              for calculations. Your host can also connect a separate
               machine to check Lean or Isabelle files in batches (BYOM).
             </p>
           </section>
@@ -158,6 +159,16 @@
           <summary><strong>Rudof</strong> · Query knowledge graphs</summary>
           <p>Use Rudof to build a small graph of theorems and their dependencies. Which lemmas do two theorems have in common?</p>
           <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/sparql.livemd">SPARQL queries</a>
+        </details>
+        <details>
+          <summary><strong>SageMath</strong> · Compute with polynomials and finite fields</summary>
+          <p>Use SageMath to factor x^4 + 1 over the rationals and over the field with two elements. Show me how to change the field in Editor.</p>
+          <a href="https://doc.sagemath.org/html/en/tutorial/">SageMath tutorial</a>
+        </details>
+        <details>
+          <summary><strong>OSCAR</strong> · Explore groups in Julia</summary>
+          <p>Use OSCAR to compare the symmetric groups on four and five letters. Save a Julia example I can rerun in Editor.</p>
+          <a href="https://docs.oscar-system.org/stable/">OSCAR documentation</a>
         </details>
         <h3>Try an investigation</h3>
         <p>Start locally. If Isabelle is configured, you can also check the general proof.</p>
@@ -265,14 +276,17 @@
         <button class="primary" id="begin">Open chat</button>
         <button id="explore" aria-controls="math-tools" hidden>Explore mathematical tools</button>
         <section class="capabilities">
-          <h2>Proof assistants</h2>
-          <p>Guests can work interactively with <strong>Lean, Isabelle, Rocq, HOL4 and Agda</strong>
-            in the editor. The guest assistant can set up the prover for each project.</p>
-          <p>For <strong>Lean and Isabelle</strong>, the host can also connect a separate
-            computer to check batches of proof files. ProofFriends calls this
-            <strong>BYOM</strong> (Bring Your Own Machine).</p>
+          <h2>Proof assistants and computer algebra</h2>
+          <p>Editor supports interactive proofs with <strong>Lean, Isabelle, Rocq, HOL4 and Agda</strong>.
+            For computer algebra, use <strong>SageMath</strong> or <strong>OSCAR in Julia</strong>
+            in a file or a Jupyter notebook.</p>
+          <p id="editor-hint">Ask your assistant to prepare a tool, then open <strong>Editor</strong>
+            and choose an example in <strong>ProofFriends: Welcome</strong>.</p>
+          <p>These tools run in the guest workspace. For batches of <strong>Lean or Isabelle</strong>
+            files, the host can also connect a separate computer for remote proof checks.
+            We call this <strong>BYOM</strong> (Bring Your Own Machine).</p>
           <h2>Experiments in Livebook</h2>
-          <p>Guests can ask for a notebook that uses these Elixir libraries.</p>
+          <p>Livebook runs Elixir notebooks with libraries such as these.</p>
           <ul>
             <li><a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a> finds solutions and counterexamples to finite problems.</li>
             <li><a href="https://github.com/davfuenmayor/egglog_elixir" target="_blank" rel="noopener">egglog_elixir</a> simplifies expressions using rewrite rules.</li>

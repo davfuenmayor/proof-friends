@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Install SageMath in a private environment, including its native kernel."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from zipfile import ZipFile
+
+from local_setup import DATA, build_step, check_space, configure, download, settings, setup, stage, unpack
+
+ROOT = DATA / "sage"
+BIN = ROOT / "bin"
+KEY = "sagemath-for-vscode.sage."
+ENV = dict(os.environ, PATH=f"{BIN}:{os.environ['PATH']}")
+
+
+def install():
+    if not all((BIN / tool).is_file() for tool in ("sage", "conda", "gap", "python")):
+        check_space(8)
+        stage("Installing SageMath 10.10. The download and installation need several GB.")
+        with unpack("https://micro.mamba.pm/api/micromamba/linux-64/2.10.0",
+                    "ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad") as tmp:
+            action = "install" if (ROOT / "conda-meta/history").exists() else "create"
+            build_step(DATA / "sage-build.log", tmp / "bin/micromamba", action, "-y",
+                       "-p", ROOT, "--override-channels", "-c", "conda-forge",
+                       "sage=10.10", "python=3.14", "conda", "pip",
+                       env=dict(os.environ, MAMBA_ROOT_PREFIX=str(tmp / "cache")))
+    stage("Preparing the Sage language server")
+    subprocess.run([BIN / "python", "-m", "pip", "install", "-q", "sage-lsp==1.1.2"],
+                   check=True, env=ENV)
+
+
+def extension():
+    # Upstream 2.1.2 Run deletes <file>.sage.py, even when it predates the run.
+    # Omit its UI bindings. Our walkthrough supplies a file-safe Run command.
+    vsix = download("https://github.com/SeanDictionary/SageMath-for-VScode/releases/download/"
+                    "v2.1.2/SageMath-for-VSCode-v2.1.2.vsix",
+                    "458d9849ca11d2eaceb4743dde0c732bc24d70db60b6138d3083a5414875beb2")
+    target = DATA / "sage.vsix"
+    with ZipFile(vsix) as src, ZipFile(target, "w") as dst:
+        for entry in src.infolist():
+            content = src.read(entry)
+            if entry.filename == "extension/package.json":
+                manifest = json.loads(content)
+                ui = manifest["contributes"]
+                for items in (ui["commands"], ui["keybindings"], ui["menus"]["editor/title"]):
+                    items[:] = [i for i in items if i["command"] != "sagemath-for-vscode.runSageMath"]
+                content = json.dumps(manifest).encode()
+            dst.writestr(entry, content)
+    vsix.unlink()
+    subprocess.run(["code-server", "--install-extension", target, "--force"], check=True)
+    target.unlink()
+
+
+def main():
+    before = settings()
+    selected = before.get(KEY + "condaEnvPath")
+    if (selected and selected != str(ROOT)) or before.get(KEY + "useGlobalEnv"):
+        raise ValueError("Editor already uses a custom Sage environment. Check its settings first.")
+    install()
+    stage("Checking native Sage syntax and exact arithmetic")
+    subprocess.run([BIN / "sage", "-c", """R.<x> = PolynomialRing(QQ)
+K.<a> = GF(2^8)
+assert (x+1)^2 == x^2+2*x+1 and K.order() == 256 and 1/3+1/7 == 10/21
+"""], check=True, env=ENV)
+    command = Path.home() / ".local/bin/sage"
+    if not shutil.which("sage") and not command.exists() and not command.is_symlink():
+        command.parent.mkdir(parents=True, exist_ok=True)
+        command.write_text('#!/bin/sh\nbin="$HOME/.local/share/proof-friends/sage/bin"\n'
+                           'PATH="$bin:$PATH" exec "$bin/sage" "$@"\n')
+        command.chmod(0o755)
+    kernel = Path.home() / ".local/share/jupyter/kernels/pf-sage/kernel.json"
+    spec = json.loads((ROOT / "share/jupyter/kernels/sagemath/kernel.json").read_text())
+    # Jupyter can replace a kernelspec's PATH. Sage needs its own GAP executable.
+    spec["display_name"] = "SageMath (ProofFriends)"
+    spec["language"] = "sagemath"
+    spec["argv"][:1] = ["/usr/bin/env", f"PATH={ENV['PATH']}", str(BIN / "python")]
+    kernel.parent.mkdir(parents=True, exist_ok=True)
+    kernel.write_text(json.dumps(spec, indent=2) + "\n")
+    configure(KEY + "condaEnvPath", selected, str(ROOT),
+              defaults={KEY + "condaPath": str(BIN / "conda"), KEY + "useGlobalEnv": False})
+    extension()
+    stage("SageMath checked. Reload Editor and open a .sage file.")
+
+
+if __name__ == "__main__":
+    setup(main)

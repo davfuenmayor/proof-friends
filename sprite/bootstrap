@@ -16,7 +16,7 @@ quiet() {
   return "$status"
 }
 packages=(ttyd caddy jq python3)
-if [[ $PF_ROLE == host ]]; then packages+=(tmux); fi
+if [[ $PF_ROLE == host ]]; then packages+=(tmux); else packages+=(bzip2); fi
 quiet sudo apt-get update
 quiet sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 quiet sudo systemctl --quiet disable --now caddy ttyd
@@ -74,6 +74,7 @@ else
     sudo tar -xzf editor.tar.gz -C /opt
   fi
   sudo ln -sf "/opt/code-server-$editor-linux-amd64/bin/code-server" /usr/local/bin/code-server
+  python3 -B sprite/provers/julia_runtime.py
   cp examples/assets/ProofFriends.png sprite/extension/
   (cd sprite && python3 -m zipfile -c ../guide.vsix extension)
   extensions=(--install-extension guide.vsix)
@@ -85,6 +86,11 @@ else
     echo "$checksum  $name.vsix" | sha256sum -c -
     extensions+=(--install-extension "$name.vsix")
   done <<'EXTENSIONS'
+julialang/language-julia/1.250.2 964cd0e8308218d69f39e69b749457125e11a1b27bff370854bfc331485f87f5
+ms-python/python/2026.14.0 ab95ae47f4ad9e0afac45c49195446a48b4239121f7ce44c8809ae1915203a6e
+detachhead/basedpyright/1.40.3 416d421b3b98935181b071744fcc6dafc5d4b3ad1af0a1a41ec1e48df00ff269
+elixir-lsp/elixir-ls/0.31.1 1b469bd4745e3b6cc7797df126ea6ef5619775eb4e365791ca18923d5095233d
+ms-toolsai/jupyter/2025.9.1 110660656944c4ab0ff687db488c2e8c59c67ec121dcf09bcaa54b6edd9ce71f
 leanprover/lean4/0.0.247 4d15c8a6820977ad7691a94baa3a80bada2efb844e277b21d608bcd220fc25f4
 yfprojects/vscode-isabelle/2026.12.0 9c379b46ed2a8c72bb5ce07af8d49c29bd2fd256c29df09161fe744cbc1ef90b
 rocq-prover/vsrocq/2.6.1 894bfb7e9c3db359aa1a5efe0c2b11ccfd7e2eed0f6e8ec5d26a9bef87c9a78d

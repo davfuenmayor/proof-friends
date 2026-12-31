@@ -44,7 +44,9 @@ def exercise(root, role, other=None):
     write(user / ".config/opencode/AGENTS.md", "internal")
     (projects / "link").symlink_to(user / ".config")
     editor = user / ".local/share/code-server/User/settings.json"
-    write(editor, json.dumps({"isabelle.home": "/previous", "vsrocq.path": "/missing", "editor.fontSize": 17}))
+    write(editor, json.dumps({"isabelle.home": "/previous", "vsrocq.path": "/missing",
+                              "julia.environmentPath": "/old", "sagemath-for-vscode.sage.condaPath": "/missing",
+                              "editor.fontSize": 17}))
     db = user / ".local/share/opencode/opencode.db"
 
     if role == "host":

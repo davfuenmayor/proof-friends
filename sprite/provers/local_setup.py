@@ -1,10 +1,11 @@
-"""Common entry point for guest-side prover installers."""
+"""Common entry point for guest-side mathematical tool installers."""
 from collections import deque
 from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import tempfile
 import time
 
 START = time.monotonic()
-NAME = Path(sys.argv[0]).name.capitalize().replace("Hol4", "HOL4")
+NAME = Path(sys.argv[0]).name.capitalize().replace("Hol4", "HOL4").replace("Oscar", "OSCAR")
 DATA = Path.home() / ".local/share/proof-friends"
 EDITOR = Path.home() / ".local/share/code-server"
 USER = EDITOR / "User/settings.json"
@@ -30,7 +31,7 @@ def setup(main):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                sys.exit("Another local prover setup is running. Retry when it finishes.")
+                sys.exit("Another local tool setup is running. Retry when it finishes.")
             main()
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"{NAME} setup failed: {error}")
@@ -63,7 +64,7 @@ def build_step(log, *cmd, **kwargs):
             raise
 
 
-def workers():
+def capacity():
     cpus = len(os.sched_getaffinity(0))
     memory = int(Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()[0]) * 1024
     group = Path("/sys/fs/cgroup")
@@ -75,11 +76,20 @@ def workers():
         limit = (group / "memory.max").read_text().strip()
         if limit != "max":
             memory = min(memory, int(limit) - int((group / "memory.current").read_text()))
+    return cpus, memory
+
+
+def check_space(gb):
+    if shutil.disk_usage(DATA).free < gb * 10**9:
+        stage(f"Less than {gb} GB free. Installation may run out of disk space.")
+
+
+def workers():
+    cpus, memory = capacity()
     return max(1, min(4, cpus, memory // (1024 ** 3)))
 
 
-@contextmanager
-def unpack(url, checksum):
+def download(url, checksum):
     # A disconnected or interrupted guest can resume a large release download.
     archive = DATA / f"{checksum}.part"
     curl = ["curl", "-fsSL", "--retry", "3", "-o", archive, url]
@@ -100,6 +110,12 @@ def unpack(url, checksum):
     if digest.hexdigest() != checksum:
         archive.unlink()
         sys.exit("Checksum mismatch. Discarded the download. Check the release and retry.")
+    return archive
+
+
+@contextmanager
+def unpack(url, checksum):
+    archive = download(url, checksum)
     stage("Unpacking")
     with tempfile.TemporaryDirectory(dir=DATA) as directory:
         subprocess.run(["tar", "-xf", archive, "-C", directory], check=True)

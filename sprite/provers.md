@@ -1,4 +1,4 @@
-# Interactive proof setup
+# Local mathematical tools in Editor
 
 Work on the guest Sprite. Ask what the guest wants to see only if unclear.
 Offer to do the setup, mention large builds and disk use first, and give the
@@ -16,12 +16,12 @@ the editor's live session or verify a multi-file build in one request.
    confirm the release with the host before claiming parity. If project and
    worker disagree, preserve the project and suggest a compatible worker
    or local-only verification. Check libraries and session imports too.
-3. If the matching prover is already prepared, open the project directly.
+3. If the matching tool is already prepared, open the project directly.
    For setup or repair, run the matching installer below in the project
    directory. Preserve existing settings. If a custom path is
    missing after restore, confirm before clearing it. Ask the guest to
    run **Developer: Reload Window** after changes.
-4. Check a tiny proof locally. Ask the guest to confirm live goals if you
+4. Check a tiny proof or calculation locally. For proof assistants, ask the guest to confirm live goals if you
    cannot see the editor. For a requested remote comparison, check the
    same saved file on the selected worker and report both outcomes.
 
@@ -93,3 +93,26 @@ It reuses the configured binary or installs 2.9.0 and checks a small proof.
 Keep any custom [agda-mode connection](https://github.com/banacorn/agda-mode-vscode#connecting-to-agda)
 in remote Machine settings. Open an `.agda` file, run **Agda: Load**
 (Ctrl+C, Ctrl+L) and check a hole's expected type.
+
+## Computer algebra
+
+Use the same preparation and Welcome examples as for proof assistants.
+Elixir, Python and Julia are installed. Run the requested installer once,
+then use the prepared environment directly. Both installations need several
+GB. Give the guest the file and computed result. These tools run locally.
+
+- [SageMath](https://doc.sagemath.org/html/en/tutorial/) uses
+  `~/.local/lib/proof-friends/provers/sage`. Open **Rings.sage** and press
+  **F5**. Check for 10/21. In a terminal run `sage -c 'load("Rings.sage")'`
+  from the example directory or use `sage` interactively. Keep the private
+  Sage Python environment separate from ordinary Python projects. For
+  notebooks use the SageMath (ProofFriends) Jupyter kernel. Set the
+  notebook language to `sagemath` so cells use the Editor language ID.
+- [OSCAR](https://docs.oscar-system.org/stable/) uses
+  `~/.local/lib/proof-friends/provers/oscar`. Run **Groups.jl** with
+  **Julia: Execute File in REPL**. Expect 24. From its folder run
+  `julia --project="$HOME/.local/share/proof-friends/oscar" Groups.jl`.
+  Check `Base.active_project()` if imports fail. Respect an existing Julia
+  project. Use **Julia: Change Current Environment** for the example.
+  For notebooks use the Julia extension’s kernel. If it is missing, open
+  a `.jl` file and return to the notebook before choosing **Select Kernel**.

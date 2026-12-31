@@ -143,7 +143,7 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | Invite and prepare the guest’s preferred tools | `pf-host invite Chris --prepare lean agda` |
 | Give a guest’s assistant context the host wants to share | `pf-host invite "Ada" --about "Interested in number theory"` |
 | Use a dedicated key or require personal sign-in at invitation | `pf-host invite Chris --key FILE` or `pf-host invite Chris --personal` |
-| Prepare local provers after inviting a guest | `pf-host prepare USERNAME lean hol4` |
+| Prepare local tools after inviting a guest | `pf-host prepare USERNAME lean hol4` |
 | Check login, OpenCode, sharing and all active proof destinations from a guest | `pf-host test adal` |
 | Prepare shared workers from a JSON plan | `pf-host configure FILE` |
 | Start workers and apply settings to guests | `pf-host start` or `pf-host start lean` |
@@ -158,12 +158,15 @@ the shared repository automatically on the first invitation.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
-Choose from `lean`, `isabelle`, `rocq`, `hol4` and `agda`. If setup fails,
-the invitation stays valid. Retry only the failed prover with the guest’s
+Choose from `lean`, `isabelle`, `rocq`, `hol4`, `agda`, `sage` and `oscar`.
+SageMath and OSCAR need several GB each. Prepare them ahead of time for
+guests who use them, for example `pf-host invite Ada --prepare oscar sage`.
+If setup fails, the invitation stays valid.
+Retry only the failed tool with the guest’s
 login, for example `pf-host prepare chris lean`.
 
 Editor includes extensions for all five provers. The guest can ask chat
-to [install a prover](../sprite/provers.md) later. Editor and chat share
+to [install a tool](../sprite/provers.md) later. Editor and chat share
 `/workspace/projects` on the guest Sprite and use the same browser login.
 
 New workspaces start empty. Guests can open examples in Editor, import

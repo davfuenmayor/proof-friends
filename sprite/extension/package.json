@@ -2,7 +2,7 @@
   "name": "guide",
   "publisher": "prooffriends",
   "displayName": "ProofFriends",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -15,18 +15,23 @@
       {
         "command": "prooffriends.welcome",
         "title": "ProofFriends: Welcome"
+      },
+      {
+        "command": "prooffriends.runSage",
+        "title": "Run SageMath File",
+        "icon": "$(play)"
       }
     ],
     "walkthroughs": [
       {
         "id": "welcome",
         "title": "Welcome to ProofFriends",
-        "description": "Choose your prover to try an example.",
+        "description": "Choose a proof assistant or a computer algebra system to try an example.",
         "steps": [
           {
             "id": "start",
-            "title": "Where are my files?",
-            "description": "Editor and chat share your files. In the ProofFriends tab, choose Files → Import files. Open the uploads folder here in Explorer.\n\nOpening an example saves a copy in examples. If goals don’t appear, ask in chat to set up your prover for Editor.",
+            "title": "Start with an example or your own file",
+            "description": "Choose a tool below to open an example. Editor saves a copy in examples and keeps your edits. If a tool is missing, ask your assistant to prepare it, then reload Editor.\n\nEditor and chat share your files. To bring in your own work, choose Files → Import files in ProofFriends and open uploads here in Explorer.",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -78,15 +83,64 @@
             }
           },
           {
+            "id": "oscar",
+            "title": "OSCAR in Julia",
+            "description": "Open the example and click ▶ or use F1 → Julia: Execute File in REPL. The Julia terminal shows 24, the order of the symmetric group on four letters. Change 4 to 5 and run again to get 120.\n\n[Open Groups.jl](command:prooffriends.Groups.jl)\n[OSCAR documentation](https://docs.oscar-system.org/stable/)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "sage",
+            "title": "SageMath",
+            "description": "Open the example and click ▶ or press F5. Look for the exact sum 10/21 in the terminal. Each run starts fresh. To keep variables between calculations, type sage in a terminal.\n\n[Open Rings.sage](command:prooffriends.Rings.sage)\n[SageMath tutorial](https://doc.sagemath.org/html/en/tutorial/)",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
+            "id": "notebooks",
+            "title": "Work in a notebook",
+            "description": "Open an .ipynb file and click Select Kernel. For SageMath, choose Jupyter Kernel → SageMath (ProofFriends). For OSCAR, choose Julia. If Julia is missing, open Groups.jl and return to the notebook.\n\nClick Run All to calculate the results. After a restart, run the cells again to recreate your variables. For Elixir notebooks (.livemd), open Livebook in ProofFriends.",
+            "media": {
+              "image": "ProofFriends.png",
+              "altText": "ProofFriends mathematical mascots"
+            }
+          },
+          {
             "id": "remote",
             "title": "Remote proof checking",
-            "description": "Your host can connect a separate computer for Lean or Isabelle. Ask in chat which provers and versions are available.\n\nYou can ask the assistant to check several saved files there, each independently. For live goals in Editor, ask for the same version in your workspace.",
+            "description": "For batches of Lean or Isabelle files, your host can connect a separate computer for remote proof checks. ProofFriends calls this BYOM (Bring Your Own Machine). Open Space in ProofFriends to see what’s connected.\n\nFor live goals here, ask your assistant to prepare the same version locally.",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
             }
           }
         ]
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "prooffriends.runSage",
+          "when": "resourceLangId == sagemath && !notebookEditorFocused",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "prooffriends.runSage",
+          "when": "resourceLangId == sagemath && !notebookEditorFocused"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "prooffriends.runSage",
+        "key": "F5",
+        "when": "editorTextFocus && resourceLangId == sagemath && !notebookEditorFocused"
       }
     ]
   }

@@ -5,5 +5,11 @@
   "extensions.autoUpdate": false,
   "lean4.alwaysAskBeforeInstallingLeanVersions": true,
   "files.exclude": { "**/.pf": true },
+  "workbench.editorAssociations": { "*.ipynb": "jupyter-notebook" },
+  "python.defaultInterpreterPath": "/usr/bin/python3",
+  "python.languageServer": "None",
+  "julia.useRevise": false,
+  "julia.enableTelemetry": false,
+  "julia.symbolCacheDownload": false,
   "chat.disableAIFeatures": true
 }

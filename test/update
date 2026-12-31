@@ -29,6 +29,8 @@ fi
 STUB
 chmod +x "$tmp/bin/mix"
 for tool in sudo curl code-server pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
+printf '#!/bin/sh\necho julia\n' > "$tmp/bin/julia"
+chmod +x "$tmp/bin/julia"
 chmod +x "$tmp/bin/fly" "$tmp/bin/caddy"
 for role in guest host; do
  export PF_ROLE=$role HOME="$tmp/$role" XDG_CONFIG_HOME="$tmp/$role/conf"
@@ -61,7 +63,7 @@ for role in guest host; do
     diff -r sprite/extension "$HOME/guide/extension"
     test -s "$lib/.names"
   fi
-  for prover in lean hol4 agda isabelle rocq; do test -x "$target/provers/$prover"; done
+  for prover in lean hol4 agda isabelle rocq sage oscar; do test -x "$target/provers/$prover"; done
   test -s "$target/provers/local_setup.py"
   for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
   examples=$lib/examples

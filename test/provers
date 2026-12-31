@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the three editor integrations offline, including failed readiness checks.
+# Check editor integrations offline, including failed readiness checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -66,3 +66,21 @@ except SystemExit as exc:
     assert "Checksum mismatch" in str(exc)
 assert not partial.exists()
 PY
+
+# Both CAS installers must preserve a guest's editor choices.
+data=$HOME/.local/share/proof-friends
+mkdir -p "$data/oscar"
+touch "$data/oscar/Manifest.toml"
+cat > "$tmp/bin/julia" <<'EOF'
+#!/bin/bash
+[[ $* == *"--project=$HOME/.local/share/proof-friends/oscar"* ]]
+EOF
+chmod +x "$tmp/bin/julia"
+sprite/provers/oscar
+jq -e --arg dir "$data" '."julia.environmentPath" == ($dir + "/oscar")' "$user" >/dev/null
+echo '{"julia.environmentPath":"/project","sagemath-for-vscode.sage.condaEnvPath":"/custom"}' > "$user"
+cp "$user" "$tmp/before"
+sprite/provers/oscar
+if sprite/provers/sage >"$tmp/log" 2>&1; then exit 1; fi
+grep -q 'custom Sage environment' "$tmp/log"
+cmp "$user" "$tmp/before"

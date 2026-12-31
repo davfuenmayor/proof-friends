@@ -24,7 +24,8 @@ Choose **Explore mathematical tools** on the welcome page or open **Explore**
 in the toolbar. Pick a question, copy it into chat and ask the assistant to try it.
 Clingo searches for finite solutions, Egglog rewrites expressions, SWI-Prolog
 explores relations and Rudof queries knowledge graphs. Your workspace downloads
-each tool on first use.
+each tool on first use. For computer algebra, try the SageMath and OSCAR
+questions in the same list.
 
 [Try two investigations](../examples/README.md#mathematical-investigations)
 even if your host hasn’t connected a prover. With Isabelle, you can also
@@ -60,7 +61,7 @@ To work with files in your workspace, choose **Files → Import files** (up to
 Select a filename under **Files** or **Space → Shared files** to open your
 copy in **Editor**. Ask the assistant to publish edits to shared files.
 
-The first time you open **Editor** without a file, choose your prover in
+The first time you open **Editor** without a file, choose a tool in
 the welcome guide. Opening an example saves it in `examples/` and keeps
 any edits you make. Press **F1** and type **ProofFriends: Welcome** to
 reopen the guide.
@@ -75,8 +76,25 @@ To see goals in your own file, follow the steps for your prover.
 | [HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode) | Click inside a proof in a `*Script.sml` file to see the Goals pane. |
 | [Agda](https://github.com/banacorn/agda-mode-vscode) | Run **Agda: Load** in a file with a hole. |
 
-Use **F1** to run editor commands. If a prover is missing, ask your assistant
-to install it. A first installation can take several minutes.
+For computer algebra, open an example from the same welcome guide.
+
+| Tool | In Editor |
+| --- | --- |
+| [SageMath](https://doc.sagemath.org/html/en/tutorial/) | Open `Rings.sage` and press **F5**. Each run starts fresh. Type `sage` in Terminal for a persistent session. |
+| [OSCAR](https://docs.oscar-system.org/stable/) | Open `Groups.jl`, press **F1** and choose **Julia: Execute File in REPL**. Change 4 to 5 and run again. The result changes from 24 to 120. |
+
+Elixir, Python and Julia are already available. If a tool is missing, ask
+your assistant to prepare it and reload Editor. A first installation can
+take several minutes.
+
+For a notebook, open an `.ipynb` in Editor and click **Select Kernel**.
+
+- For SageMath, choose **Jupyter Kernel → SageMath (ProofFriends)**.
+- For OSCAR, choose **Julia**. If it’s missing, open `Groups.jl`, then
+  return to the notebook and try again.
+
+Click **Run All**. A notebook can save results. Rerun its cells after
+restarting the kernel to recreate the variables.
 
 For a batch of independent **Lean or Isabelle** files, ask the assistant
 to check them on a separate machine connected by your host. This is called
@@ -120,7 +138,7 @@ To bring your work back, choose **Help → Restore workspace** and select
 your ZIP. Use your own guest ZIP. Matching
 project folders, settings and chat will be replaced. Reload your tabs
 afterwards. Your current browser login stays the same. The ZIP does not
-include local proof assistants. On a new workspace, ask your assistant to
+include installed proof assistants or computer algebra systems. On a new workspace, ask your assistant to
 prepare the ones your projects need.
 
 If something fails, tell your host what you tried and what appeared.
