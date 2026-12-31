@@ -1,0 +1,27 @@
+# Excluded middle and prelinearity
+
+```elixir
+Mix.install([
+  {:loge_prolog, "~> 0.1.1"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## Find a Kripke countermodel
+
+Adapted from [SWI-Prolog’s three logics](https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd). Compare a point, a two-world chain and a fork. Both atoms start false at the root, p becomes true at the left successor and q at the right. These valuations are persistent.
+
+At the root, an implication fails if a reachable world forces its antecedent but not its consequent. Negation is implication to falsity. Which frame separates excluded middle from prelinearity?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzd2lwbCIsImlucHV0IjpudWxsLCJsYW5ndWFnZSI6InByb2xvZyIsIm9wdGlvbnMiOnsiYW5zd2VycyI6MCwidGltZV9saW1pdCI6MTB9LCJyb2xlcyI6e30sInNvdXJjZSI6Indvcmxkcyhwb2ludCxbcm9vdF0pLlxud29ybGRzKGNoYWluLFtyb290LGxlZnRdKS5cbndvcmxkcyhmb3JrLFtyb290LGxlZnQscmlnaHRdKS5cbmhvbGRzKGxlZnQscCkuXG5ob2xkcyhyaWdodCxxKS5cbmZhaWxzKFcsUCxRKSA6LSBtZW1iZXIoWCxXKSwgaG9sZHMoWCxQKSwgXFwrIGhvbGRzKFgsUSkuXG5jb3VudGVyKFcsZXhjbHVkZWRfbWlkZGxlKSA6LSBcXCsgaG9sZHMocm9vdCxwKSwgZmFpbHMoVyxwLGZhbHNlKS5cbmNvdW50ZXIoVyxwcmVsaW5lYXJpdHkpIDotIGZhaWxzKFcscCxxKSwgZmFpbHMoVyxxLHApLlxuPy0gd29ybGRzKEZyYW1lLFcpLCBjb3VudGVyKFcsRm9ybXVsYSkuXG4iLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Prolog.Engines.Swipl,
+  "worlds(point,[root]).\nworlds(chain,[root,left]).\nworlds(fork,[root,left,right]).\nholds(left,p).\nholds(right,q).\nfails(W,P,Q) :- member(X,W), holds(X,P), \\+ holds(X,Q).\ncounter(W,excluded_middle) :- \\+ holds(root,p), fails(W,p,false).\ncounter(W,prelinearity) :- fails(W,p,q), fails(W,q,p).\n?- worlds(Frame,W), counter(W,Formula).\n",
+  answers: 0,
+  time_limit: 10
+)
+```
+
+The chain refutes p ∨ ¬p. The fork also refutes (p → q) ∨ (q → p). Explain why two incomparable witnesses are necessary for the latter. These are particular countermodels. To establish validity on all chains, use persistence and comparability.

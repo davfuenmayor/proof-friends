@@ -37,6 +37,10 @@ with TemporaryDirectory() as root:
     user_home.mkdir()
     env = dict(os.environ, XDG_CONFIG_HOME=root, HOME=str(user_home), PF_PROJECTS_DIR=root)
     (user_home / "pf-share").symlink_to(script.parent / "share")
+    (user_home / "pf-service").symlink_to("/bin/true")
+    examples = user_home / ".local/lib/proof-friends/examples"
+    examples.mkdir(parents=True)
+    (examples / "logic").symlink_to(script.parents[1] / "examples/logic")
     env["PATH"] = str(user_home) + ":" + env["PATH"]
     server = Popen(["python3", script], cwd=root, env=env)
 
@@ -66,6 +70,15 @@ with TemporaryDirectory() as root:
         home = Path(root) / "proof-friends"
         assert request("GET", "/pf-livebook") == (200, b'"stopped"')
         assert request("POST", "/pf-livebook")[0] == 403
+        def open_example(name):
+            return request("POST", "/pf-livebook", {"X-PF-Start": "1", "X-PF-Example": name})[0]
+        assert open_example("../groups.livemd") == 400
+        assert open_example("groups.livemd") == 200
+        copy = Path(root) / "examples/logic/groups.livemd"
+        assert copy.read_bytes() == (examples / "logic/groups.livemd").read_bytes()
+        copy.write_text("# My edits")
+        assert open_example("groups.livemd") == 200
+        assert copy.read_text() == "# My edits"
         assert send("token", b"key", token=True) == 403
         assert request("GET", "/tokens")[0] == 404
         assert request("DELETE", "/tokens/aaaaaaaa", {"X-PF-Token": "1"})[0] == 404

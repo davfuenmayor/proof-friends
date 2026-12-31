@@ -133,27 +133,39 @@
           <h2 id="math-title">Explore mathematical tools</h2>
           <button data-close="math-tools" aria-label="Close Explore">×</button>
         </div>
-        <p>These run in your workspace on demand. Copy a question into chat or ask your own.</p>
-        <details>
+        <p>Try a question in chat or open a notebook in your workspace.</p>
+        <h3>Logic engines · Loge</h3>
+        <p>Run the setup cell, then edit formulas and solver options in Livebook Smart Cells.
+          Your first run downloads packages. Reopening a notebook keeps your saved edits.</p>
+        <details data-book="groups">
+          <summary><strong>Group theory</strong> · Why does exponent two imply commutativity?</summary>
+          <p>Use the groups notebook to prove that a group of exponent two is abelian. Compare the egglog derivation with the first-order TPTP formulation.</p>
+        </details>
+        <details data-book="colouring">
+          <summary><strong>Graph colouring</strong> · Three encodings of an odd wheel</summary>
+          <p>Compare the odd wheel in ASP, Prolog and SMT-LIB. Why do three colours fail, and what changes when the rim is even?</p>
+        </details>
+        <details data-book="preferences">
           <summary><strong>Clingo</strong> · Subset preferences in ASP</summary>
           <p>Compare subset-minimal and minimum-cardinality answer sets in Clingo. Construct an instance with two incomparable subset-minimal solutions of different sizes. Which survive cardinality minimization?</p>
           <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd">View notebook</a>
         </details>
-        <details>
+        <details data-book="egglog">
           <summary><strong>egglog</strong> · Optimizing matrix expressions</summary>
           <p>Use egglog to optimize αAB + βC. Which rewrites preserve matrix dimensions? Compare extraction by operation count and by parallel depth. Can they select different expressions?</p>
           <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd">View notebook</a>
         </details>
-        <details>
+        <details data-book="provers">
           <summary><strong>SWI-Prolog</strong> · Proof search in three logics</summary>
           <p>Use SWI-Prolog to compare excluded middle and (p → q) ∨ (q → p) in classical, Here-and-There and intuitionistic logic. Explain the differing verdicts with Kripke countermodels.</p>
           <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd">View notebook</a>
         </details>
-        <details>
+        <details data-book="rdf">
           <summary><strong>Rudof</strong> · Comparing ShEx schemas</summary>
           <p>Use Rudof to compare two ShEx shapes for a person. Replace age and weight with birth date. Construct an RDF graph that conforms only to the first shape and another that conforms only to the second.</p>
           <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/compare.livemd">View notebook</a>
         </details>
+        <h3>Proof assistants and computer algebra</h3>
         <details>
           <summary><strong>Isabelle</strong> · Higher-order unification</summary>
           <p>Use Isabelle to compare pattern unification with higher-order pre-unification. Why does λx. ?F x x fall outside the pattern fragment? Find two distinct substitutions that unify it with λx. f x.</p>
@@ -171,13 +183,13 @@
         </details>
         <h3>Try an investigation</h3>
         <p>Start locally. If Isabelle is configured, you can also check the general proof.</p>
-        <details>
+        <details data-book="involutions">
           <summary>Can a function that undoes itself lose information?</summary>
           <p>Run the Involutions example with Clingo and Egglog. Explain the jump from three points to a general proof. Check it with Isabelle if available.</p>
         </details>
-        <details>
+        <details data-book="prerequisites">
           <summary>Can a course require itself indirectly?</summary>
-          <p>Run the Prerequisites example with Rudof and SWI-Prolog. Show both routes and explain when a cycle is impossible. Check the theorem with Isabelle if available.</p>
+          <p>Compare the TPTP-to-SAT notebook with the Prerequisites example in Rudof and SWI-Prolog. Show both routes and explain when a cycle is impossible. Check the theorem with Isabelle if available.</p>
         </details>
         <h3>How remote proof checking works</h3>
         <p>With <strong>Bring Your Own Machine (BYOM)</strong>, your host connects a
@@ -303,7 +315,7 @@
           </dl>
 
           <h2>Logic and automated reasoning in Livebook</h2>
-          <p>Each example links to a Livebook notebook in the library’s repository.</p>
+          <p>Guest workspaces include Loge Smart Cells in Explore. Edit logic programs, compare solvers and inspect their results. The links below open the original library examples.</p>
           <dl>
             <dt>Clingo<a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a></dt>
             <dd>An answer set programming (ASP) solver. Encode constraints, enumerate stable models and optimize over feasible solutions.

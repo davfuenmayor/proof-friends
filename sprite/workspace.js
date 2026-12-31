@@ -66,16 +66,30 @@ if (host) {
   $("explore").hidden = $("explore-menu").hidden = false;
   $("explore").onclick = $("explore-menu").onclick = () => toggle("math-tools");
   for (const example of document.querySelectorAll("#math-tools details")) {
-    const button = document.createElement("button");
-    button.textContent = "Copy question";
-    button.onclick = () => copyText(example.querySelector("p").textContent, button);
+    const question = example.querySelector("p");
+    const name = example.dataset.book;
     const link = example.querySelector("a");
     if (link) {
       link.target = "_blank";
       link.rel = "noopener";
-      link.textContent += " ↗";
+      link.textContent = (name ? "Original notebook" : link.textContent) + " ↗";
     }
-    example.querySelector("p").after(button);
+    const ask = button(name ? "Ask assistant" : "Copy question", async () => {
+      const copied = await copyText(question.textContent, ask);
+      if (!name || !copied) return;
+      closePanels();
+      $("begin").click();
+      status("Question copied. Paste it into chat when ready.", 9000);
+    });
+    question.after(ask);
+    if (name) {
+      const book = document.createElement("a");
+      book.href = "/notebook.html#examples/logic/" + name + ".livemd";
+      book.target = "_blank";
+      book.rel = "noopener";
+      book.textContent = "Open in Livebook ↗";
+      ask.before(book, " ");
+    }
   }
 }
 const engines = { isabelle: "Isabelle", lean: "Lean" };
@@ -555,6 +569,7 @@ async function copyText(value, button) {
     if (current !== selection) return;
     button.textContent = "Copied";
     setTimeout(() => { if (button.textContent === "Copied") button.textContent = label; }, 1800);
+    return true;
   } catch {
     status("Copy unavailable. Select the text and copy it manually.");
   }

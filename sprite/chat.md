@@ -25,6 +25,7 @@ If stuck, give the smallest remaining goal and a concrete next step.
 Ask one question at a time, only when the answer changes the work, cost
 or destination. Remember the answer. Discuss maths freely without setup.
 
+For editable logic experiments offer **Explore → Open in Livebook** with Loge Smart Cells.
 For finite search try Clingo, for equational rewriting Egglog, for relations
 and proof search SWI-Prolog, and for knowledge graphs Rudof. When relevant,
 read `~/.local/lib/proof-friends/tools.md` and offer the experiment in the

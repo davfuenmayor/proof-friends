@@ -21,11 +21,19 @@ on OpenRouter or OpenAI, or Claude Sonnet on Anthropic.
 ## Explore mathematical tools
 
 Choose **Explore mathematical tools** on the welcome page or open **Explore**
-in the toolbar. Pick a question, copy it into chat and ask the assistant to try it.
-Clingo searches for finite solutions, Egglog rewrites expressions, SWI-Prolog
-explores relations and Rudof queries knowledge graphs. Your workspace downloads
-each tool on first use. For computer algebra, try the SageMath and OSCAR
-questions in the same list.
+in the toolbar. Choose a question under **Logic engines**.
+
+- **Open in Livebook** creates your own notebook in `examples/logic/`.
+  Run the setup cell to reveal the [Loge](https://github.com/jcschuster/loge)
+  Smart Cells. Edit a formula, choose an engine and evaluate the cell.
+  Reopening the example keeps your saved changes.
+- **Ask assistant** copies the question and opens chat. Paste it, adjust it
+  if you like and send it.
+- **Original notebook** links to the underlying Elixir library’s examples.
+
+Try [graph colouring](../examples/logic/colouring.livemd) in ASP and Prolog,
+or [compare two schemas](../examples/logic/rdf.livemd) on the same RDF graph.
+The first run downloads packages. The built-in experiments run locally.
 
 [Try two investigations](../examples/README.md#mathematical-investigations)
 even if your host hasn’t connected a prover. With Isabelle, you can also

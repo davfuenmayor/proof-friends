@@ -1,0 +1,83 @@
+# When does a schema migration preserve conformance?
+
+```elixir
+Mix.install([
+  {:loge, "~> 0.1.1", override: true},
+  {:loge_turtle, github: "jcschuster/loge", tag: "v0.1.1", sparse: "loge_turtle"},
+  {:loge_shex, github: "jcschuster/loge", tag: "v0.1.1", sparse: "loge_shex"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## A pair of separating graphs
+
+Adapted from [Rudof’s schema comparison](https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/compare.livemd). One record has age and weight, the other a birth date. Both have a name and employer. Which migration direction loses information?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6InR1cnRsZSIsInNvdXJjZSI6IkBwcmVmaXggOiA8aHR0cDovL2V4YW1wbGUub3JnLz4gLlxuQHByZWZpeCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+IC5cbjphZGEgOm5hbWUgXCJBZGFcIiA7IDphZ2UgMzAgOyA6d2VpZ2h0IFwiNjBcIl5eeHNkOmZsb2F0IDsgOndvcmtzRm9yIDpsYWIgLlxuOmJlYSA6bmFtZSBcIkJlYVwiIDsgOmJpcnRoRGF0ZSBcIjE5OTYtMDQtMDNcIl5eeHNkOmRhdGUgOyA6d29ya3NGb3IgOmxhYiAuXG4iLCJ2YXJpYWJsZSI6InBlb3BsZSJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+people =
+  Loge.source(
+    :turtle,
+    "@prefix : <http://example.org/> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n:ada :name \"Ada\" ; :age 30 ; :weight \"60\"^^xsd:float ; :worksFor :lab .\n:bea :name \"Bea\" ; :birthDate \"1996-04-03\"^^xsd:date ; :worksFor :lab .\n"
+  )
+```
+
+## Test the old shape
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6InNoZXgiLCJzb3VyY2UiOiJQUkVGSVggOiA8aHR0cDovL2V4YW1wbGUub3JnLz5cblBSRUZJWCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+XG46UGVyc29uIHsgOm5hbWUgeHNkOnN0cmluZyA7IDphZ2UgeHNkOmludGVnZXIgOyA6d2VpZ2h0IHhzZDpmbG9hdCA7IDp3b3Jrc0ZvciAuIH1cbiIsInZhcmlhYmxlIjoib2xkIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+old =
+  Loge.source(
+    :shex,
+    "PREFIX : <http://example.org/>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n:Person { :name xsd:string ; :age xsd:integer ; :weight xsd:float ; :worksFor . }\n"
+  )
+```
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGV4IiwiaW5wdXQiOm51bGwsImxhbmd1YWdlIjoic2hhcGVtYXAiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjMwfSwicm9sZXMiOnsiZGF0YSI6InBlb3BsZSIsInNjaGVtYSI6Im9sZCJ9LCJzb3VyY2UiOiI6YWRhQDpQZXJzb24sIDpiZWFAOlBlcnNvblxuIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(Loge.Shex.Engines.Validate, ":ada@:Person, :bea@:Person\n",
+  schema: old,
+  data: people,
+  time_limit: 30
+)
+```
+
+## Test the new shape
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6InNoZXgiLCJzb3VyY2UiOiJQUkVGSVggOiA8aHR0cDovL2V4YW1wbGUub3JnLz5cblBSRUZJWCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+XG46UGVyc29uIHsgOm5hbWUgeHNkOnN0cmluZyA7IDpiaXJ0aERhdGUgeHNkOmRhdGUgOyA6d29ya3NGb3IgLiB9XG4iLCJ2YXJpYWJsZSI6Im5ldyJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+new =
+  Loge.source(
+    :shex,
+    "PREFIX : <http://example.org/>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n:Person { :name xsd:string ; :birthDate xsd:date ; :worksFor . }\n"
+  )
+```
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGV4IiwiaW5wdXQiOm51bGwsImxhbmd1YWdlIjoic2hhcGVtYXAiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjMwfSwicm9sZXMiOnsiZGF0YSI6InBlb3BsZSIsInNjaGVtYSI6Im5ldyJ9LCJzb3VyY2UiOiI6YWRhQDpQZXJzb24sIDpiZWFAOlBlcnNvblxuIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(Loge.Shex.Engines.Validate, ":ada@:Person, :bea@:Person\n",
+  schema: new,
+  data: people,
+  time_limit: 30
+)
+```
+
+## Check the new requirements with SHACL
+
+Target both employees. Expect a violation for Ada. Add a birth date for Ada and rerun. Can both ShEx shapes now hold simultaneously? Compare open shapes with closed ones.
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGFjbCIsImlucHV0IjpudWxsLCJsYW5ndWFnZSI6InR1cnRsZSIsIm9wdGlvbnMiOnsidGltZV9saW1pdCI6MzB9LCJyb2xlcyI6eyJkYXRhIjoicGVvcGxlIn0sInNvdXJjZSI6IkBwcmVmaXggOiA8aHR0cDovL2V4YW1wbGUub3JnLz4gLlxuQHByZWZpeCBzaDogPGh0dHA6Ly93d3cudzMub3JnL25zL3NoYWNsIz4gLlxuQHByZWZpeCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+IC5cbjpQZXJzb24gYSBzaDpOb2RlU2hhcGUgOyBzaDp0YXJnZXRTdWJqZWN0c09mIDp3b3Jrc0ZvciA7XG4gc2g6cHJvcGVydHkgWyBzaDpwYXRoIDpuYW1lIDsgc2g6ZGF0YXR5cGUgeHNkOnN0cmluZyA7IHNoOm1pbkNvdW50IDEgOyBzaDptYXhDb3VudCAxIF0gO1xuIHNoOnByb3BlcnR5IFsgc2g6cGF0aCA6YmlydGhEYXRlIDsgc2g6ZGF0YXR5cGUgeHNkOmRhdGUgOyBzaDptaW5Db3VudCAxIDsgc2g6bWF4Q291bnQgMSBdIDtcbiBzaDpwcm9wZXJ0eSBbIHNoOnBhdGggOndvcmtzRm9yIDsgc2g6bWluQ291bnQgMSA7IHNoOm1heENvdW50IDEgXSAuXG4iLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Turtle.Engines.Shacl,
+  "@prefix : <http://example.org/> .\n@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n:Person a sh:NodeShape ; sh:targetSubjectsOf :worksFor ;\n sh:property [ sh:path :name ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :birthDate ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :worksFor ; sh:minCount 1 ; sh:maxCount 1 ] .\n",
+  data: people,
+  time_limit: 30
+)
+```

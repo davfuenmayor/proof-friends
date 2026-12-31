@@ -25,9 +25,7 @@ async function main() {
     await page.setInputFiles('#files', {
       name, mimeType: 'text/plain', buffer: Buffer.from('# Test\n\n## Calculate\n\n```elixir\n6 * 7\n```\n')
     })
-    await page.locator('#result').getByText('Imported Test').waitFor()
-    await page.locator('#file-panel').waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'Files', exact: true }).click()
+    await page.locator('#recent-files').getByText('Imported 1 file').waitFor()
     const file = page.locator('#files-list li').filter({ hasText: name })
     assert.equal(await state(), 'stopped', 'Livebook should start on demand')
     const start = Date.now()

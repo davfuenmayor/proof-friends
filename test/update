@@ -68,6 +68,7 @@ for role in guest host; do
   for guide in provers tools; do cmp "sprite/$guide.md" "$target/$guide.md"; done
   examples=$lib/examples
   if [[ $role == host ]]; then examples="$HOME/proof-friends/examples"; fi
+  diff -r "$root/examples/logic" "$examples/logic"
   diff -r "$root/examples/investigations" "$examples/investigations"
   cd "$root"
   if [[ $step == 0 ]]; then

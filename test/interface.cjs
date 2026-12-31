@@ -92,9 +92,14 @@ async function check(browser, role, width = 375) {
     assert(await page.isVisible('#isabelle-lesson'))
     assert.equal(await page.locator('#shared-files-list li').count(), 0)
     const examples = page.locator('#math-tools details')
-    assert.equal(await examples.count(), 9)
-    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 7)
-    for (const example of await examples.all()) {
+    const notebooks = examples.locator('a[href^="/notebook.html#examples/logic/"]')
+    assert.equal(await notebooks.count(), 8)
+    for (const book of await notebooks.all()) {
+      const path = (await book.getAttribute('href')).split('#')[1]
+      assert.match(readFileSync(path, 'utf8'), /Elixir.KinoLoge.Cell/)
+      assert.equal(await book.getAttribute('target'), '_blank')
+    }
+    for (const example of await page.locator('#math-tools details:not([data-book])').all()) {
       await example.locator('summary').tap()
       await example.getByRole('button', { name: 'Copy question' }).tap()
       assert.equal(await page.evaluate(() => window.copied), await example.locator('p').textContent())
@@ -147,6 +152,13 @@ async function check(browser, role, width = 375) {
     link.offsetTop === links[0].offsetTop && link.getBoundingClientRect().right <= innerWidth)))
   if (role === 'guest') {
     const rect = await page.locator('iframe').boundingBox()
+    await page.tap('#explore-menu')
+    const group = page.locator('details[data-book="groups"]')
+    await group.locator('summary').tap()
+    await group.getByText('Ask assistant').tap()
+    assert.equal(await page.evaluate(() => window.copied), await group.locator('p').textContent())
+    assert.equal(await chat.evaluate(() => window.draft), 'unsent')
+    assert(await page.isHidden('#math-tools'))
     await page.tap('#list-files')
     await page.setInputFiles('#files', ['Example.lean', 'Proof notes.thy'].map(name =>
       ({ name, mimeType: 'text/plain', buffer: Buffer.from('proof') })))
@@ -170,7 +182,7 @@ async function check(browser, role, width = 375) {
     assert.match(rows[2], /Local changes/)
     assert.match(await page.innerText('#shared-files-status'), /shared\/ in OpenCode/)
     assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 0)
-    assert.equal(await page.getByText('Open in Livebook').getAttribute('href'),
+    assert.equal(await page.locator('#shared-files-list').getByText('Open in Livebook').getAttribute('href'),
       '/notebook.html#shared/Proof%20notes.livemd')
     await page.getByText('Publish changes', { exact: true }).filter({ visible: true }).tap()
     await page.getByText('Publish', { exact: true }).tap()

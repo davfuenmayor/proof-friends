@@ -405,6 +405,24 @@ class Upload(BaseHTTPRequestHandler):
         if self.path == "/pf-livebook":
             if (home / "host.json").exists() or self.headers.get("X-PF-Start") != "1":
                 return self.send_error(403)
+            name = self.headers.get("X-PF-Example")
+            if name:
+                if not re.fullmatch(r"[a-z]+\.livemd", name):
+                    return self.send_error(400)
+                dest = Path("examples/logic") / name
+                if dest.resolve() != dest.absolute():
+                    return self.send_error(400)
+                try:
+                    source = Path.home() / ".local/lib/proof-friends" / dest
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with NamedTemporaryFile(dir=dest.parent) as tmp:
+                        tmp.write(source.read_bytes())
+                        tmp.flush()
+                        os.link(tmp.name, dest)
+                except FileExistsError:
+                    pass
+                except OSError:
+                    return self.send_error(503)
             return self.reply(livebook_state(start=True))
         if self.path in ("/refresh-shared", "/share"):
             refresh = self.path == "/refresh-shared"

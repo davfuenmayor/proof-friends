@@ -1,0 +1,40 @@
+# Which feasible sets are preferable?
+
+```elixir
+Mix.install([
+  {:loge_asp, "~> 0.1.1"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## Inclusion versus cardinality
+
+Adapted from [Clingo’s preference exercise](https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd). Select item 1 or both items 2 and 3. Supersets are allowed. Run all cells. Which two answers have no feasible proper subset?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6ImFzcCIsInNvdXJjZSI6InsgYSgxLi4zKSB9LlxuOi0gbm90IGEoMSksIG5vdCBhKDIpLlxuOi0gbm90IGEoMSksIG5vdCBhKDMpLlxuI3Nob3cgYS8xLlxuIiwidmFyaWFibGUiOiJjaG9pY2VzIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+choices =
+  Loge.source(:asp, "{ a(1..3) }.\n:- not a(1), not a(2).\n:- not a(1), not a(3).\n#show a/1.\n")
+```
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6ImNob2ljZXMiLCJsYW5ndWFnZSI6ImFzcCIsIm9wdGlvbnMiOnsibW9kZWxzIjowLCJ0aW1lX2xpbWl0IjoxMH0sInJvbGVzIjp7fSwic291cmNlIjoiIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(Loge.Asp.Engines.Clingo, choices, models: 0, time_limit: 10)
+```
+
+## Count the selected items
+
+Inspect the final model when the output reports OPTIMUM FOUND. Inclusion admits both {1} and {2,3}. Cardinality excludes the second. Why does the tuple in the objective include I?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJhc3AiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjEwfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIjaW5jbHVkZSBcImNob2ljZXNcIi5cbiNtaW5pbWl6ZSB7IDEsSSA6IGEoSSkgfS5cbiIsInZhcmlhYmxlIjoiIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(Loge.Asp.Engines.Clingo, "#include \"choices\".\n#minimize { 1,I : a(I) }.\n",
+  time_limit: 10,
+  includes: %{"choices" => choices}
+)
+```
+
+Replace the objective with `#minimize { 3 : a(1); 1,I : a(I), I > 1 }.` Which incomparable set now wins?

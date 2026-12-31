@@ -1,0 +1,61 @@
+# Can an involution lose information?
+
+```elixir
+Mix.install([
+  {:loge_egglog, "~> 0.1.1"},
+  {:loge_asp, "~> 0.1.1"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## Search on three points
+
+Run all cells. Each answer set describes a total function. The constraint makes its graph symmetric. Can you account for all four solutions by decomposing permutations into cycles?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6ImFzcCIsInNvdXJjZSI6InBvaW50KDEuLjMpLlxuMSB7IGYoWCxZKSA6IHBvaW50KFkpIH0gMSA6LSBwb2ludChYKS5cbjotIGYoWCxZKSwgbm90IGYoWSxYKS5cbiNzaG93IGYvMi5cbiIsInZhcmlhYmxlIjoicnVsZXMifQ","livebook_object":"smart_cell"} -->
+
+```elixir
+rules =
+  Loge.source(
+    :asp,
+    "point(1..3).\n1 { f(X,Y) : point(Y) } 1 :- point(X).\n:- f(X,Y), not f(Y,X).\n#show f/2.\n"
+  )
+```
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6InJ1bGVzIiwibGFuZ3VhZ2UiOiJhc3AiLCJvcHRpb25zIjp7Im1vZGVscyI6MCwidGltZV9saW1pdCI6MTB9LCJyb2xlcyI6e30sInNvdXJjZSI6IiIsInZhcmlhYmxlIjoiIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(Loge.Asp.Engines.Clingo, rules, models: 0, time_limit: 10)
+```
+
+## Force a collision
+
+Two distinct inputs must share an output. Expect **Unsatisfiable**. Change the domain above to four points. Why can no finite collection of these runs prove injectivity for every set?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJhc3AiLCJvcHRpb25zIjp7Im1vZGVscyI6MSwidGltZV9saW1pdCI6MTB9LCJyb2xlcyI6e30sInNvdXJjZSI6IiNpbmNsdWRlIFwicnVsZXNcIi5cbnNhbWUgOi0gZihYLFopLCBmKFksWiksIFggPCBZLlxuOi0gbm90IHNhbWUuXG4iLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Asp.Engines.Clingo,
+  "#include \"rules\".\nsame :- f(X,Z), f(Y,Z), X < Y.\n:- not same.\n",
+  models: 1,
+  time_limit: 10,
+  includes: %{"rules" => rules}
+)
+```
+
+## Remove the bound
+
+Assume F(A) = F(B). Congruence identifies their images under F. The rewrite rule then identifies A and B. Find that class in the e-graph. Which step needs the involution hypothesis?
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJlZ2dsb2ciLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJlZ2dsb2ciLCJvcHRpb25zIjp7ImdyYXBoIjp0cnVlfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIoZGF0YXR5cGUgVGVybSAoQSkgKEIpIChGIFRlcm0pKVxuKHJld3JpdGUgKEYgKEYgeCkpIHgpXG4odW5pb24gKEYgKEEpKSAoRiAoQikpKVxuKGxldCBsZWZ0IChGIChGIChBKSkpKVxuKGxldCByaWdodCAoRiAoRiAoQikpKSlcbihydW4gMylcbihjaGVjayAoPSAoQSkgKEIpKSlcbihleHRyYWN0IGxlZnQpXG4iLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Egglog.Engines.Egglog,
+  "(datatype Term (A) (B) (F Term))\n(rewrite (F (F x)) x)\n(union (F (A)) (F (B)))\n(let left (F (F (A))))\n(let right (F (F (B))))\n(run 3)\n(check (= (A) (B)))\n(extract left)\n",
+  graph: true
+)
+```
+
+Ask your assistant to check the general theorem in the companion Involutions.thy with Isabelle.

@@ -1,0 +1,26 @@
+# Moving a scalar through a matrix product
+
+```elixir
+Mix.install([
+  {:loge_egglog, "~> 0.1.1"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## Where should the multiplication happen?
+
+Adapted from the [egglog linear algebra compiler](https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd). Suppose A is m×k, B is k×n and C is m×n over a field. Compute αAB + βC. Find the three places where α can act in the e-graph.
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJlZ2dsb2ciLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJlZ2dsb2ciLCJvcHRpb25zIjp7ImdyYXBoIjp0cnVlfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIoZGF0YXR5cGUgU2NhbGFyIChTVmFyIFN0cmluZykpXG4oZGF0YXR5cGUgTWF0cml4IChNVmFyIFN0cmluZykgKFNjYWxlIFNjYWxhciBNYXRyaXgpXG4gIChNQWRkIE1hdHJpeCBNYXRyaXgpIChNTXVsIE1hdHJpeCBNYXRyaXgpKVxuKGJpcmV3cml0ZSAoTU11bCAoU2NhbGUgYSB4KSB5KSAoU2NhbGUgYSAoTU11bCB4IHkpKSlcbihiaXJld3JpdGUgKE1NdWwgeCAoU2NhbGUgYSB5KSkgKFNjYWxlIGEgKE1NdWwgeCB5KSkpXG4obGV0IGEgKFNWYXIgXCJhbHBoYVwiKSlcbihsZXQgeCAoTVZhciBcIkFcIikpXG4obGV0IHkgKE1WYXIgXCJCXCIpKVxuKGxldCBnZW1tIChNQWRkIChTY2FsZSBhIChNTXVsIHggeSkpIChTY2FsZSAoU1ZhciBcImJldGFcIikgKE1WYXIgXCJDXCIpKSkpXG4ocnVuIDQpXG4oY2hlY2sgKD0gKE1NdWwgKFNjYWxlIGEgeCkgeSkgKE1NdWwgeCAoU2NhbGUgYSB5KSkpKVxuKGV4dHJhY3QgZ2VtbSlcbiIsInZhcmlhYmxlIjoiIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Egglog.Engines.Egglog,
+  "(datatype Scalar (SVar String))\n(datatype Matrix (MVar String) (Scale Scalar Matrix)\n  (MAdd Matrix Matrix) (MMul Matrix Matrix))\n(birewrite (MMul (Scale a x) y) (Scale a (MMul x y)))\n(birewrite (MMul x (Scale a y)) (Scale a (MMul x y)))\n(let a (SVar \"alpha\"))\n(let x (MVar \"A\"))\n(let y (MVar \"B\"))\n(let gemm (MAdd (Scale a (MMul x y)) (Scale (SVar \"beta\") (MVar \"C\"))))\n(run 4)\n(check (= (MMul (Scale a x) y) (MMul x (Scale a y))))\n(extract gemm)\n",
+  graph: true
+)
+```
+
+## Compare extraction costs
+
+Scaling A, B or AB takes mk, kn or mn scalar multiplications respectively. For m = 1000, k = 2 and n = 20, which is cheapest? The default extractor cannot see the dimensions. What changes if minimising parallel depth matters more than work?

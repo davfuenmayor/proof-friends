@@ -1,0 +1,39 @@
+# Why is every group of exponent two abelian?
+
+```elixir
+Mix.install([
+  {:loge_egglog, "~> 0.1.1"},
+  {:loge_tptp, "~> 0.1.1"},
+  {:kino_loge, "~> 0.1.1"}
+])
+```
+
+## Two reductions of one word
+
+Take arbitrary elements x and y. Reduce (xy)((yx)(yx)) in two ways. The right pair of factors cancels by the square law. Reassociate instead and cancel y² and x². Find xy and yx in the same e-class below.
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJlZ2dsb2ciLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJlZ2dsb2ciLCJvcHRpb25zIjp7ImdyYXBoIjp0cnVlfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIoZGF0YXR5cGUgRyAoWCkgKFkpIChPbmUpIChNdWwgRyBHKSlcbihyZXdyaXRlIChNdWwgYSBhKSAoT25lKSlcbihyZXdyaXRlIChNdWwgYSAoT25lKSkgYSlcbihyZXdyaXRlIChNdWwgKE9uZSkgYSkgYSlcbihiaXJld3JpdGUgKE11bCBhIChNdWwgYiBjKSkgKE11bCAoTXVsIGEgYikgYykpXG4obGV0IHh5IChNdWwgKFgpIChZKSkpXG4obGV0IHl4IChNdWwgKFkpIChYKSkpXG4obGV0IHdpdG5lc3MgKE11bCB4eSAoTXVsIHl4IHl4KSkpXG4ocnVuIDUpXG4oY2hlY2sgKD0geHkgeXgpKVxuIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
+
+```elixir
+Loge.run!(
+  Loge.Egglog.Engines.Egglog,
+  "(datatype G (X) (Y) (One) (Mul G G))\n(rewrite (Mul a a) (One))\n(rewrite (Mul a (One)) a)\n(rewrite (Mul (One) a) a)\n(birewrite (Mul a (Mul b c)) (Mul (Mul a b) c))\n(let xy (Mul (X) (Y)))\n(let yx (Mul (Y) (X)))\n(let witness (Mul xy (Mul yx yx)))\n(run 5)\n(check (= xy yx))\n",
+  graph: true
+)
+```
+
+## Ask E for a separate derivation
+
+Here is the same problem in first-order syntax. For an optional external check, select **+ Smart → Logic Engine**, TPTP, SystemOnTPTP, input `problem`, system E. Bind the outcome to `proof`. Evaluating that cell sends the problem to the public service. In another Logic Engine choose Verify with input `proof` to send the derivation to GDV. Check the leaves against your axioms separately.
+
+The original cells run locally after package installation. Adding the two remote cells also includes them in future runs of the whole notebook.
+
+<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6InRwdHAiLCJzb3VyY2UiOiJmb2YoYXNzb2MsYXhpb20sICFbWCxZLFpdOiBtKG0oWCxZKSxaKSA9IG0oWCxtKFksWikpKS5cbmZvZih1bml0LGF4aW9tLCAhW1hdOiAobShlLFgpID0gWCAmIG0oWCxlKSA9IFgpKS5cbmZvZihzcXVhcmUsYXhpb20sICFbWF06IG0oWCxYKSA9IGUpLlxuZm9mKGNvbW11dGUsY29uamVjdHVyZSwgIVtYLFldOiBtKFgsWSkgPSBtKFksWCkpLlxuIiwidmFyaWFibGUiOiJwcm9ibGVtIn0","livebook_object":"smart_cell"} -->
+
+```elixir
+problem =
+  Loge.source(
+    :tptp,
+    "fof(assoc,axiom, ![X,Y,Z]: m(m(X,Y),Z) = m(X,m(Y,Z))).\nfof(unit,axiom, ![X]: (m(e,X) = X & m(X,e) = X)).\nfof(square,axiom, ![X]: m(X,X) = e).\nfof(commute,conjecture, ![X,Y]: m(X,Y) = m(Y,X)).\n"
+  )
+```

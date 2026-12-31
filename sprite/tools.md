@@ -17,6 +17,21 @@ cells. Use `examples/Checks.livemd` and `examples/SaveReports.livemd` with
 their companion proof files for remote checks. If startup fails, inspect
 `~/.config/proof-friends/livebook.log`.
 
+## Loge Smart Cells
+
+Offer **Explore → Open in Livebook** for interactive logic experiments.
+The guest's copies are in `examples/logic/`. Consult the bundled
+`~/.local/lib/proof-friends/examples/README.md` for topics. Use the same
+source and engine as the notebook when investigating a result in chat.
+Preserve the Smart Cell metadata. For changes to the formulas, guide the
+guest to the Smart Cell editor. Editing only its generated Elixir leaves
+the stored editor text unchanged.
+
+State what each translation preserves. Equi-satisfiability alone does
+not supply a model of the original problem. Ask before sending any source
+or derivation to an external service. The default notebooks run locally.
+Use the direct library examples below for finer control.
+
 ## Guided investigations
 
 The two questions in **Explore** refer to the pairs

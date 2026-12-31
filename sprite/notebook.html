@@ -17,10 +17,11 @@
         message.textContent = "Opening your notebooks…";
         try {
           const path = decodeURIComponent(location.hash.slice(1));
-          const file = /^(uploads|shared)\/.+\.livemd$/i.test(path) && !path.split("/").includes("..");
+          const example = /^examples\/logic\/([a-z]+\.livemd)$/.exec(path);
+          const file = example || /^(uploads|shared)\/.+\.livemd$/i.test(path) && !path.split("/").includes("..");
           for (let attempt = 0; attempt < 40; attempt++) {
             const response = await fetch("/pf-livebook", {
-              method: attempt ? "GET" : "POST", headers: { "X-PF-Start": "1" },
+              method: attempt ? "GET" : "POST", headers: { "X-PF-Start": "1", "X-PF-Example": example?.[1] || "" },
               cache: "no-store", signal: AbortSignal.timeout(15000)
             });
             if (!response.ok) break;
