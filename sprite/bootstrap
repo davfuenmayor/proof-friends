@@ -123,7 +123,7 @@ fi
 if [[ ! -s $lib/welcome-id ]]; then openssl rand -hex 12 > "$lib/welcome-id"; fi
 sed -i "s/<body /<body data-workspace='$(cat "$lib/welcome-id")' /" sprite/index.html
 sudo install -Dm644 sprite/index.html /usr/local/share/proof-friends/index.html
-sudo install -m644 sprite/brand.png /usr/local/share/proof-friends/brand.png
+sudo install -m644 "sprite/brand-$PF_ROLE.png" /usr/local/share/proof-friends/brand.png
 sudo install -m644 examples/assets/ProofFriends.png /usr/local/share/proof-friends/welcome.png
 sudo install -m644 sprite/{upload.py,workspace.py,workspace.css,workspace.js} /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$lib/Caddyfile"

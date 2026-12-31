@@ -19,6 +19,7 @@ result.querySelector("button").onclick = () => {
 };
 function closePanels(restoreFocus = true) {
   selection++;
+  document.querySelector(".share-confirm")?.remove();
   clearTimeout(spaceTimer);
   $("parts").replaceChildren();
   for (const button of controls) {
@@ -139,22 +140,92 @@ $("files").onchange = async () => {
       failed.push(file.name);
     }
   }
-  status(
-    [
-      saved.length
-        ? "Imported " +
-          saved.join(", ") +
-          ". Ask the assistant to work with your latest import."
-        : "",
-      failed.length ? "Couldn’t import " + failed.join(", ") + "." : "",
-    ].join(" "),
-    15000,
-  );
+  recent = saved;
+  result.hidden = true;
   $("import-files").disabled = false;
   $("files").value = "";
   await showFiles();
-  if (saved.length && !failed.length && !$("file-panel").hidden) closePanels();
+  if (failed.length) status("Couldn’t import " + failed.join(", ") + ".", 15000);
+  else if ($("file-panel").hidden) status("Imported " + saved.join(", "), 8000);
 };
+
+const copies = new Map();
+let recent = [];
+function button(label, click) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = click;
+  return b;
+}
+
+function share(names, anchor, publish = false) {
+  const box = document.createElement("div");
+  box.className = "share-confirm";
+  box.setAttribute("role", "status");
+  const cancel = button("Cancel", () => { box.remove(); anchor.focus(); });
+  function question(text, ...choices) {
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(cancel, ...choices);
+    box.replaceChildren(text, actions);
+    choices[0].focus({ preventScroll: true });
+    box.scrollIntoView({ block: "nearest" });
+  }
+  async function send(action, revision) {
+    box.textContent = "Sharing…";
+    try {
+      const response = await fetch("/share", {
+        method: "POST", headers: { "X-PF-Share": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ action, names, revision }),
+      });
+      const result = await response.json();
+      if (result.conflicts) {
+        const choices = [button("Keep both", () => send("keep"))];
+        if (result.replaceable)
+          choices.push(button("Replace", () => send("replace", result.revision)));
+        question("Already in shared/ — " + result.conflicts.join(", ") + ". " +
+          (result.replaceable ? "Keep both adds a number to your copy." :
+            "Keeping both protects existing files and local edits."), ...choices);
+        return;
+      }
+      if (!response.ok) {
+        status(result.error, 12000);
+        box.remove();
+        return;
+      }
+      box.remove();
+      if (publish) {
+        if (!$("space-panel").hidden) await showSpace();
+      } else {
+        names.forEach((name, i) => copies.set(name, result.published[i]));
+        if (!$("file-panel").hidden) await showFiles();
+      }
+      status("Shared in " + $("space-name").textContent + " — " + result.published.join(", ") + ". Others can refresh Space to see changes.", 9000);
+    } catch {
+      status("Couldn’t confirm sharing. Check Space before retrying.", 12000);
+      box.remove();
+    }
+  }
+  document.querySelector(".share-confirm")?.remove();
+  anchor.parentElement.after(box);
+  const title = publish ? "Publish changes to " : "Share a copy of ";
+  question(title + names.join(", ") + " with everyone in " + $("space-name").textContent +
+    "? Everyone can read and edit the shared copy." + (publish ? "" : " Your original stays private."),
+    button(publish ? "Publish" : "Share with space", () => send(publish ? "publish" : "copy")));
+}
+
+function editorLink(file, label) {
+  const folder = "/workspace/projects";
+  const uri = `vscode-remote://${location.host}${folder}/${file}`;
+  const payload = JSON.stringify([["openFile", uri]]);
+  const link = document.createElement("a");
+  link.href = "/editor/?" + new URLSearchParams({ folder, payload });
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = label;
+  return link;
+}
+
 function addFile(list, label, path, sharing) {
   const edited = sharing?.edited?.includes(label), removed = sharing?.removed?.includes(label);
   const item = document.createElement("li");
@@ -162,15 +233,7 @@ function addFile(list, label, path, sharing) {
   if (host || removed) {
     item.textContent = label;
   } else {
-    const folder = "/workspace/projects";
-    const uri = `vscode-remote://${location.host}${folder}/${file}`;
-    const payload = JSON.stringify([["openFile", uri]]);
-    const link = document.createElement("a");
-    link.href = "/editor/?" + new URLSearchParams({ folder, payload });
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = label;
-    item.append(link);
+    item.append(editorLink(file, label));
   }
   const actions = document.createElement("div");
   actions.className = "actions";
@@ -193,6 +256,21 @@ function addFile(list, label, path, sharing) {
   if (edited) item.append(removed ? " · Deleted locally" : " · Local changes");
   if (!sharing || host) download("download", "Download");
   if (edited) download("published", "Download published copy");
+  if (!host && !label.startsWith(".")) {
+    if (!sharing) {
+      if (recent.includes(label)) item.classList.add("recent");
+      const copy = copies.get(label);
+      if (copy) {
+        item.append(" · Shared");
+        const view = editorLink("shared/" + encodeURIComponent(copy), "View shared copy");
+        view.title = "Open shared/" + copy + " in Editor";
+        actions.append(view);
+      }
+      actions.append(button(copy ? "Share again" : "Share", e => share([label], e.currentTarget)));
+    } else if (edited && !removed) {
+      actions.append(button("Publish changes", e => share([label], e.currentTarget, true)));
+    }
+  }
   if (actions.childElementCount) item.append(actions);
   list.append(item);
 }
@@ -289,15 +367,22 @@ async function showFiles() {
   try {
     const response = await fetch("/files", { cache: "no-store" });
     if (!response.ok) throw Error();
-    const files = await response.json();
-    for (const file of files) addFile(list, file, file);
+    const files = (await response.json()).map(path => path.slice("uploads/".length));
+    const latest = $("recent-files");
+    latest.replaceChildren();
+    const names = recent.filter(n => !n.startsWith(".") && !copies.has(n) && files.includes(n));
+    if (recent.length) latest.append("Imported " + recent.length + (recent.length === 1 ? " file" : " files"));
+    if (names.length > 1)
+      latest.append(button(names.length === 2 ? "Share both" : "Share all " + names.length, e => share(names, e.currentTarget)));
+    for (const file of files.sort((a, b) => recent.includes(b) - recent.includes(a)))
+      addFile(list, file, "uploads/" + file);
     if (!files.length) list.textContent = "No files imported yet.";
   } catch {
     list.textContent = "Could not list imported files.";
   }
 }
 $("list-files").onclick = () => {
-  if (toggle("file-panel")) showFiles();
+  if (toggle("file-panel")) { recent = []; showFiles(); }
 };
 async function tokens() {
   const list = $("tokens-list");
@@ -407,6 +492,7 @@ $("space").onclick = async () => {
         for (const option of people.children) option.setAttribute("aria-pressed", "false");
         if (selected === name) {
           selection++;
+  document.querySelector(".share-confirm")?.remove();
           selected = null;
           preview.textContent = "";
           $("copy").hidden = $("send").hidden = true;

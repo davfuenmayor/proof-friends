@@ -31,7 +31,6 @@ header {
 button.logo {
   border: none;
   padding: 0;
-  position: relative;
   width: 215px;
   overflow: hidden;
   background: #000;
@@ -40,16 +39,6 @@ button.logo {
 .logo img {
   display: block;
   width: 100%;
-}
-.logo svg {
-  display: none;
-}
-[data-role="host"] .logo svg {
-  display: block;
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  background: #000;
 }
 .space-name {
   font-size: 0.9rem;
@@ -308,6 +297,10 @@ main aside:not(.status) {
 #space-panel ul { margin: 0; padding-left: 1.2rem; }
 #space-panel li, #files-list li { margin-bottom: 0.35rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+#recent-files { align-items: center; margin-top: 0.6rem; }
+#files-list .recent, .share-confirm { background: #e6daf7; border-radius: 0.5rem; padding: 0.5rem; }
+.share-confirm { margin: 0.4rem 0; overflow-wrap: anywhere; }
+.share-confirm .actions { margin-top: 0.4rem; }
 .actions a { font-size: 0.9rem; }
 #people [aria-pressed="true"] { background: #e6daf7; }
 @media (max-width: 650px) {

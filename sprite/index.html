@@ -9,13 +9,6 @@
       <div class="brand">
         <button class="logo" id="home" aria-label="Show welcome page" title="Welcome">
           <img src="/brand.png" alt="ProofFriends" />
-          <!-- Host mascot from the group illustration, over the arrow only. -->
-          <svg aria-hidden="true" viewBox="112 65 390 405">
-            <clipPath id="mascot">
-              <path d="M125 72H474V302L419 363V458H332L315 435L290 425L246 406H125Z" />
-            </clipPath>
-            <image href="/welcome.png" width="1536" height="1024" clip-path="url(#mascot)" />
-          </svg>
         </button>
         <span
           class="space-name"
@@ -80,10 +73,11 @@
           <section class="help-card">
             <h3>People &amp; sharing</h3>
             <p>
+              Choose <strong>Files → Share</strong> to give everyone a copy.
               Use <strong>Space → Refresh shared files</strong> to get updates.
               Open <code>shared/</code> in OpenCode to browse and download files
               or in <strong>Editor</strong> to edit your copy.
-              Ask your assistant to publish changes.
+              Choose <strong>Publish changes</strong> for an edited file or ask your assistant to publish a folder.
             </p>
           </section>
         </div>
@@ -201,13 +195,12 @@
           <button data-close="file-panel" aria-label="Close files">×</button>
         </div>
         <p>
-          Import files into your workspace (up to 50 MiB each), then tell your
-          assistant what to do. To send an attachment just for this conversation,
-          use chat.
+          Imports are private (up to 50 MiB each). Share a copy with everyone
+          in your space or attach a file in chat for this conversation.
         </p>
         <input id="files" type="file" multiple hidden />
         <button id="import-files">Import files</button>
-        <p>Imported files (private until shared):</p>
+        <div id="recent-files" class="actions"></div>
         <ul id="files-list"></ul>
       </aside>
       <aside id="vault" hidden>

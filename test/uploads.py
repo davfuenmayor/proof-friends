@@ -10,9 +10,9 @@ from time import sleep
 from urllib.parse import quote
 
 
-def request(method, path, headers=None):
+def request(method, path, headers=None, body=None):
     conn = HTTPConnection("127.0.0.1", 8091, timeout=3)
-    conn.request(method, path, headers=headers or {})
+    conn.request(method, path, body=body, headers=headers or {})
     response = conn.getresponse()
     result = response.status, response.read()
     conn.close()
@@ -227,6 +227,45 @@ with TemporaryDirectory() as root:
         assert send("token", b"flattened", token=True, kind="SSH key") == 400
         assert send("token", b"first\r\nsecond\r\n", token=True, kind="SSH key") == 201
         assert (home / "inbox/aaaaaaaa.token").read_bytes() == b"first\nsecond\n"
+        assert request("POST", "/share", {"X-PF-Share": "1"})[0] == 403
+        (home / "host.json").unlink()
+        (home / "space/manifest.json").unlink()
+        (home / "share").write_text(str(remote))
+        assert request("POST", "/share")[0] == 403
+
+        def publish(action, *names, revision=None, expected=200):
+            status, body = request("POST", "/share", {"X-PF-Share": "1"},
+                                   json.dumps(dict(action=action, names=names, revision=revision)))
+            assert status == expected, (status, body)
+            return json.loads(body)
+
+        for name in ("../escape", ".git", "link", "missing", "Foundations/ROOT"):
+            publish("copy", name, expected=400)
+        names = ["Example.lean", "π proof.thy"]
+        (home / "share").write_text(str(Path(root) / "offline"))
+        publish("copy", *names, expected=503)
+        assert not (clone / names[0]).exists()
+        (home / "share").write_text(str(remote))
+        assert publish("copy", *names)["published"] == names
+        assert git("show", "main:π proof.thy", cwd=remote).stdout == data
+        assert (project / "Lemmas/A.thy").read_text() == "local"
+        assert not git("ls-tree", "main", "Foundations/unpublished.txt", cwd=remote).stdout
+        clash = publish("copy", names[0], expected=409)
+        assert clash["replaceable"] and clash["conflicts"] == [names[0]]
+        (clone / names[0]).write_text("local edits")
+        assert not publish("replace", names[0], revision=clash["revision"], expected=409)["replaceable"]
+        assert publish("keep", names[0])["published"] == ["Example (2).lean"]
+        assert (clone / names[0]).read_text() == "local edits"
+        publish("publish", names[0])
+        assert git("show", "main:Example.lean", cwd=remote).stdout == b"local edits"
+        assert (Path(root) / "uploads" / names[0]).read_bytes() == b""
+        newer = publish("replace", names[0], revision=clash["revision"], expected=409)
+        publish("replace", names[0], revision=newer["revision"])
+        assert git("show", "main:Example.lean", cwd=remote).stdout == b""
+        git("add", "Foundations/unpublished.txt", cwd=clone)
+        git("commit", "-m", "private", cwd=clone)
+        publish("copy", names[0], expected=409)
+        assert not git("ls-tree", "main", "Foundations/unpublished.txt", cwd=remote).stdout
         print("Upload and shared-file checks passed")
     finally:
         server.terminate()

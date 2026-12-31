@@ -35,17 +35,14 @@ async function main() {
     await page.setInputFiles('#files', {
       name: 'pf-browser-test.txt', mimeType: 'text/plain', buffer: Buffer.from(marker)
     })
-    await page.locator('#result').getByText('Imported pf-browser-test').waitFor()
-    await page.locator('#file-panel').waitFor({ state: 'hidden' })
-
-    await page.getByRole('button', { name: 'Files', exact: true }).click()
+    await page.locator('#recent-files').getByText('Imported 1 file').waitFor()
     const link = page.locator('#files-list a').filter({ hasText: /pf-browser-test.*\.txt/ }).first()
     await link.waitFor()
     const editorUrl = new URL(await link.getAttribute('href'), page.url())
     assert.equal(editorUrl.pathname, '/editor/')
     const [[action, uri]] = JSON.parse(editorUrl.searchParams.get('payload'))
     assert.equal(action, 'openFile')
-    assert.equal(decodeURIComponent(new URL(uri).pathname), '/workspace/projects/' + await link.textContent())
+    assert.equal(decodeURIComponent(new URL(uri).pathname), '/workspace/projects/uploads/' + await link.textContent())
     await page.getByRole('button', { name: 'Files', exact: true }).click()
     console.log('Import complete; checking the model response…')
     // V2 renders its editor on a canvas, with a small textarea for keyboard input.

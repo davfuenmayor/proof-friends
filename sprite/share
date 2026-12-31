@@ -7,6 +7,7 @@ if [[ ! -d shared/.git ]]; then
   [[ ! -e shared ]] || { echo "Move the existing shared folder first." >&2; exit 1; }
   git clone --quiet "$url" shared
   echo ".pf/" >> shared/.git/info/exclude
+  git -C shared update-ref refs/proof-friends/shared HEAD
   git -C shared config user.name "ProofFriends"
   git -C shared config user.email "space@localhost"
 fi
@@ -19,6 +20,11 @@ case "${1:-get}" in
   publish)
     shift
     (( $# > 0 )) || { echo "Specify paths inside shared/" >&2; exit 2; }
+    # A push includes every earlier commit, even when only one path was selected.
+    if [[ $(git rev-parse HEAD) != "$(git rev-parse --verify refs/proof-friends/shared)" ]]; then
+      echo "Refresh and review unpublished commits before sharing." >&2
+      exit 1
+    fi
     git --literal-pathspecs add -- "$@"
     if ! git --literal-pathspecs diff --cached --quiet -- "$@"; then git --literal-pathspecs commit --quiet -m "Share project changes" -- "$@"; fi
     git push --quiet "$url" HEAD:main

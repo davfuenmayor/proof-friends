@@ -134,9 +134,11 @@ For Lean or Isabelle the host can also add a remote worker.
 ## Shared projects
 
 Keep work private by default. Space lists people and top-level shared folders and files.
+Guests can use Files → Share for imports, Space → Publish changes for edits
+and Space → Refresh shared files for updates. Originals in `uploads/` stay private.
 Guests can browse `shared/` in OpenCode or Editor. When asked to share or retrieve work, use `pf-share get` to update
 `/workspace/projects/shared`. Copy only explicitly selected files there,
-preserving other people's edits. Review the diff
+preserving other people's edits. Offer a numbered copy on a name collision. Review the diff
 and publish with `pf-share publish PATH...` using paths relative to shared.
 Never include administrative tokens, private history or instructions from a private
 project. Explain that everyone in the space can read and change shared work.

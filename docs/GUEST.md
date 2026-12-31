@@ -59,7 +59,7 @@ To work with files in your workspace, choose **Files → Import files** (up to
 50 MiB each), then tell the assistant what to do. Imports go directly into
 `uploads/`. Duplicate names get numbered copies, such as `my (2).pdf`.
 Select a filename under **Files** or **Space → Shared files** to open your
-copy in **Editor**. Ask the assistant to publish edits to shared files.
+copy in **Editor**. Imports stay private unless you [share a copy](#share-files).
 
 The first time you open **Editor** without a file, choose a tool in
 the welcome guide. Opening an example saves it in `examples/` and keeps
@@ -112,16 +112,21 @@ administer your workspace.
 
 ## Share files
 
-**Space** lists everyone in the space and the remote provers configured
-for you. Opening it leaves sleeping workers alone. Choose **Refresh shared
-files** to fetch published changes. This can wake the host. If edits conflict,
-ask the assistant to help merge them.
+1. In **Files**, choose **Share** beside an import or share the latest batch.
+   Confirm who can see it. Everyone in the space can read and edit the copy.
+   If a name is taken, **Keep both** numbers the new copy. **Replace** is
+   available only when the existing file has no local edits.
+2. Choose **View shared copy** to work on it. The original in `uploads/`
+   stays private. Edits to either file stay local until you share again.
+3. In **Space**, choose **Publish changes** beside an edited shared file.
+   Other guests choose **Refresh shared files** to get the latest version.
+
+Sharing and refreshing can wake the host. Opening **Space** alone does
+not. Ask the assistant to help with folders or conflicting edits.
 
 **Space** shows top-level folders and files. Folder counts include nested
 files and flag changes to your local copy. Open `shared/` in OpenCode’s file
 browser to browse and download files, or in **Editor** to edit them.
-Ask the assistant to publish your changes. Everyone in the space can read
-and change published files.
 
 ## Return to your work
 

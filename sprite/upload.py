@@ -126,6 +126,79 @@ def shared_files(manifest, *, overview=False):
         return {"state": "unavailable"}
 
 
+def share_files(data):
+    names, action = data.get("names"), data.get("action")
+    if (action not in ("copy", "keep", "replace", "publish")
+            or not isinstance(names, list) or not names
+            or any(not isinstance(n, str) or not n or n.startswith(".") or len(n.encode()) > 255
+                   or re.search(r"[/\\\x00-\x1f\x7f]", n) for n in names)
+            or len(set(names)) != len(names)):
+        raise ValueError
+
+    def run(*cmd):
+        return subprocess.run(cmd, check=True, capture_output=True, timeout=60).stdout
+
+    shared = Path("shared")
+    if shared.is_symlink() or Path("uploads").is_symlink():
+        raise ValueError
+    if action == "publish":
+        if len(names) != 1 or names[0] not in shared_files(None, overview=True).get("edited", []):
+            raise ValueError
+        file = shared / names[0]
+        if not file.is_file() or file.is_symlink():
+            raise ValueError
+        run("pf-share", "get")
+        run("pf-share", "publish", *names)
+        return {"published": names}
+
+    sources = [Path("uploads") / n for n in names]
+    if any(p.is_symlink() or not p.is_file() for p in sources):
+        raise ValueError
+    run("pf-share", "get")
+    revision = run("git", "-C", shared, "rev-parse", "HEAD").decode().strip()
+    if revision != run("git", "-C", shared, "rev-parse", "refs/proof-friends/shared").decode().strip():
+        return {"error": "Ask your assistant to review unpublished commits before sharing."}
+
+    snapshot = shared_files(None, overview=True)
+    if snapshot["state"] != "ready":
+        raise OSError
+    published = set(snapshot["files"])
+    occupied = published | {p.name for p in shared.iterdir()}
+    conflicts = [n for n in names if n in occupied]
+    if conflicts:
+        replaceable = all(n in published and n not in snapshot.get("edited", [])
+                          and (shared / n).is_file() and not (shared / n).is_symlink()
+                          for n in conflicts)
+        if replaceable:
+            # Staged edits can differ even when the working file looks unchanged.
+            replaceable = not run("git", "--literal-pathspecs", "-C", shared, "status",
+                                  "--porcelain", "--", *conflicts)
+        if action == "copy" or (action == "replace" and
+                               (not replaceable or data.get("revision") != revision)):
+            return {"conflicts": conflicts, "replaceable": replaceable, "revision": revision}
+
+    targets = []
+    for src in sources:
+        name = src.name
+        if action == "keep" and name in occupied:
+            number = 2
+            while name in occupied or name in names:
+                name = f"{src.stem} ({number}){src.suffix}"
+                number += 1
+        occupied.add(name)
+        targets.append(name)
+    with TemporaryDirectory(dir=shared) as staging:
+        for src, name in zip(sources, targets):
+            shutil.copyfile(src, Path(staging) / name)
+        for name in targets:
+            if action == "replace" and name in conflicts:
+                os.replace(Path(staging) / name, shared / name)
+            else:
+                os.link(Path(staging) / name, shared / name)
+    run("pf-share", "publish", *targets)
+    return {"published": targets}
+
+
 def read_json(path, default=None):
     try:
         return json.loads(path.read_text())
@@ -333,15 +406,28 @@ class Upload(BaseHTTPRequestHandler):
             if (home / "host.json").exists() or self.headers.get("X-PF-Start") != "1":
                 return self.send_error(403)
             return self.reply(livebook_state(start=True))
-        if self.path == "/refresh-shared":
-            if (home / "host.json").exists() or self.headers.get("X-PF-Refresh") != "1":
+        if self.path in ("/refresh-shared", "/share"):
+            refresh = self.path == "/refresh-shared"
+            header = "X-PF-Refresh" if refresh else "X-PF-Share"
+            if (home / "host.json").exists() or self.headers.get(header) != "1":
                 return self.send_error(403)
             if not sync.acquire(blocking=False):
-                return self.send_error(409)
+                return self.reply({"error": "Sharing is busy. Try again shortly."}, 409)
             try:
+                if not refresh:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= 65536:
+                        raise ValueError
+                    data = json.loads(self.rfile.read(size))
+                    if not isinstance(data, dict):
+                        raise ValueError
+                    result = share_files(data)
+                    return self.reply(result, 200 if "published" in result else 409)
                 subprocess.run(["pf-share", "get"], capture_output=True, check=True, timeout=60)
+            except ValueError:
+                return self.reply({"error": "Select an existing, non-hidden file and try again."}, 400)
             except (OSError, subprocess.SubprocessError):
-                return self.send_error(503)
+                return self.reply({"error": "Couldn’t confirm sharing. Check Space or ask your assistant to review the changes."}, 503)
             finally:
                 sync.release()
             self.send_response(204)

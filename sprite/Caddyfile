@@ -45,7 +45,7 @@
   #host   file_server
   #host }
 
-  @pf-service path /workspace.zip /upload /refresh-shared /download/* /published/* /space-info /files /tokens /tokens/*
+  @pf-service path /workspace.zip /upload /share /refresh-shared /download/* /published/* /space-info /files /tokens /tokens/*
   handle @pf-service {
     reverse_proxy 127.0.0.1:8091 {
       header_up -Authorization

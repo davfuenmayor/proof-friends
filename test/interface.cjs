@@ -26,6 +26,7 @@ async function check(browser, role, width = 375) {
       case '/': return route.fulfill({ contentType: 'text/html', body: html })
       case "/workspace.js": return route.fulfill({ path: "sprite/workspace.js", contentType: "text/javascript" })
       case "/workspace.css": return route.fulfill({ path: "sprite/workspace.css", contentType: "text/css" })
+      case '/brand.png': return route.fulfill({ path: 'sprite/brand-' + role + '.png', contentType: 'image/png' })
       case '/welcome.png': return route.fulfill({ path: 'examples/assets/ProofFriends.png', contentType: 'image/png' })
       case '/api/location': chatRequests++; return route.fulfill({ status: ready ? 200 : 503, json: {} })
       case '/space-info': return route.fulfill({ json: info })
@@ -41,7 +42,20 @@ async function check(browser, role, width = 375) {
       case '/space/people.json': return route.fulfill({ json: ['ada', 'chris'] })
       case '/space/ada.txt': return route.fulfill({ body: 'ProofFriends chat: https://ada.example/\nUsername: ada\nPassword: example\n' + 'Long invitation\n'.repeat(30) })
       case '/tokens': return route.fulfill({ json: [{ kind: 'AI provider', id: 'ade345ab', purpose: 'openrouter' }] })
+      case '/files': return route.fulfill({ json: uploads.map(n => 'uploads/' + n) })
+      case '/share': {
+        const { names, action } = req.postDataJSON()
+        assert.equal(req.headers()['x-pf-share'], '1')
+        if (action === 'publish') info.sharing.edited = []
+        if (action === 'copy') return route.fulfill({ status: 409, json: { conflicts: [names[0]], replaceable: false } })
+        return route.fulfill({ json: { published: names } })
+      }
       case '/upload':
+        if (role === 'guest') {
+          const name = decodeURIComponent(req.headers()['x-pf-name'])
+          uploads.push(name)
+          return route.fulfill({ status: 201, json: name })
+        }
         uploads.push(req.postData())
         return route.fulfill({ status: 201, json: 'saved' })
       default: return route.fulfill({ json: [] })
@@ -56,6 +70,7 @@ async function check(browser, role, width = 375) {
     if (!localStorage.getItem('pf-welcome')) localStorage.setItem('pf-welcome', '1')
   })
   await page.goto('https://pf.example/')
+  assert(await page.locator('#home img').evaluate(img => img.naturalWidth > 0))
   await page.waitForSelector('#welcome')
   assert.deepEqual(await page.locator('.capabilities dt').evaluateAll(labels =>
     labels.map(label => label.firstChild.textContent)), [
@@ -132,6 +147,15 @@ async function check(browser, role, width = 375) {
     link.offsetTop === links[0].offsetTop && link.getBoundingClientRect().right <= innerWidth)))
   if (role === 'guest') {
     const rect = await page.locator('iframe').boundingBox()
+    await page.tap('#list-files')
+    await page.setInputFiles('#files', ['Example.lean', 'Proof notes.thy'].map(name =>
+      ({ name, mimeType: 'text/plain', buffer: Buffer.from('proof') })))
+    await page.getByText('Share both').tap()
+    await page.getByText('Share with space').tap()
+    await page.getByText('Keep both', { exact: true }).tap()
+    await page.getByText('View shared copy').first().waitFor()
+    assert.equal(await page.locator('.share-confirm').count(), 0)
+    assert.equal(await page.locator('#files-list .recent').count(), 2)
     await page.tap('#space-details')
     assert.deepEqual(await page.locator('iframe').boundingBox(), rect)
     assert.equal(await page.getAttribute('#space-details', 'aria-expanded'), 'true')
@@ -148,6 +172,9 @@ async function check(browser, role, width = 375) {
     assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 0)
     assert.equal(await page.getByText('Open in Livebook').getAttribute('href'),
       '/notebook.html#shared/Proof%20notes.livemd')
+    await page.getByText('Publish changes', { exact: true }).filter({ visible: true }).tap()
+    await page.getByText('Publish', { exact: true }).tap()
+    await page.locator('#shared-files-list').getByText('Publish changes').waitFor({ state: 'hidden' })
     await page.keyboard.press('Escape')
     assert(await page.isHidden('#space-panel'))
     await page.reload()
@@ -155,7 +182,7 @@ async function check(browser, role, width = 375) {
     assert(await page.isHidden('#welcome'))
     info.provers = []
     await page.tap('#home')
-    await page.getByText('Ask your host to connect', { exact: false }).first().waitFor()
+    await page.getByText('No remote prover is connected', { exact: false }).first().waitFor()
     await page.tap('#begin')
     await page.tap('#space-details')
     await page.getByText('No remote prover configured yet.').waitFor()
