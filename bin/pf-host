@@ -27,6 +27,8 @@ SPACE = HOME / "space"
 HOST = HOME / "host.json"
 ENGINES = ("lean", "isabelle")
 LOCAL_TOOLS = ("lean", "isabelle", "rocq", "hol4", "agda", "oscar", "sage")
+GUEST_RAM = 16
+LIMITS = {"ram": "max_ram_gb", "cpus": "max_cpus", "disk": "max_disk_gb"}
 PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}}
 BYOM_REVISIONS = {
     "isabelle": "ea0b1798104e2a4593b469b43a5add632bb151ee",
@@ -173,6 +175,23 @@ def ensure_byom(engine):
     return directory / "byom"
 
 
+def positive_int(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("Use a positive whole number")
+    return number
+
+
+def requested_limits(args):
+    return {key: getattr(args, flag) for flag, key in LIMITS.items() if getattr(args, flag) is not None}
+
+
+def limit_flags(limits):
+    for key, value in limits.items():
+        yield "--" + key.replace("_", "-")
+        yield str(value)
+
+
 class Sprite:
     def __init__(self, space, key):
         self.space = space
@@ -194,6 +213,31 @@ class Sprite:
         require(row["id"] and row["id"] == self.data.get("id"), "Sprite ownership mismatch")
         return row["status"]
 
+    def limits(self):
+        config = json.loads(fly("config", self.name, "--json", capture=True))
+        require(config["sprite"] == self.name, "Unexpected Sprite configuration")
+        return config.get("resources") or {}
+
+    def show_limits(self, limits):
+        values = [f"{limits[key]:g} {unit}" for key, unit in
+                  (("max_ram_gb", "GiB RAM"), ("max_cpus", "vCPUs"), ("max_disk_gb", "GiB disk"))
+                  if limits.get(key) is not None]
+        print(f"{self.data['person']} · configured limits: " + (", ".join(values) or "provider defaults"))
+
+    def resize(self, requested):
+        current = self.limits()
+        changes = {k: v for k, v in requested.items() if current.get(k) != v}
+        if "max_disk_gb" in changes:
+            require(changes["max_disk_gb"] >= (current.get("max_disk_gb") or 0), "A Sprite disk cannot shrink")
+        if changes:
+            fly("config", "update", self.name, *limit_flags(changes))
+            current = self.limits()
+            require(requested.items() <= current.items(), "Resize unconfirmed. Check guest limits and retry.")
+        else:
+            print("Limits already configured.")
+        self.show_limits(current)
+        print("Resource changes take effect at the next cold start. No restart requested.")
+
     def create(self):
         if self.inspect() == "destroyed":
             require(not self.data.get("id"), "Recorded Sprite missing. Inspect before replacing it.")
@@ -210,7 +254,8 @@ class Sprite:
                         print(line, file=sys.stderr)
                 result.check_returncode()
             else:
-                fly(*args)
+                limits = {"max_ram_gb": GUEST_RAM, **self.data.get("initial_limits", {})}
+                fly(*args, *limit_flags(limits))
             require(self.inspect() != "destroyed", "Sprite creation pending. Retry.")
 
     def exec(self, *args, payload=None):
@@ -493,6 +538,12 @@ os.replace(tmp, path)''', payload=payload)
             taken = set(inventory(self.plan["org"])) | {row["name"] for row in self.data["sprites"].values()}
             guest = self.sprite(key, guest_sprite_name(self.data["name"], login, taken))
         require(guest.data.setdefault("person", args.name) == args.name, "Username taken")
+        limits = requested_limits(args)
+        if limits and guest.inspect() != "destroyed":
+            require(limits.items() <= guest.limits().items(),
+                    f"Guest already exists. Change resources with pf-host resize {login}.")
+        elif limits:
+            guest.data["initial_limits"] = limits
         if args.about is not None:
             guest.data["about"] = args.about.strip()
         if args.key:
@@ -512,6 +563,7 @@ os.replace(tmp, path)''', payload=payload)
             self.sharing()
         progress(f"Setting up the workspace for {args.name}…")
         guest.install("guest")
+        guest.data.pop("initial_limits", None)
         self.sync(guest, self.destinations())
         del guest.data["pending"]
         self.save()
@@ -968,7 +1020,8 @@ def main():
     boot.add_argument("--token", type=Path)
     boot.add_argument("--host-name", type=trim, help="Your name (used to create your host login)")
 
-    commands.add_parser("status", help="List space resources without waking them")
+    status = commands.add_parser("status", help="List space resources or a guest’s configured limits without waking them")
+    status.add_argument("name", nargs="?", metavar="USERNAME")
     prepare = commands.add_parser("prepare", help="Prepare local mathematical tools on a guest Sprite")
     prepare.add_argument("name", metavar="USERNAME", help="guest login from the invitation")
     prepare.add_argument("tools", nargs="+", choices=LOCAL_TOOLS)
@@ -977,6 +1030,13 @@ def main():
     commands.add_parser("configure", help="Prepare engines and chat settings from a JSON file").add_argument("config", type=Path)
     invite = commands.add_parser("invite", help="Create a guest workstation and invitation")
     invite.add_argument("name")
+    resize = commands.add_parser("resize", help="Change guest limits at the next cold start")
+    resize.add_argument("name", metavar="USERNAME")
+    for command in (invite, resize):
+        command.add_argument("--ram", type=positive_int, metavar="GiB",
+                             help="RAM limit" + (f" (default {GUEST_RAM} GiB)" if command is invite else ""))
+        command.add_argument("--cpus", type=positive_int, metavar="N", help="vCPU limit")
+        command.add_argument("--disk", type=positive_int, metavar="GiB", help="Disk size (can only grow)")
     invite.add_argument("--prepare", dest="tools", nargs="+", choices=LOCAL_TOOLS,
                         help="Prepare these local tools before handing over the invitation")
     invite.add_argument("--about", help="Context about the guest to share with their assistant")
@@ -1002,6 +1062,8 @@ def main():
     if len(sys.argv) == 2 and sys.argv[1] in ("_init", "_retired", "_update_guests"):
         commands.add_parser(sys.argv[1])
     args = parser.parse_args()
+    if args.action == "resize" and not requested_limits(args):
+        resize.error("Choose --ram, --cpus or --disk")
     if args.action in ("bootstrap", "update", "delete-host"):
         require(shutil.which("fly"), "The fly command is missing. Install the Fly CLI at https://fly.io/docs/flyctl/install/ and check that 'fly version' works.")
     if args.action == "bootstrap":
@@ -1045,6 +1107,11 @@ def main():
             for guest in guests:
                 guest.update(guest.key.removeprefix("guest-"))
             return print(f"Updated the host and {len(guests)} guest workspace(s). Reload open tabs.")
+        if args.action == "status" and args.name:
+            guest = space.ready_guest(args.name)
+            return guest.show_limits(guest.limits())
+        if args.action == "resize":
+            return space.ready_guest(args.name).resize(requested_limits(args))
         if args.action == "test":
             return space.test(args.name)
         if args.action == "retire":

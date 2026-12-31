@@ -91,9 +91,9 @@
           <section class="help-card">
             <h3>Manage the space</h3>
             <p>
-              Ask your assistant to invite guests, add or remove provers, or
-              change settings. Guests keep their existing link when provers
-              change.
+              Ask your assistant to invite guests, prepare their tools or connect
+              remote provers. It can suggest RAM, vCPU and disk limits for each
+              guest. Resource changes take effect at the next cold start.
             </p>
           </section>
           <section class="help-card">
@@ -141,33 +141,38 @@
         </div>
         <p>These run in your workspace on demand. Copy a question into chat or ask your own.</p>
         <details>
-          <summary><strong>Clingo</strong> · Find solutions and counterexamples</summary>
-          <p>Use Clingo to colour a five-cycle. Why do two colours fail, and how can three work?</p>
-          <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/modeling/01-graphs-and-sets.livemd">Graphs and sets</a>
+          <summary><strong>Clingo</strong> · Subset preferences in ASP</summary>
+          <p>Compare subset-minimal and minimum-cardinality answer sets in Clingo. Construct an instance with two incomparable subset-minimal solutions of different sizes. Which survive cardinality minimization?</p>
+          <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd">View notebook</a>
         </details>
         <details>
-          <summary><strong>Egglog</strong> · Simplify expressions</summary>
-          <p>Use Egglog to simplify (x + 0) × 1. Show how the order of the rewrites affects the intermediate expressions.</p>
-          <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/01-basics.livemd">Equality saturation</a>
+          <summary><strong>egglog</strong> · Optimizing matrix expressions</summary>
+          <p>Use egglog to optimize αAB + βC. Which rewrites preserve matrix dimensions? Compare extraction by operation count and by parallel depth. Can they select different expressions?</p>
+          <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd">View notebook</a>
         </details>
         <details>
-          <summary><strong>SWI-Prolog</strong> · Explore relations and search for proofs</summary>
-          <p>If A implies B and B implies C, how can a prover in SWI-Prolog show that A implies C? Walk me through the search.</p>
-          <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd">Proof search</a>
+          <summary><strong>SWI-Prolog</strong> · Proof search in three logics</summary>
+          <p>Use SWI-Prolog to compare excluded middle and (p → q) ∨ (q → p) in classical, Here-and-There and intuitionistic logic. Explain the differing verdicts with Kripke countermodels.</p>
+          <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd">View notebook</a>
         </details>
         <details>
-          <summary><strong>Rudof</strong> · Query knowledge graphs</summary>
-          <p>Use Rudof to build a small graph of theorems and their dependencies. Which lemmas do two theorems have in common?</p>
-          <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/sparql.livemd">SPARQL queries</a>
+          <summary><strong>Rudof</strong> · Comparing ShEx schemas</summary>
+          <p>Use Rudof to compare two ShEx shapes for a person. Replace age and weight with birth date. Construct an RDF graph that conforms only to the first shape and another that conforms only to the second.</p>
+          <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/compare.livemd">View notebook</a>
+        </details>
+        <details>
+          <summary><strong>Isabelle</strong> · Higher-order unification</summary>
+          <p>Use Isabelle to compare pattern unification with higher-order pre-unification. Why does λx. ?F x x fall outside the pattern fragment? Find two distinct substitutions that unify it with λx. f x.</p>
+          <a href="https://github.com/davfuenmayor/isabelle_elixir/blob/main/livebooks/Unification.livemd">View notebook (requires local Isabelle)</a>
         </details>
         <details>
           <summary><strong>SageMath</strong> · Compute with polynomials and finite fields</summary>
-          <p>Use SageMath to factor x^4 + 1 over the rationals and over the field with two elements. Show me how to change the field in Editor.</p>
+          <p>Use the SageMath Fibonacci notebook to compare periods modulo 3, 5 and 11. How does the factorization of the characteristic polynomial explain the exceptional case at 5?</p>
           <a href="https://doc.sagemath.org/html/en/tutorial/">SageMath tutorial</a>
         </details>
         <details>
           <summary><strong>OSCAR</strong> · Explore groups in Julia</summary>
-          <p>Use OSCAR to compare the symmetric groups on four and five letters. Save a Julia example I can rerun in Editor.</p>
+          <p>Compute the derived series of S₄ and S₅ in OSCAR. Why does one stabilize at A₅? What does this tell us about solving the general quintic by radicals?</p>
           <a href="https://docs.oscar-system.org/stable/">OSCAR documentation</a>
         </details>
         <h3>Try an investigation</h3>
@@ -276,24 +281,55 @@
         <button class="primary" id="begin">Open chat</button>
         <button id="explore" aria-controls="math-tools" hidden>Explore mathematical tools</button>
         <section class="capabilities">
-          <h2>Proof assistants and computer algebra</h2>
-          <p>Editor supports interactive proofs with <strong>Lean, Isabelle, Rocq, HOL4 and Agda</strong>.
-            For computer algebra, use <strong>SageMath</strong> or <strong>OSCAR in Julia</strong>
-            in a file or a Jupyter notebook.</p>
+          <h2>Interactive proof in Editor</h2>
           <p id="editor-hint">Ask your assistant to prepare a tool, then open <strong>Editor</strong>
             and choose an example in <strong>ProofFriends: Welcome</strong>.</p>
-          <p>These tools run in the guest workspace. For batches of <strong>Lean or Isabelle</strong>
-            files, the host can also connect a separate computer for remote proof checks.
-            We call this <strong>BYOM</strong> (Bring Your Own Machine).</p>
-          <h2>Experiments in Livebook</h2>
-          <p>Livebook runs Elixir notebooks with libraries such as these.</p>
-          <ul>
-            <li><a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a> finds solutions and counterexamples to finite problems.</li>
-            <li><a href="https://github.com/davfuenmayor/egglog_elixir" target="_blank" rel="noopener">egglog_elixir</a> simplifies expressions using rewrite rules.</li>
-            <li><a href="https://github.com/davfuenmayor/swi_elixir" target="_blank" rel="noopener">swi_elixir</a> uses Prolog to explore relations and search for proofs.</li>
-            <li><a href="https://github.com/davfuenmayor/rudof_elixir" target="_blank" rel="noopener">rudof_elixir</a> queries knowledge graphs with SPARQL.</li>
-            <li><a href="https://github.com/davfuenmayor/isabelle_elixir" target="_blank" rel="noopener">isabelle_elixir</a> runs Isabelle sessions and checks theories.</li>
-          </ul>
+          <dl>
+            <dt>Lean 4</dt>
+            <dd>Formalize mathematics in dependent type theory using proof terms, tactics and metaprogramming.</dd>
+            <dt>Isabelle</dt>
+            <dd>Write structured Isar proofs in Isabelle/HOL and use Sledgehammer to search for proofs with external provers.</dd>
+            <dt>Rocq</dt>
+            <dd>Develop proofs and verified programs in the Calculus of Inductive Constructions. Inspect goals with VsRocq.</dd>
+            <dt>HOL4</dt>
+            <dd>Prove theorems in classical higher-order logic using tactics and programmable conversions in Standard ML.</dd>
+            <dt>Agda</dt>
+            <dd>Construct proofs as dependently typed programs. Refine holes interactively by inspecting goals and splitting cases.</dd>
+          </dl>
+          <p>All five run locally in the guest workspace. For batches of <strong>Lean or Isabelle</strong>
+            files, the host can also connect a remote machine. We call this
+            <strong>BYOM</strong> (Bring Your Own Machine).</p>
+
+          <h2>Computer algebra in Editor</h2>
+          <p>Work in a source file or keep intermediate results across cells in a Jupyter notebook.</p>
+          <dl>
+            <dt>SageMath</dt>
+            <dd>Compute over exact rings and fields, factor polynomials, study elliptic curves and plot functions using Sage’s Python-based syntax.</dd>
+            <dt>OSCAR</dt>
+            <dd>Explore groups, number fields, polynomial ideals and polyhedra in Julia using GAP, Hecke, Singular and polymake.</dd>
+          </dl>
+
+          <h2>Logic and automated reasoning in Livebook</h2>
+          <p>Each example links to a Livebook notebook in the library’s repository.</p>
+          <dl>
+            <dt>Clingo<a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a></dt>
+            <dd>An answer set programming (ASP) solver. Encode constraints, enumerate stable models and optimize over feasible solutions.
+              <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd" target="_blank" rel="noopener">Subset preferences in ASP ↗</a></dd>
+            <dt>egglog<a href="https://github.com/davfuenmayor/egglog_elixir" target="_blank" rel="noopener">egglog_elixir</a></dt>
+            <dd>Combine Datalog inference with equality saturation. Derive equivalent expressions in an e-graph and extract a low-cost representative.
+              <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd" target="_blank" rel="noopener">Optimizing matrix expressions ↗</a></dd>
+            <dt>SWI-Prolog<a href="https://github.com/davfuenmayor/swi_elixir" target="_blank" rel="noopener">swi_elixir</a></dt>
+            <dd>Define recursive relations with Horn clauses and enumerate answers by unification and backtracking.
+              <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd" target="_blank" rel="noopener">Proof search in three logics ↗</a></dd>
+            <dt>Rudof<a href="https://github.com/davfuenmayor/rudof_elixir" target="_blank" rel="noopener">rudof_elixir</a></dt>
+            <dd>Query RDF graphs with SPARQL and validate their structure against ShEx or SHACL shapes.
+              <a href="https://github.com/davfuenmayor/rudof_elixir/blob/main/livebooks/rudof-tutorial/compare.livemd" target="_blank" rel="noopener">Comparing ShEx schemas ↗</a></dd>
+            <dt>Isabelle<a href="https://github.com/davfuenmayor/isabelle_elixir" target="_blank" rel="noopener">isabelle_elixir</a></dt>
+            <dd>Control Isabelle sessions from a notebook, check theories and inspect prover messages programmatically.
+              <a href="https://github.com/davfuenmayor/isabelle_elixir/blob/main/livebooks/Unification.livemd" target="_blank" rel="noopener">Higher-order unification ↗</a> (requires local Isabelle)</dd>
+          </dl>
+          <p><strong>Terminal</strong>, <strong>Editor</strong>, <strong>Livebook</strong> and chat share the guest’s
+            project files. Elixir, Python and Julia are available from the start.</p>
         </section>
       </section>
       <aside id="startup" class="status" role="status" hidden>

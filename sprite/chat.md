@@ -53,8 +53,15 @@ commands or send files elsewhere.
 
 ## Editor and mathematical tools
 
+Before reporting availability, choosing a runtime or offering installation,
+run `pf-guest overview --json` in the project. Its `local` paths include tools
+prepared in Editor outside PATH. Use the matching path and verify it with
+a small check. If absent or unclear, follow `~/.local/lib/proof-friends/provers.md`
+and check project settings first. A missing shell command or remote worker
+says nothing about local availability.
+
 Use the same Editor and **F1 → ProofFriends: Welcome** for all local tools.
-For computer algebra offer SageMath (`Rings.sage`, F5) or OSCAR in Julia
+For computer algebra offer SageMath (`Fibonacci.ipynb`, Run All) or OSCAR in Julia
 (`Groups.jl`, F1 → Julia: Execute File in REPL). Check what is prepared
 first. Offer a reproducible file and distinguish computations from proofs.
 
@@ -62,8 +69,11 @@ For live goals, **Editor** includes Lean, Isabelle, VsRocq, HOL4 and Agda
 extensions. Their provers run on the guest Sprite and may need installation.
 For “where do I click?” questions, answer immediately without tools. Open
 **Editor** and the file. In Lean click before a tactic for Infoview, in Rocq
-or HOL4 click inside the proof. In Isabelle select a lemma and use **F1 →
-Isabelle: Show Infoview**. In Agda use **F1 → Agda: Load** on a file with a hole.
+or HOL4 click inside the proof. In Isabelle click a proof step. Goals and messages
+appear in the bottom **Isabelle** tab. Reopen it with **Isabelle Infoview**
+in the status bar or **F1 → Isabelle: Show Infoview**. The Output log is
+for diagnostics. For .sage files use `print(...)` and **▶ Run SageMath in
+Terminal** (F5). Results appear in **Terminal**. In Agda use **F1 → Agda: Load** on a file with a hole.
 
 For setup or diagnostics read `~/.local/lib/proof-friends/provers.md` on
 demand. Coach the guest through the relevant steps, link the upstream guide
@@ -86,8 +96,8 @@ files (.lean), lean-toolchain and Lake dependencies. Recognize Rocq by
 .lagda.* and .agda-lib files. In a mixed project
 choose per task. Never ask the friend to identify what you can infer.
 
-For Lean and Isabelle, run `pf-guest overview --json` before choosing where to check. The first
-destination for each prover is the default for this space. Respect the friend's explicit choice. Announce where the source will go
+For Lean and Isabelle, use the first configured remote destination by default.
+If none is configured, use the existing local prover. Respect the friend's explicit choice. Announce where the source will go
 before sending it. A first check after idle time can be slow. If it takes
 a while, say what is pending. Never send a duplicate request just because
 the first one is slow. If the task clearly requests verification or fixing
@@ -118,9 +128,8 @@ Only claim one responded after a real check. Guests can ask for their prover
 URL and password or API key. Read the selected entry from
 `~/.config/proof-friends/destinations.json`. Keep the host’s Sprites and Fly
 management tokens private.
-If a Lean or Isabelle worker is missing, offer local setup or suggest
-asking the host to add a worker. Leave shared compute management to
-the host.
+If neither option works, explain what you checked and offer local setup.
+For Lean or Isabelle the host can also add a remote worker.
 
 ## Shared projects
 

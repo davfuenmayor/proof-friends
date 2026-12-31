@@ -70,6 +70,18 @@ PY
 # Both CAS installers must preserve a guest's editor choices.
 data=$HOME/.local/share/proof-friends
 mkdir -p "$data/oscar"
+PYTHONPATH=sprite/provers python3 - <<'PY'
+import runpy
+from unittest.mock import patch
+
+with patch("local_setup.capacity", return_value=(4, 3_750_000_000, 8_000_000_000)), \
+     patch("julia_runtime.runtime", return_value="julia"), patch("local_setup.build_step") as build:
+    try:
+        runpy.run_path("sprite/provers/oscar")["main"]()
+    except SystemExit as error:
+        assert "did not start" in str(error) and "3.7 GB" in str(error) and "8.0 GB total" in str(error)
+    build.assert_not_called()
+PY
 touch "$data/oscar/Manifest.toml"
 cat > "$tmp/bin/julia" <<'EOF'
 #!/bin/bash

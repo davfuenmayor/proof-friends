@@ -57,9 +57,14 @@ async function check(browser, role, width = 375) {
   })
   await page.goto('https://pf.example/')
   await page.waitForSelector('#welcome')
-  assert.match(await page.innerText('.capabilities'), /Lean, Isabelle, Rocq, HOL4 and Agda/)
+  assert.deepEqual(await page.locator('.capabilities dt').evaluateAll(labels =>
+    labels.map(label => label.firstChild.textContent)), [
+    'Lean 4', 'Isabelle', 'Rocq', 'HOL4', 'Agda', 'SageMath', 'OSCAR',
+    'Clingo', 'egglog', 'SWI-Prolog', 'Rudof', 'Isabelle'
+  ])
   assert.match(await page.innerText('.capabilities'), /BYOM.*Bring Your Own Machine/s)
   assert.equal(await page.locator('.capabilities a[href$="_elixir"]').count(), 5)
+  assert.equal(await page.locator('.capabilities dd a[href$=".livemd"]').count(), 5)
   await page.locator('#welcome img').evaluate(image => image.decode())
   await page.getByText(role === 'guest' ? 'Welcome, Ada!' : 'Welcome, Katherine!').waitFor()
   if (role === 'guest') assert.match(await page.innerText('#welcome'), /Katherine.*math-friends.*Isabelle and Lean/s)
@@ -72,8 +77,8 @@ async function check(browser, role, width = 375) {
     assert(await page.isVisible('#isabelle-lesson'))
     assert.equal(await page.locator('#shared-files-list li').count(), 0)
     const examples = page.locator('#math-tools details')
-    assert.equal(await examples.count(), 8)
-    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 6)
+    assert.equal(await examples.count(), 9)
+    assert.equal(await page.locator('#math-tools details a[target="_blank"]').count(), 7)
     for (const example of await examples.all()) {
       await example.locator('summary').tap()
       await example.getByRole('button', { name: 'Copy question' }).tap()

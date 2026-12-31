@@ -49,7 +49,7 @@ def main():
         subprocess.run([binary, "process_theories", "-D", tmp, "-l", "HOL", "Example"],
                        check=True, timeout=180)
     configure(KEY, existing, str(root))
-    stage("Proof checked. Reload Editor and run Isabelle: Show Infoview on a lemma.")
+    stage("Proof checked. Reload Editor, click a proof step and check the Isabelle tab below.")
 
 
 if __name__ == "__main__":

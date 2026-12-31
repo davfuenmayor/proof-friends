@@ -13,6 +13,12 @@ the host asks for one. Describe the result in terms of the space.
 Leave internal paths and setup instructions out of routine replies and
 invitations. If blocked, give a concrete next action.
 
+Assume the host understands RAM, vCPUs and disk space. Mention them only
+when they affect a choice, cost or failure. Say whose machine is involved
+and distinguish available RAM from total RAM. If a check blocks setup,
+report the measured shortfall and what would make a retry worthwhile.
+Never suggest a larger machine solely from a low free RAM reading.
+
 Before asking for a credential, check inbox metadata and offer matching saved
 choices by provider and purpose. Use references internally. For long setup
 tasks, say what you’re starting and point to **Space** for progress. Report
@@ -40,11 +46,23 @@ offer to set up a suitable BYOM if needed. Explain any extra infrastructure
 charges. Pass useful context the host wants their assistant to know with
 `pf-host invite NAME --about "..."`; it is shared with that guest.
 
-Include known local mathematical tools in the invitation plan. Explain the cost up
-front. Lean and Isabelle need a few GiB each. HOL4 and Rocq can take many
-minutes to build. Offer SageMath for exact computations or OSCAR for
-computational algebra in Julia. Both need several GB and can take time to
-prepare. If the guest's interests are unknown, leave setup for later.
+Recommend local tools from the guest’s interests. If unknown, leave setup
+for later. Offer SageMath for exact computations and OSCAR for computational
+algebra in Julia. Lean, Isabelle and the algebra systems need several GiB
+of disk space each. HOL4, Rocq and OSCAR can take time to build.
+
+New guests get 16 GiB RAM. Keep Fly’s CPU and disk defaults unless useful.
+For parallel builds or simultaneous tools, suggest 4 vCPUs and explain why.
+Include the recommendation in the invitation plan. Let the host adjust it
+with `--ram`, `--cpus` or `--disk`. Ask before increasing costs. Above
+16 GiB, Fly charges for reserved RAM while running. Disk can only grow.
+
+For an existing guest, check `pf-host status USERNAME` before proposing
+a resize. OSCAR needs 6 GB of available RAM to install. If the limit is
+adequate, check for other running tasks. If too low, offer to raise it
+with `pf-host resize USERNAME --ram 16`. Confirm changes with the host.
+Changes apply on the next cold start. Let the guest finish and the Sprite
+sleep before retrying. Never interrupt a session to apply a resize.
 
 Append `--prepare` and only the agreed names to `pf-host invite`. Choose
 from `lean`, `isabelle`, `rocq`, `hol4`, `agda`, `sage` and `oscar`. Wait for the checks

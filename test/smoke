@@ -19,7 +19,7 @@ if [[ ${1:-} == --workspace ]]; then
   git ls-remote --exit-code "$(cat "$config/share")" refs/heads/main >/dev/null
   echo "Shared repository readable."
   shift 2
-  actual=$(pf-guest overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[] | $engine + "/" + .' | LC_ALL=C sort)
+  actual=$(pf-guest overview --json | jq -r 'to_entries[] | .key as $engine | .value.destinations[]? | $engine + "/" + .' | LC_ALL=C sort)
   [[ $actual == "$(printf '%s\n' "$@")" ]] || { echo "Guest destinations differ. Run pf-host start to sync." >&2; exit 1; }
   if (( $# == 0 )); then echo "No active proof destinations. Proof checks skipped."; exit 0; fi
 fi

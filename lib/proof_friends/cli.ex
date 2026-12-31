@@ -86,11 +86,15 @@ defmodule ProofFriends.CLI do
         {engine, ProofFriends.Connections.overview(engine, state, entries)}
       end)
 
+    local = ProofFriends.Local.paths()
+
     if json? do
-      IO.puts(JSON.encode!(rows))
+      IO.puts(JSON.encode!(Map.put(rows, :local, local)))
     else
+      for {tool, paths} <- local, do: IO.puts("Local #{tool}: #{Enum.join(paths, ", ")}")
+
       for {engine, row} <- rows do
-        IO.puts("#{engine}: #{row.connection}")
+        IO.puts("Remote #{engine}: #{row.connection}")
       end
     end
 

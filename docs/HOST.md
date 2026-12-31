@@ -27,9 +27,14 @@ provider. Try this in chat, replacing Ada with your name.
 3. Ask the host assistant to invite your friends. Send each person only
    their own invitation. It includes their password.
 
+For a guest who uses several tools, ask for a [resource recommendation](#guest-resources)
+when inviting them. For example, *“Chris uses Isabelle and OSCAR. Suggest RAM
+and CPU limits before creating the workspace.”*
+
 ### Add a prover
 
-Guests can set up Lean, Isabelle, Rocq, HOL4 or Agda in their editor.
+Guests can set up Lean, Isabelle, Rocq, HOL4 and Agda in Editor,
+plus SageMath and OSCAR for computer algebra.
 Tell the host assistant which ones to prepare before you send the invitation.
 Guests can add others later. Allow a few GiB for Lean or Isabelle and
 extra time for the Isabelle download and the HOL4 and Rocq builds.
@@ -141,6 +146,9 @@ sending proofs. Reuse resources whose ownership matches the manifest.
 | --- | --- |
 | Invite using the shared key, or personal sign-in if none | `pf-host invite "Ada Lovelace"` |
 | Invite and prepare the guest’s preferred tools | `pf-host invite Chris --prepare lean agda` |
+| Choose resources for a new guest | `pf-host invite Ada --prepare isabelle oscar --ram 16 --cpus 4` |
+| Check configured limits without waking a guest | `pf-host status ada` |
+| Change only the RAM limit | `pf-host resize ada --ram 16` |
 | Give a guest’s assistant context the host wants to share | `pf-host invite "Ada" --about "Interested in number theory"` |
 | Use a dedicated key or require personal sign-in at invitation | `pf-host invite Chris --key FILE` or `pf-host invite Chris --personal` |
 | Prepare local tools after inviting a guest | `pf-host prepare USERNAME lean hol4` |
@@ -158,12 +166,28 @@ the shared repository automatically on the first invitation.
 Expect each prover to accept a valid proof, reject a false one and flag
 an unfinished one. Without a worker, proof checks are skipped.
 
+### Guest resources
+
+Tell the host assistant what your guest works on. It can suggest tools
+and resources in the same conversation. New guests get a **16 GiB RAM
+limit** and Fly’s default CPU and disk limits. For concurrent builds,
+consider 4 vCPUs. The host Sprite and remote provers are sized separately.
+
+Use `--ram` (GiB), `--cpus` (vCPUs) and `--disk` (GiB) with `invite` or
+`resize`. Omitted limits stay unchanged on resize. Disk can only grow.
+[Fly applies changes at the next cold start](https://docs.fly.io/flyctl/cmd/fly_sprites_config_update).
+Active sessions continue. Let the Sprite sleep before trying the new limits.
+[Fly bills RAM by usage up to 16 GiB](https://fly.io/blog/sprites-2/).
+Above that, it bills reserved RAM while the Sprite runs.
+
+### Preparing local tools
+
 Choose from `lean`, `isabelle`, `rocq`, `hol4`, `agda`, `sage` and `oscar`.
-SageMath and OSCAR need several GB each. Prepare them ahead of time for
-guests who use them, for example `pf-host invite Ada --prepare oscar sage`.
-If setup fails, the invitation stays valid.
-Retry only the failed tool with the guest’s
-login, for example `pf-host prepare chris lean`.
+SageMath and OSCAR each need several GB of disk space. [OSCAR](https://www.oscar-system.org/install/)
+also needs 6 GB of **available RAM** to install. A configured limit is
+not a reading of free RAM. If the limit is adequate, let other heavy tasks
+finish. An installation failure leaves the invitation valid. Retry only
+the affected tool with `pf-host prepare ada oscar`.
 
 Editor includes extensions for all five provers. The guest can ask chat
 to [install a tool](../sprite/provers.md) later. Editor and chat share

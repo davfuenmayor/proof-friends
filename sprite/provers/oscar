@@ -18,8 +18,11 @@ def main():
     log = DATA / "oscar-build.log"
     if not (PROJECT / "Manifest.toml").exists():
         check_space(6)
-        if capacity()[1] < 6_000_000_000:
-            sys.exit("OSCAR needs 6 GB free during installation. Free memory or ask the host for a larger guest.")
+        _, available, total = capacity()
+        if available < 6_000_000_000:
+            gb = available // 100_000_000 / 10
+            sys.exit(f"OSCAR installation did not start. The guest Sprite has {gb:.1f} GB of RAM "
+                     f"available out of {total / 1e9:.1f} GB total. Installation needs 6 GB available.")
     stage(f"Preparing OSCAR and precompiling Julia packages. This can take several minutes. See {log}")
     build_step(log, *julia, "-e", """
         using Pkg

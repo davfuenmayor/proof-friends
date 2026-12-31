@@ -46,6 +46,20 @@ with tempfile.TemporaryDirectory() as tmp:
     cli.write_text(cli.read_text().replace('Path("/workspace/downloads")', 'Path("' + str(downloads) + '")'))
     script(base / "fly", r"""
 cd "$STATE"
+set_limits() {
+    local row=$1.row
+    shift
+    while (( $# )); do
+      case $1 in
+        --max-ram-gb|--max-cpus|--max-disk-gb)
+          key=${1#--}
+          jq --arg key "${key//-/_}" --argjson n "$2" '.resources[$key]=$n' "$row" > next
+          mv next "$row"
+          shift ;;
+      esac
+      shift
+    done
+}
 case $2 in
  list)
     case ${SPRITE_TOKEN:-} in
@@ -60,7 +74,16 @@ case $2 in
     [[ ! -e $3.row ]]
     echo "Creating sprite $3 in organization of the SPRITE_TOKEN token..." >&2
     echo "Fly diagnostic for $3" >&2
-    jq -n --arg name "$3" --arg owner "$5" '{id:$name,name:$name,labels:[$owner],status:"suspended"}' > "$3.row" ;;
+    jq -n --arg name "$3" --arg owner "$5" '{id:$name,name:$name,labels:[$owner],status:"suspended"}' > "$3.row"
+    set_limits "$3" "${@:4}" ;;
+ config)
+    if [[ $3 == update ]]; then
+      echo "$*" >> resizes
+      [[ ! -e ignore-resize ]] && set_limits "$4" "${@:5}"
+      exit 0
+    fi
+    [[ $4 == --json ]]
+    jq '{sprite:.name, resources:.resources}' "$3.row" ;;
  info) cat "$4.row" ;;
  destroy) [[ ! -e deleting ]] && unlink "$4.row" ;;
  exec)
@@ -262,9 +285,13 @@ esac
     assert "nobody" not in pf("status")
     (base / "pause").touch()
     pf("test", "nobody", fail=True)
+    assert "resources" not in json.loads((base / "lab.row").read_text())
+    pf("resize", "nobody", "--ram", "16", fail=True)
+    pf("invite", "Nobody", "--ram", "0", fail=True)
     pf("invite", "Gottlob Frege", fail=True)
     pf("test", "gottlobf", fail=True)
     pf("prepare", "gottlobf", "hol4", fail=True)
+    pf("resize", "gottlobf", "--ram", "12", fail=True)
     assert "invitation unfinished" in pf("status")
     pf("start")
     assert not (downloads / "gottlobf.txt").exists()
@@ -272,19 +299,37 @@ esac
     invitation = pf("invite", "Gottlob Frege", "--prepare", "lean", "isabelle")
     assert invitation.endswith("lab-gottlobf lean\nlab-gottlobf isabelle\n")
     assert "backup" not in invitation.lower()
+    assert "16 GiB RAM" in pf("status", "gottlobf")
     entries = json.loads((base / "lab-gottlobf.destinations").read_text())
     assert {e["engine"]: e["version"] for e in entries} == {"lean": "4.26.0", "isabelle": "Isabelle2026"}
     assert (base / "grants").exists()
     assert "git://projects--lab.sprite.internal:9418/projects.git" in (base / "published").read_text()
     assert "unfinished" not in pf("status")
     (base / "fail-lean").touch()
-    pf("invite", "Ada", "--personal", "--about", "Loves number theory", "--prepare", "lean", fail=True)
+    pf("invite", "Ada", "--personal", "--about", "Loves number theory", "--prepare", "lean",
+       "--ram", "8", "--cpus", "4", "--disk", "40", fail=True)
     (base / "fail-lean").unlink()
     assert (downloads / "ada.txt").exists()
+    assert "8 GiB RAM, 4 vCPUs, 40 GiB disk" in pf("status", "ada")
+    pf("resize", "ada", fail=True)
+    pf("resize", "ada", "--cpus", "-1", fail=True)
+    pf("resize", "ada", "--disk", "30", fail=True)
+    pf("invite", "Ada", "--ram", "12", fail=True)
+    assert not (base / "resizes").exists()
+    assert "next cold start" in pf("resize", "ada", "--ram", "16")
+    assert "already configured" in pf("resize", "ada", "--ram", "16")
+    assert (base / "resizes").read_text().splitlines() == ["sprites config update lab-ada --max-ram-gb 16"]
+    assert "16 GiB RAM, 4 vCPUs, 40 GiB disk" in pf("status", "ada")
+    (base / "ignore-resize").touch()
+    pf("resize", "ada", "--cpus", "2", fail=True)
+    (base / "ignore-resize").unlink()
+    pf("resize", "ada", "--cpus", "2", "--disk", "50")
+    assert "16 GiB RAM, 2 vCPUs, 50 GiB disk" in pf("status", "ada")
     assert pf("prepare", "ada", "lean").strip() == "lab-ada lean"
     pf("invite", "Ada", "--personal")
     manifest = json.loads((state / "space/manifest.json").read_text())
     assert manifest["sprites"]["guest-ada"]["name"] == "lab-ada"
+    assert "16 GiB RAM, 2 vCPUs, 50 GiB disk" in pf("status", "ada")
     env["XDG_CONFIG_HOME"] = tmp
     pf("update", "unknown", fail=True)
     (base / "pause").touch()

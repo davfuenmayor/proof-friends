@@ -66,7 +66,9 @@ def build_step(log, *cmd, **kwargs):
 
 def capacity():
     cpus = len(os.sched_getaffinity(0))
-    memory = int(Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()[0]) * 1024
+    info = Path("/proc/meminfo").read_text()
+    total = int(info.split("MemTotal:")[1].split()[0]) * 1024
+    memory = int(info.split("MemAvailable:")[1].split()[0]) * 1024
     group = Path("/sys/fs/cgroup")
     if (group / "cpu.max").exists():
         quota, period = (group / "cpu.max").read_text().split()
@@ -75,17 +77,19 @@ def capacity():
     if (group / "memory.max").exists():
         limit = (group / "memory.max").read_text().strip()
         if limit != "max":
+            total = min(total, int(limit))
             memory = min(memory, int(limit) - int((group / "memory.current").read_text()))
-    return cpus, memory
+    return cpus, max(0, memory), total
 
 
 def check_space(gb):
-    if shutil.disk_usage(DATA).free < gb * 10**9:
-        stage(f"Less than {gb} GB free. Installation may run out of disk space.")
+    free = shutil.disk_usage(DATA).free
+    if free < gb * 10**9:
+        stage(f"{free / 1e9:.1f} GB of disk space available. Allow about {gb} GB for installation.")
 
 
 def workers():
-    cpus, memory = capacity()
+    cpus, memory, _ = capacity()
     return max(1, min(4, cpus, memory // (1024 ** 3)))
 
 

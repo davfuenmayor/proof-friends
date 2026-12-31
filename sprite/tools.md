@@ -139,7 +139,7 @@ the theorems it describes.
 ## Isabelle · formal proof checks
 
 Use the existing `pf-guest` client for [Isabelle](https://github.com/davfuenmayor/isabelle_elixir/blob/main/livebooks/byom/Remote.livemd).
-Check `pf-guest overview --json` first. If configured, save this as
+Check `pf-guest overview --json` first. If a remote Isabelle worker is configured, save this as
 `Identity.thy` in a fresh directory and run `pf-guest isabelle check Identity.thy --json`.
 This contacts the selected worker and may wake it.
 

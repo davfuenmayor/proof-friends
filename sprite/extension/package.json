@@ -2,7 +2,7 @@
   "name": "guide",
   "publisher": "prooffriends",
   "displayName": "ProofFriends",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -39,8 +39,8 @@
           },
           {
             "id": "lean",
-            "title": "Lean",
-            "description": "Place the cursor before a tactic to see the goal in Lean Infoview. In the example, try simp.\n\n[Open Double.lean](command:prooffriends.Double.lean)\n[Learning Lean](https://lean-lang.org/learn/)",
+            "title": "Lean · Cantor’s diagonal argument",
+            "description": "Can a type index all its own subsets? In Lean Infoview, inspect the goal before the final exact. Which subset defeats the proposed enumeration?\n\n[Open Diagonal.lean](command:prooffriends.Diagonal.lean)\n[Learning Lean](https://lean-lang.org/learn/)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -48,8 +48,8 @@
           },
           {
             "id": "isabelle",
-            "title": "Isabelle",
-            "description": "In a .thy file, click the lemma, press F1 and run Isabelle: Show Infoview.\n\n[Open Double.thy](command:prooffriends.Double.thy)\n[Isabelle documentation](https://isabelle.in.tum.de/documentation.html)",
+            "title": "Isabelle · Least fixed points",
+            "description": "Intersect every set closed under a monotone map. Why is the intersection a fixed point? Click a proof step. The Isabelle tab below shows its goals and messages. Click Isabelle Infoview in the status bar to reopen it. Look for the two uses of monotonicity.\n\n[Open FixedPoint.thy](command:prooffriends.FixedPoint.thy)\n[Isabelle documentation](https://isabelle.in.tum.de/documentation.html)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -57,8 +57,8 @@
           },
           {
             "id": "rocq",
-            "title": "Rocq",
-            "description": "Move into the proof to see the goal in VsRocq. In the example, stop just before apply.\n\n[Open Double.v](command:prooffriends.Double.v)\n[VsRocq guide](https://github.com/rocq-prover/vsrocq)",
+            "title": "Rocq · Counting leaves",
+            "description": "Why does every full binary tree have one more leaf than branch nodes? In VsRocq, stop before lia to inspect the two induction hypotheses. What if nodes could have just one child?\n\n[Open Trees.v](command:prooffriends.Trees.v)\n[VsRocq guide](https://github.com/rocq-prover/vsrocq)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -66,8 +66,8 @@
           },
           {
             "id": "hol4",
-            "title": "HOL4",
-            "description": "Open a file ending in Script.sml and click inside a proof. If the goals are hidden, press F1 and run HOL: Toggle HOL Goals pane.\n\n[Open DoubleScript.sml](command:prooffriends.DoubleScript.sml)\n[HOL4 editor guide](https://github.com/HOL-Theorem-Prover/hol4-vscode)",
+            "title": "HOL4 · Intersecting classes",
+            "description": "If two equivalence classes meet, they coincide. Click inside the proof and use F1 → HOL: Toggle HOL Goals pane. Which equivalence axiom is missing from the hypotheses?\n\n[Open ClassesScript.sml](command:prooffriends.ClassesScript.sml)\n[HOL4 editor guide](https://github.com/HOL-Theorem-Prover/hol4-vscode)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -75,8 +75,8 @@
           },
           {
             "id": "agda",
-            "title": "Agda",
-            "description": "Press F1 and run Agda: Load. In the example, look for Nat in All Goals. Replace ? with x and load again.\n\n[Open Identity.agda](command:prooffriends.Identity.agda)\n[Agda editor guide](https://github.com/banacorn/agda-mode-vscode)",
+            "title": "Agda · Excluded middle",
+            "description": "Can you refute excluded middle constructively? Run F1 → Agda: Load. Replace refute (left p) with ? and reload to inspect the missing proof. Undo the edit to restore the solution.\n\n[Open ExcludedMiddle.agda](command:prooffriends.ExcludedMiddle.agda)\n[Agda editor guide](https://github.com/banacorn/agda-mode-vscode)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -84,8 +84,8 @@
           },
           {
             "id": "oscar",
-            "title": "OSCAR in Julia",
-            "description": "Open the example and click ▶ or use F1 → Julia: Execute File in REPL. The Julia terminal shows 24, the order of the symmetric group on four letters. Change 4 to 5 and run again to get 120.\n\n[Open Groups.jl](command:prooffriends.Groups.jl)\n[OSCAR documentation](https://docs.oscar-system.org/stable/)",
+            "title": "OSCAR · Quartics and quintics",
+            "description": "Run F1 → Julia: Execute File in REPL. Compare the derived series of S₄ and S₅. Why does one stop at a nontrivial group? Try alternating_group in place of symmetric_group.\n\n[Open Groups.jl](command:prooffriends.Groups.jl)\n[OSCAR documentation](https://docs.oscar-system.org/stable/)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"
@@ -93,8 +93,8 @@
           },
           {
             "id": "sage",
-            "title": "SageMath",
-            "description": "Open the example and click ▶ or press F5. Look for the exact sum 10/21 in the terminal. Each run starts fresh. To keep variables between calculations, type sage in a terminal.\n\n[Open Rings.sage](command:prooffriends.Rings.sage)\n[SageMath tutorial](https://doc.sagemath.org/html/en/tutorial/)",
+            "title": "SageMath · Fibonacci periods",
+            "description": "Explore matrix orbits and polynomial factorization over finite fields. Why is 5 exceptional? Choose Select Kernel → Jupyter Kernel → SageMath (ProofFriends), then Run All. Change the prime and rerun.\n\nFor a .sage file, use print(...) for results and click ▶ Run SageMath in Terminal or press F5.\n\n[Open Fibonacci.ipynb](command:prooffriends.Fibonacci.ipynb)\n[SageMath tutorial](https://doc.sagemath.org/html/en/tutorial/)",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"

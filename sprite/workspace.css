@@ -199,15 +199,31 @@ iframe {
 }
 #welcome button { margin: 0.4rem 0.15rem; }
 .capabilities {
-  max-width: 64ch;
+  max-width: 76ch;
   margin: 1.25rem auto;
-  border-top: 1px solid #e6daf7;
   text-align: left;
 }
-.capabilities h2 { font-size: 1.1rem; margin: 1rem 0 0; }
-.capabilities ul { padding-left: 1.2rem; margin: 0.6rem 0; }
-.capabilities li { margin-bottom: 0.4rem; }
+.capabilities h2 {
+  font-size: 1.15rem;
+  margin: 1.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid #e6daf7;
+}
+.capabilities dl {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.9rem 1rem;
+}
+.capabilities dt { font-weight: 650; }
+.capabilities dd { margin: 0; }
 .capabilities a { color: #563b82; }
+.capabilities dt a { display: block; font-size: 0.9rem; font-weight: 400; }
+.capabilities dd a { display: inline-block; }
+@media (max-width: 36rem) {
+  .capabilities dl { display: block; }
+  .capabilities dt { margin: 0.9rem 0 0.15rem; }
+  .capabilities dt a { display: inline-block; margin-left: 0.65rem; }
+}
 #math-tools details { border-bottom: 1px solid #e6daf7; padding: 0.25rem 0; }
 #math-tools summary {
   padding: 0.65rem 0;

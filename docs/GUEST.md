@@ -71,7 +71,7 @@ To see goals in your own file, follow the steps for your prover.
 | Prover | In Editor |
 | --- | --- |
 | [Lean](https://lean-lang.org/install/) | Put the cursor before a tactic to see the goal in Infoview. |
-| [Isabelle](https://github.com/real-yfprojects/vscode-isabelle) | Put the cursor on a lemma and run **Isabelle: Show Infoview**. |
+| [Isabelle](https://github.com/real-yfprojects/vscode-isabelle) | Click a proof step. The **Isabelle** tab below shows goals and messages. Click **Isabelle Infoview** in the status bar to reopen it. |
 | [Rocq](https://github.com/rocq-prover/vsrocq) | Move into the proof body to see the current goal. |
 | [HOL4](https://github.com/HOL-Theorem-Prover/hol4-vscode) | Click inside a proof in a `*Script.sml` file to see the Goals pane. |
 | [Agda](https://github.com/banacorn/agda-mode-vscode) | Run **Agda: Load** in a file with a hole. |
@@ -80,12 +80,17 @@ For computer algebra, open an example from the same welcome guide.
 
 | Tool | In Editor |
 | --- | --- |
-| [SageMath](https://doc.sagemath.org/html/en/tutorial/) | Open `Rings.sage` and press **F5**. Each run starts fresh. Type `sage` in Terminal for a persistent session. |
-| [OSCAR](https://docs.oscar-system.org/stable/) | Open `Groups.jl`, press **F1** and choose **Julia: Execute File in REPL**. Change 4 to 5 and run again. The result changes from 24 to 120. |
+| [SageMath](https://doc.sagemath.org/html/en/tutorial/) | Open `Fibonacci.ipynb` and compare Fibonacci periods modulo 3, 5 and 11. Choose the kernel below and click **Run All**. |
+| [OSCAR](https://docs.oscar-system.org/stable/) | Open `Groups.jl`, press **F1** and choose **Julia: Execute File in REPL**. Compare the derived series of S₄ and S₅. |
 
 Elixir, Python and Julia are already available. If a tool is missing, ask
 your assistant to prepare it and reload Editor. A first installation can
 take several minutes.
+
+For a **.sage** file, click **▶ Run SageMath in Terminal** in the status bar
+or press **F5**. The **Terminal** panel opens automatically. Use
+`print(factor(2^64 - 1))` to see a result. In a notebook, results appear
+directly below each cell.
 
 For a notebook, open an `.ipynb` in Editor and click **Select Kernel**.
 

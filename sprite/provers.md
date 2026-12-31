@@ -9,9 +9,16 @@ the editor's live session or verify a multi-file build in one request.
 
 ## Before installing
 
-1. Inspect project pins, existing binaries and `code-server --list-extensions --show-versions`.
-   Check disk and memory. Reuse compatible installations.
-2. For Lean or Isabelle, read `pf-guest overview --json`. Match the selected
+1. Run `pf-guest overview --json` from the project. Check `local` against
+   project pins. Verify the selected executable directly. For example, run
+   the reported Isabelle path with `version`. Elan may only be a launcher.
+   For OSCAR use the reported Julia with `--project=DIR -e 'import Oscar'`
+   for the relevant `oscar_projects` entry. If discovery is inconclusive,
+   check the project's .vscode/settings.json, the relevant setting in
+   ~/.local/share/code-server/{User,Machine}/settings.json and project
+   environments. Report uncertainty if you cannot verify a setup.
+   Check disk and memory before installing.
+2. For Lean or Isabelle, match the selected
    destination's `versions` entry exactly. It's host-supplied. If absent,
    confirm the release with the host before claiming parity. If project and
    worker disagree, preserve the project and suggest a compatible worker
@@ -50,7 +57,7 @@ Run `~/.local/lib/proof-friends/provers/isabelle`. It reuses `isabelle.home`
 or an installation on PATH. The default [Isabelle2026](https://isabelle.in.tum.de/)
 download is 1.4 GB. It checks a HOL proof before setting the editor path.
 Check ROOT and session dependencies separately. In a theory importing Main,
-run **Isabelle: Show Infoview** on the lemma. See the [extension guide](https://github.com/real-yfprojects/vscode-isabelle).
+click a proof step and check the **Isabelle** tab below. Reopen it via **F1 → Isabelle: Show Infoview**. See the [extension guide](https://github.com/real-yfprojects/vscode-isabelle).
 
 ## Rocq
 
@@ -102,15 +109,16 @@ then use the prepared environment directly. Both installations need several
 GB. Give the guest the file and computed result. These tools run locally.
 
 - [SageMath](https://doc.sagemath.org/html/en/tutorial/) uses
-  `~/.local/lib/proof-friends/provers/sage`. Open **Rings.sage** and press
-  **F5**. Check for 10/21. In a terminal run `sage -c 'load("Rings.sage")'`
-  from the example directory or use `sage` interactively. Keep the private
-  Sage Python environment separate from ordinary Python projects. For
-  notebooks use the SageMath (ProofFriends) Jupyter kernel. Set the
-  notebook language to `sagemath` so cells use the Editor language ID.
+  `~/.local/lib/proof-friends/provers/sage`. Open **Fibonacci.ipynb** with
+  the SageMath (ProofFriends) Jupyter kernel and choose **Run All**.
+  Expect periods 8, 20 and 10 modulo 3, 5 and 11 respectively. Use
+  `sagemath` as the notebook language. For standalone `.sage` files use
+  **F5** to see printed results in **Terminal**, or `sage -c 'load("file.sage")'`. Keep the Sage environment
+  separate from ordinary Python projects.
 - [OSCAR](https://docs.oscar-system.org/stable/) uses
   `~/.local/lib/proof-friends/provers/oscar`. Run **Groups.jl** with
-  **Julia: Execute File in REPL**. Expect 24. From its folder run
+  **Julia: Execute File in REPL**. Expect orders 24 → 12 → 4 → 1 for S₄
+  and 120 → 60 for S₅. From its folder run
   `julia --project="$HOME/.local/share/proof-friends/oscar" Groups.jl`.
   Check `Base.active_project()` if imports fail. Respect an existing Julia
   project. Use **Julia: Change Current Environment** for the example.
