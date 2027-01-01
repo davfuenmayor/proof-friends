@@ -4,7 +4,7 @@ Use a tool when it answers a concrete question. Explain the search space,
 assumptions and result in the guest’s terms. Save a reproducible script with
 the guest’s work when useful. Cite the input and any limits in your answer.
 
-For the first four tools, run **one block per script** with `elixir experiment.exs`
+For the direct library examples, run **one block per script** with `elixir experiment.exs`
 on the guest Sprite. `Mix.install` downloads and caches dependencies on first use.
 Use a fresh directory outside any Mix project. Keep solver runs bounded. A setup failure or timeout
 says nothing about the mathematics.
@@ -34,11 +34,12 @@ Use the direct library examples below for finer control.
 
 ## Guided investigations
 
-The two questions in **Explore** refer to the pairs
-below in `~/.local/lib/proof-friends/examples/investigations/`. Copy the
+The two investigations in **Explore** have companion scripts and theories
+in `~/.local/lib/proof-friends/examples/investigations/`. Copy the
 requested pair into a fresh workspace folder. Run its script, explain the
 result, then check the corresponding theory with `pf-guest` if requested
-and configured. If no Isabelle worker is available, label the proof unchecked.
+and configured. Otherwise use the local Isabelle installation if available.
+Label the proof unchecked until a prover accepts it.
 
 - **Involutions** uses `involutions.exs` and `Involutions.thy`. Clingo
   enumerates three-point cases. Egglog applies the undo law to a hypothetical

@@ -21,7 +21,8 @@ Each guest has a private workspace.
 Open the link in your invitation, sign in with the username and password
 provided, and choose **Open chat**. Tell your assistant what you'd like to do.
 
-You can import files, use the terminal, edit projects and run notebooks.
+Open **Explore** to try logic experiments in Livebook or work with SageMath
+and OSCAR in Editor. Use **Files** to import and share your work.
 If needed, connect your own AI provider in chat.
 
 [**Guest guide**](docs/GUEST.md) · [Examples](examples/README.md)

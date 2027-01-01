@@ -79,7 +79,7 @@ defmodule ProofFriends.CLI do
     IO.puts("#{location}: #{severity}: #{message}")
   end
 
-  # Only disclose known labels. Opening chat must never wake a worker.
+  # Report local paths and remote labels without contacting workers.
   defp overview(entries, json?) do
     rows =
       Map.new(ProofFriends.status(), fn {engine, state} ->

@@ -507,11 +507,7 @@ class Upload(BaseHTTPRequestHandler):
             return self.send_error(409)
         except OSError:
             return self.send_error(500)
-        body = json.dumps(name).encode()
-        self.send_response(201)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(body)
+        self.reply(name, 201)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,13 @@ async function check(browser, role, width = 375) {
       { engine: 'lean', version: '4.26.0', provider: 'hetzner' }],
     sharing: { state: 'not_synced' }
   }
-  const uploads = []
+  async function importFiles() {
+    await page.tap('#list-files')
+    await page.setInputFiles('#files', ['Example.lean', 'Proof notes.thy'].map(name =>
+      ({ name, mimeType: 'text/plain', buffer: Buffer.from('proof') })))
+    await page.locator('#recent-files').getByText('Imported 2 files').waitFor()
+  }
+  const uploads = [], tokens = []
   await page.route('**/*', route => {
     const req = route.request()
     switch (new URL(req.url()).pathname) {
@@ -51,12 +57,12 @@ async function check(browser, role, width = 375) {
         return route.fulfill({ json: { published: names } })
       }
       case '/upload':
-        if (role === 'guest') {
+        if (!req.headers()['x-pf-token']) {
           const name = decodeURIComponent(req.headers()['x-pf-name'])
           uploads.push(name)
           return route.fulfill({ status: 201, json: name })
         }
-        uploads.push(req.postData())
+        tokens.push(req.postData())
         return route.fulfill({ status: 201, json: 'saved' })
       default: return route.fulfill({ json: [] })
     }
@@ -159,9 +165,8 @@ async function check(browser, role, width = 375) {
     assert.equal(await page.evaluate(() => window.copied), await group.locator('p').textContent())
     assert.equal(await chat.evaluate(() => window.draft), 'unsent')
     assert(await page.isHidden('#math-tools'))
-    await page.tap('#list-files')
-    await page.setInputFiles('#files', ['Example.lean', 'Proof notes.thy'].map(name =>
-      ({ name, mimeType: 'text/plain', buffer: Buffer.from('proof') })))
+    await importFiles()
+    assert(await page.isVisible('#share-hint'))
     await page.getByText('Share both').tap()
     await page.getByText('Share with space').tap()
     await page.getByText('Keep both', { exact: true }).tap()
@@ -249,7 +254,10 @@ async function check(browser, role, width = 375) {
   await page.fill('#value', ' token ')
   await page.tap('#credential button')
   await page.waitForSelector('#credential button:enabled')
-  assert.deepEqual(uploads, [key, key, 'token'])
+  assert.deepEqual(tokens, [key, key, 'token'])
+  await importFiles()
+  assert(await page.isHidden('#share-hint'))
+  assert.equal(await page.locator('#file-panel').getByRole('button', { name: /Share/ }).count(), 0)
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 }
 

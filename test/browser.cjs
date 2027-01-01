@@ -1,25 +1,18 @@
 // Exercise a guest browser with its configured model. This sends one model request.
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
-const { chromium, request } = require('playwright')
+const { chromium } = require('playwright')
+const { openWorkspace, notebookPaths } = require('./login.cjs')
 
 async function main() {
   const login = readFileSync(process.argv[2], 'utf8')
-  const url = login.match(/^ProofFriends chat: (https:\/\/\S+)/m)[1]
-  const username = login.match(/^Username: (\S+)/m)[1]
-  const password = login.match(/^Password: (\S+)/m)[1]
-  const anonymous = await request.newContext({ baseURL: url })
-  try {
-    for (const path of ['/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/workspace.zip', '/refresh-shared', '/download/uploads/sample', '/published/shared/sample', '/terminal/', '/editor/', '/notebook.html', '/pf-livebook', '/livebook/'])
-      assert.equal((await anonymous.get(path)).status(), 401, path)
-  } finally { await anonymous.dispose() }
-
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ httpCredentials: { username, password } })
-    page.setDefaultTimeout(90000)
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
-    if (await page.locator('#welcome').isVisible()) await page.locator('#begin').click()
+    const page = await openWorkspace(browser, login, { protectedPaths: [
+      '/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/files',
+      '/workspace.zip', '/refresh-shared', '/share', '/space-info', '/download/uploads/sample',
+      '/published/shared/sample', '/terminal/', '/editor/', ...notebookPaths
+    ] })
     const [editor] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /Editor/ }).click()])
     await editor.locator('.monaco-workbench').waitFor()
     await editor.close()

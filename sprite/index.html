@@ -67,8 +67,9 @@
           </section>
           <section class="help-card">
             <h3>Notebooks</h3>
-            <p>Use <strong>Livebook</strong> to run Elixir cells in your workspace.
-              Open imported notebooks from Files. For shared notebooks, browse <code>shared/</code> in Livebook.</p>
+            <p>Start a logic experiment in <strong>Explore</strong> or open a notebook
+              from <strong>Files</strong> or <strong>Space</strong>. For nested notebooks,
+              browse <code>shared/</code> in Livebook.</p>
           </section>
           <section class="help-card">
             <h3>People &amp; sharing</h3>
@@ -207,8 +208,9 @@
           <button data-close="file-panel" aria-label="Close files">×</button>
         </div>
         <p>
-          Imports are private (up to 50 MiB each). Share a copy with everyone
-          in your space or attach a file in chat for this conversation.
+          Imports are private (up to 50 MiB each). Attach a file in chat
+          to use it only in that conversation.
+          <span id="share-hint">Choose Share to give everyone in the space a copy.</span>
         </p>
         <input id="files" type="file" multiple hidden />
         <button id="import-files">Import files</button>

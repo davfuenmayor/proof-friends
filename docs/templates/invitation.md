@@ -10,7 +10,7 @@ Open your workspace in the [space] space and sign in.
 
 Just tell the assistant what you’d like to do in your own words.
 
-Please keep this email private and use non-sensitive examples during the beta. I can administer the workspace. The AI provider receives the conversation and any files the assistant shares. Proof checks send the selected file to the remote prover.
+Please keep this email private and use non-sensitive examples during the beta. I can administer the workspace. The AI provider receives the conversation and any files the assistant shares. Remote proof checks send the selected file to the prover.
 
 I’d love to hear how it goes!
 

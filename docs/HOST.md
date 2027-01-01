@@ -138,7 +138,8 @@ the guest and may wake the host. Publishing remains explicit.
 ## Host commands
 
 Run these commands **on the host**. The host agent uses `pf-host` from
-`~/proof-friends/bin`. The guest’s `pf-guest` checks proofs only. Inspect
+`~/proof-friends/bin`. Guests use `pf-guest overview` to discover local tools
+and remote destinations, and `pf-guest` to check files remotely. Inspect
 `pf-host status` before making changes. It reads provider inventory without
 sending proofs. Reuse resources whose ownership matches the manifest.
 
@@ -386,9 +387,11 @@ shellcheck sprite/{bootstrap,destinations,install,personalize,provision,service,
 
 To check the [mathematical tools guide](../sprite/tools.md), run
 `python3 test/tools.py` from the checkout. This downloads Clingo, Egglog,
-SWI-Prolog and Rudof on first use. It runs the guide’s examples and both investigations
-in temporary directories. Guest setup installs only the guide. The assistant
-loads each library on demand.
+SWI-Prolog and Rudof on first use. It runs four Elixir examples
+and both investigation scripts in temporary directories. Guest setup
+copies the guides and examples,
+including the [Loge notebooks](../examples/README.md#logic-engines).
+The notebooks fetch their dependencies on first use.
 
 To check the examples and their formal proofs on a guest with Isabelle, run
 the following from the checkout on your computer. Replace `GUEST` with
@@ -399,8 +402,8 @@ fly sprites exec -s GUEST --no-port-forward --stdin -- bash -c \
   'python3 - "$HOME/.local/lib/proof-friends/tools.md" --isabelle' < test/tools.py
 ```
 
-With Playwright and Chromium, `node test/interface.cjs` checks the mobile
-interface locally without credentials.
+With Playwright and Chromium, `node test/interface.cjs` checks both mobile
+and desktop layouts locally without credentials.
 
 For a live space, `pf-host test USERNAME` checks its guest workspace and
 configured provers. This can wake workers; it does not send a chat message.

@@ -1,25 +1,15 @@
 // Run on a disposable guest. This shuts down all that guest's Livebook sessions.
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
-const { chromium, request } = require('playwright')
+const { chromium } = require('playwright')
+const { openWorkspace, notebookPaths } = require('./login.cjs')
 
 async function main() {
   const login = readFileSync(process.argv[2], 'utf8')
-  const url = login.match(/^ProofFriends chat: (https:\/\/\S+)/m)[1]
-  const username = login.match(/^Username: (\S+)/m)[1]
-  const password = login.match(/^Password: (\S+)/m)[1]
-  const anonymous = await request.newContext({ baseURL: url })
-  try {
-    for (const path of ['/notebook.html', '/pf-livebook', '/livebook/'])
-      assert.equal((await anonymous.get(path)).status(), 401, path)
-  } finally { await anonymous.dispose() }
-
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ baseURL: url, httpCredentials: { username, password } })
+    const page = await openWorkspace(browser, login, { protectedPaths: notebookPaths })
     const state = async () => (await page.request.get('/pf-livebook')).json()
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    if (await page.isVisible('#welcome')) await page.click('#begin')
     const name = 'Test ' + Date.now() + '.livemd'
     await page.getByRole('button', { name: 'Files', exact: true }).click()
     await page.setInputFiles('#files', {

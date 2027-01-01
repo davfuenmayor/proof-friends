@@ -56,7 +56,7 @@ if (host) {
   $("begin").textContent = "Open administration chat";
   $("welcome-hint").textContent = "Tell your assistant who you’d like to invite and what they’d like to work on.";
   $("editor-hint").textContent = "Ask your assistant to prepare each guest’s tools before you send their invitation. Guests can add tools later in chat.";
-  $("editor-link").hidden = $("livebook-link").hidden = true;
+  $("editor-link").hidden = $("livebook-link").hidden = $("share-hint").hidden = true;
   $("prover-note").hidden = false;
   $("role").textContent = "Host";
   $("host-help").hidden = false;
@@ -82,14 +82,7 @@ if (host) {
       status("Question copied. Paste it into chat when ready.", 9000);
     });
     question.after(ask);
-    if (name) {
-      const book = document.createElement("a");
-      book.href = "/notebook.html#examples/logic/" + name + ".livemd";
-      book.target = "_blank";
-      book.rel = "noopener";
-      book.textContent = "Open in Livebook ↗";
-      ask.before(book, " ");
-    }
+    if (name) ask.before(notebookLink("examples/logic/" + name + ".livemd"), " ");
   }
 }
 const engines = { isabelle: "Isabelle", lean: "Lean" };
@@ -228,16 +221,24 @@ function share(names, anchor, publish = false) {
     button(publish ? "Publish" : "Share with space", () => send(publish ? "publish" : "copy")));
 }
 
-function editorLink(file, label) {
-  const folder = "/workspace/projects";
-  const uri = `vscode-remote://${location.host}${folder}/${file}`;
-  const payload = JSON.stringify([["openFile", uri]]);
+function newTab(href, label) {
   const link = document.createElement("a");
-  link.href = "/editor/?" + new URLSearchParams({ folder, payload });
+  link.href = href;
   link.target = "_blank";
   link.rel = "noopener";
   link.textContent = label;
   return link;
+}
+
+function editorLink(file, label) {
+  const folder = "/workspace/projects";
+  const uri = `vscode-remote://${location.host}${folder}/${file}`;
+  const payload = JSON.stringify([["openFile", uri]]);
+  return newTab("/editor/?" + new URLSearchParams({ folder, payload }), label);
+}
+
+function notebookLink(file) {
+  return newTab("/notebook.html#" + file, "Open in Livebook ↗");
 }
 
 function addFile(list, label, path, sharing) {
@@ -260,12 +261,7 @@ function addFile(list, label, path, sharing) {
     actions.append(link);
   }
   if (!host && !removed && path.toLowerCase().endsWith(".livemd")) {
-    const notebook = document.createElement("a");
-    notebook.href = "/notebook.html#" + file;
-    notebook.target = "_blank";
-    notebook.rel = "noopener";
-    notebook.textContent = "Open in Livebook ↗";
-    actions.append(notebook);
+    actions.append(notebookLink(file));
   }
   if (edited) item.append(removed ? " · Deleted locally" : " · Local changes");
   if (!sharing || host) download("download", "Download");
@@ -376,23 +372,24 @@ $("refresh").onclick = async () => {
   }
 };
 async function showFiles() {
-  const list = $("files-list");
+  if ($("file-panel").hidden) return;
+  const list = $("files-list"), latest = $("recent-files"), current = ++selection;
   list.replaceChildren();
+  latest.replaceChildren();
   try {
     const response = await fetch("/files", { cache: "no-store" });
     if (!response.ok) throw Error();
     const files = (await response.json()).map(path => path.slice("uploads/".length));
-    const latest = $("recent-files");
-    latest.replaceChildren();
+    if (current !== selection) return;
     const names = recent.filter(n => !n.startsWith(".") && !copies.has(n) && files.includes(n));
     if (recent.length) latest.append("Imported " + recent.length + (recent.length === 1 ? " file" : " files"));
-    if (names.length > 1)
+    if (!host && names.length > 1)
       latest.append(button(names.length === 2 ? "Share both" : "Share all " + names.length, e => share(names, e.currentTarget)));
     for (const file of files.sort((a, b) => recent.includes(b) - recent.includes(a)))
       addFile(list, file, "uploads/" + file);
     if (!files.length) list.textContent = "No files imported yet.";
   } catch {
-    list.textContent = "Could not list imported files.";
+    if (current === selection) list.textContent = "Could not list imported files.";
   }
 }
 $("list-files").onclick = () => {
@@ -506,7 +503,6 @@ $("space").onclick = async () => {
         for (const option of people.children) option.setAttribute("aria-pressed", "false");
         if (selected === name) {
           selection++;
-  document.querySelector(".share-confirm")?.remove();
           selected = null;
           preview.textContent = "";
           $("copy").hidden = $("send").hidden = true;
@@ -528,9 +524,7 @@ $("space").onclick = async () => {
         preview.replaceChildren();
         for (const part of (body || "Invitation unavailable.").split(/(https:\/\/[^\s<>]+)/g)) {
           if (part.startsWith("https://")) {
-            const link = document.createElement("a");
-            link.href = link.textContent = part;
-            link.target = "_blank";
+            const link = newTab(part, part);
             link.rel = "noopener noreferrer";
             preview.append(link);
           } else preview.append(part);
