@@ -241,11 +241,17 @@ function notebookLink(file) {
   return newTab("/notebook.html#" + file, "Open in Livebook ↗");
 }
 
+function browserFile(path) {
+  return /\.(pdf|djvu|djv|png|jpe?g|gif|webp|avif|mp3|wav|mp4|webm|ogg|epub|docx?|odt|xlsx?|pptx?)$/i.test(path);
+}
+
 function addFile(list, label, path, sharing) {
   const edited = sharing?.edited?.includes(label), removed = sharing?.removed?.includes(label);
   const item = document.createElement("li");
   const file = path.split("/").map(encodeURIComponent).join("/");
-  if (host || removed) {
+  if (!removed && browserFile(path)) {
+    item.append(newTab("/view/" + file, label));
+  } else if (host || removed || sharing) {
     item.textContent = label;
   } else {
     item.append(editorLink(file, label));
@@ -263,8 +269,9 @@ function addFile(list, label, path, sharing) {
   if (!host && !removed && path.toLowerCase().endsWith(".livemd")) {
     actions.append(notebookLink(file));
   }
+  if (!host && sharing && !removed && !browserFile(path)) actions.prepend(editorLink(file, "Open in Editor ↗"));
   if (edited) item.append(removed ? " · Deleted locally" : " · Local changes");
-  if (!sharing || host) download("download", "Download");
+  if (!removed) download("download", "Download");
   if (edited) download("published", "Download published copy");
   if (!host && !label.startsWith(".")) {
     if (!sharing) {
@@ -272,8 +279,9 @@ function addFile(list, label, path, sharing) {
       const copy = copies.get(label);
       if (copy) {
         item.append(" · Shared");
-        const view = editorLink("shared/" + encodeURIComponent(copy), "View shared copy");
-        view.title = "Open shared/" + copy + " in Editor";
+        const shared = "shared/" + encodeURIComponent(copy);
+        const view = browserFile(copy) ? newTab("/view/" + shared, "View shared copy") : editorLink(shared, "View shared copy");
+        view.title = "Open shared/" + copy;
         actions.append(view);
       }
       actions.append(button(copy ? "Share again" : "Share", e => share([label], e.currentTarget)));
@@ -330,9 +338,7 @@ async function showSpace(refreshed = false) {
     if (sharing.state === "not_synced") {
       message.textContent = "Refresh to get your first copy.";
     } else if (sharing.state === "ready") {
-      message.textContent = host ? "Published in this space."
-        : (refreshed ? "Shared files refreshed. " : "") +
-          "Open shared/ in OpenCode to browse and download files, or in Editor to edit your copy.";
+      message.textContent = (refreshed ? "Shared files refreshed. " : "") + "Published in this space.";
       for (const [name, { count, edited }] of Object.entries(sharing.folders || {})) {
         const item = document.createElement("li");
         item.textContent = `${name}/ · ${count} ${count === 1 ? "file" : "files"}`;
@@ -613,8 +619,19 @@ async function openChat() {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     if (!response?.ok) throw Error();
+    const directory = "/workspace/projects";
+    const url = new URL("/chat/", location.origin);
+    url.searchParams.set("directory", directory);
+    try {
+      const query = new URLSearchParams({ directory, parentID: "null", archived: "false", order: "desc", limit: "1" });
+      const response = await fetch("/api/session?" + query, { signal: AbortSignal.timeout(3000) });
+      if (response.ok) {
+        const session = (await response.json()).data?.[0];
+        if (session?.id) url.searchParams.set("session", session.id);
+      }
+    } catch {}
     frame.hidden = !$("welcome").hidden;
-    frame.src = "/chat/?directory=%2Fworkspace%2Fprojects";
+    frame.src = url.pathname + url.search;
     try {
       localStorage.setItem("pf-welcome", workspaceId);
     } catch {}

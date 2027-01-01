@@ -17,6 +17,19 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory, TemporaryFile
 from urllib.parse import quote, unquote
 
 LIMIT = 50 * 1024 * 1024
+VIEW_TYPES = {
+    ".pdf": "application/pdf", ".djvu": "image/vnd.djvu", ".djv": "image/vnd.djvu",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4",
+    ".webm": "video/webm", ".ogg": "audio/ogg",
+    ".epub": "application/epub+zip", ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".odt": "application/vnd.oasis.opendocument.text", ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
 imports = Lock()
 sync = Lock()
 livebook_lock = Lock()
@@ -319,16 +332,21 @@ class Upload(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/workspace.zip":
             return self.workspace()
-        if self.path.startswith(("/download/", "/published/")):
+        if self.path.startswith(("/download/", "/view/", "/published/")):
             path = unquote(self.path.split("/", 2)[2])
+            viewing = self.path.startswith("/view/")
+            content_type = VIEW_TYPES.get(Path(path).suffix.lower()) if viewing else "application/octet-stream"
+            if not content_type:
+                return self.send_error(404)
             try:
                 stream = download(path, self.path.startswith("/published/"))
             except (ValueError, OSError, subprocess.SubprocessError):
                 return self.send_error(404)
             with stream:
                 self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(Path(path).name))
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Disposition", ("inline" if viewing else "attachment") + "; filename*=UTF-8''" + quote(Path(path).name))
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
                 self.end_headers()

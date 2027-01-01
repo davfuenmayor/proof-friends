@@ -86,6 +86,7 @@ touch "$data/oscar/Manifest.toml"
 cat > "$tmp/bin/julia" <<'EOF'
 #!/bin/bash
 [[ $* == *"--project=$HOME/.local/share/proof-friends/oscar"* ]]
+if [[ $* == *Pkg.precompile* ]]; then [[ ${JULIA_NUM_PRECOMPILE_TASKS:-} == 1 ]]; fi
 EOF
 chmod +x "$tmp/bin/julia"
 sprite/provers/oscar

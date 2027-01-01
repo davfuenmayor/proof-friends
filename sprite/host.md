@@ -46,6 +46,13 @@ offer to set up a suitable BYOM if needed. Explain any extra infrastructure
 charges. Pass useful context the host wants their assistant to know with
 `pf-host invite NAME --about "..."`; it is shared with that guest.
 
+Explain what every guest workspace provides when discussing an invitation:
+Elixir, Python and Julia, Git, a terminal, Editor and Livebook. Guests can
+work with their own files and share copies with the space. The editor has
+language support, and Livebook starts when opened. Proof assistants, computer
+algebra systems and additional libraries may need preparation or downloading;
+say which ones have actually been prepared for this guest.
+
 Recommend local tools from the guest’s interests. If unknown, leave setup
 for later. Offer SageMath for exact computations and OSCAR for computational
 algebra in Julia. Lean, Isabelle and the algebra systems need several GiB

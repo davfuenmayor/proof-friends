@@ -232,6 +232,19 @@ with TemporaryDirectory() as root:
         assert not (home / "inbox/aaaaaaaa.json").exists()
         assert json.loads(request("GET", "/tokens")[1]) == []
         assert request("GET", "/download/uploads/" + quote("π proof.thy")) == (200, data)
+        assert send("paper.pdf", b"%PDF-test") == 201
+        assert send("notes.djvu", b"djvu") == 201
+        for name, kind, expected in (("paper.pdf", "application/pdf", b"%PDF-test"),
+                                     ("notes.djvu", "image/vnd.djvu", b"djvu")):
+            conn = HTTPConnection("127.0.0.1", 8091, timeout=3)
+            conn.request("GET", "/view/uploads/" + name)
+            response = conn.getresponse()
+            assert response.status == 200 and response.getheader("Content-Type") == kind
+            assert response.getheader("Content-Disposition").startswith("inline;")
+            assert response.read() == expected
+            conn.close()
+        assert request("GET", "/view/uploads/Example.lean")[0] == 404
+        assert request("GET", "/view/uploads/%2E%2E/paper.pdf")[0] == 404
         assert request("GET", "/download/uploads/%2E%2E/user/private")[0] == 404
         (Path(root) / "uploads/link").symlink_to(home / "destinations.json")
         assert request("GET", "/download/uploads/link")[0] == 404

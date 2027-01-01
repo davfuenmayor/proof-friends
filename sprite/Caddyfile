@@ -4,7 +4,10 @@
 }
 
 :8080 {
-  basicauth {
+  # Smart Cell widgets load session assets from Livebook's separate origin.
+  #guest @protected not path_regexp ^/livebook/public/sessions/(node/)?[^/]+/assets/[^/]+(/.*)?$
+  #host @protected path *
+  basicauth @protected {
     BROWSER_USERNAME BROWSER_PASSWORD_HASH
   }
 
@@ -45,7 +48,7 @@
   #host   file_server
   #host }
 
-  @pf-service path /workspace.zip /upload /share /refresh-shared /download/* /published/* /space-info /files /tokens /tokens/*
+  @pf-service path /workspace.zip /upload /share /refresh-shared /download/* /view/* /published/* /space-info /files /tokens /tokens/*
   handle @pf-service {
     reverse_proxy 127.0.0.1:8091 {
       header_up -Authorization

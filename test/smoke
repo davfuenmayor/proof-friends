@@ -12,7 +12,7 @@ if [[ ${1:-} == --workspace ]]; then
     jq -e '.directory == "/workspace/projects"' >/dev/null
   for guide in provers tools; do [[ -s $HOME/.local/lib/proof-friends/$guide.md ]]; done
   extensions=$(code-server --list-extensions)
-  for plugin in julialang.language-julia ms-python.python detachhead.basedpyright elixir-lsp.elixir-ls ms-toolsai.jupyter prooffriends.guide leanprover.lean4 yfprojects.vscode-isabelle rocq-prover.vsrocq hol4developers.hol4-vscode banacorn.agda-mode; do
+  for plugin in julialang.language-julia ms-python.python detachhead.basedpyright expertlsp.expert ms-toolsai.jupyter prooffriends.guide leanprover.lean4 yfprojects.vscode-isabelle rocq-prover.vsrocq hol4developers.hol4-vscode banacorn.agda-mode; do
     grep -Fxiq "$plugin" <<< "$extensions" || { echo "Missing editor extension: $plugin" >&2; exit 1; }
   done
   echo "Browser login, OpenCode and editor extension inventory passed."

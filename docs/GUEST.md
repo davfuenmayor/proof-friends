@@ -72,13 +72,16 @@ Attach an image or document in chat when you want the assistant to look at it.
 To work with files in your workspace, choose **Files → Import files** (up to
 50 MiB each), then tell the assistant what to do. Imports go directly into
 `uploads/`. Duplicate names get numbered copies, such as `my (2).pdf`.
-Select a filename under **Files** or **Space → Shared files** to open your
-copy in **Editor**. Imports stay private unless you [share a copy](#share-files).
+Select a filename under **Files** to open it. Under **Space → Shared files**,
+choose **Open in Editor** for source files or select a document's name.
+PDFs and other documents open in the browser or download if it cannot display
+them. Imports stay private unless you
+[share a copy](#share-files).
 
 The first time you open **Editor** without a file, choose a tool in
 the welcome guide. Opening an example saves it in `examples/` and keeps
-any edits you make. Press **F1** and type **ProofFriends: Welcome** to
-reopen the guide.
+any edits you make. Select **ProofFriends** in the bottom status bar to
+reopen the guide. You can also use **F1 → ProofFriends: Welcome**.
 
 To see goals in your own file, follow the steps for your prover.
 
@@ -100,6 +103,10 @@ For computer algebra, open an example from the same welcome guide.
 Elixir, Python and Julia are already available. If a tool is missing, ask
 your assistant to prepare it and reload Editor. A first installation can
 take several minutes.
+
+Editor uses Expert for Elixir, BasedPyright for Python and the Julia
+extension for Julia. Expert checks for its latest stable release when used
+and may download it on first use.
 
 For a **.sage** file, click **▶ Run SageMath in Terminal** in the status bar
 or press **F5**. The **Terminal** panel opens automatically. Use
@@ -145,7 +152,8 @@ browser to browse and download files, or in **Editor** to edit them.
 ## Return to your work
 
 Bookmark your link and reopen it to resume your conversation. Your workspace
-sleeps automatically when idle. The first check after a break may take longer
+sleeps automatically when idle. Opening chat resumes the most recently
+updated conversation in your workspace, including on another device. The first check after a break may take longer
 while the prover wakes up.
 
 ## Keep your workspace

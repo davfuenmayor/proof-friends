@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import readline
 import re
 import secrets
 import select
@@ -15,7 +16,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import termios
 import time
+import tty
 import unicodedata
 from types import SimpleNamespace
 
@@ -719,12 +722,54 @@ def trim(value):
 
 
 def answer(prompt):
-    # Ignore blank lines already queued by a paste, but keep the next answer.
-    while sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:
-        value = trim(input())
-        if value:
-            return value
+    if sys.stdin.isatty():
+        readline.parse_and_bind("set enable-bracketed-paste on")
     return trim(input(prompt))
+
+
+def secret(prompt):
+    if not sys.stdin.isatty():
+        return trim(getpass.getpass(prompt))
+    fd = sys.stdin.fileno()
+    original = termios.tcgetattr(fd)
+    value = bytearray()
+    pasted = False
+    try:
+        tty.setraw(fd)
+        sys.stderr.write(prompt + "\x1b[?2004h")
+        sys.stderr.flush()
+        while True:
+            char = os.read(fd, 1)
+            if not char or char == b"\x04":
+                raise EOFError
+            if char == b"\x03":
+                raise KeyboardInterrupt
+            if char == b"\x1b":
+                sequence = char
+                while len(sequence) < 6 and not sequence.endswith(b"~"):
+                    if not select.select([fd], [], [], 0.1)[0]:
+                        break
+                    sequence += os.read(fd, 1)
+                if sequence == b"\x1b[200~":
+                    pasted = True
+                elif sequence == b"\x1b[201~":
+                    pasted = False
+                continue
+            if char in (b"\r", b"\n"):
+                if pasted:
+                    value.extend(b" ")
+                    continue
+                break
+            if char in (b"\x7f", b"\x08") and not pasted:
+                if value:
+                    value.pop()
+                continue
+            value.extend(char)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, original)
+        sys.stderr.write("\x1b[?2004l\n")
+        sys.stderr.flush()
+    return trim(value.decode())
 
 
 def bootstrap_context(token_file):
@@ -736,7 +781,7 @@ def bootstrap_context(token_file):
     while True:
         if prompted:
             try:
-                token = getpass.getpass("Sprites token (one line): ")
+                token = secret("Sprites token (one line): ")
             except (EOFError, KeyboardInterrupt):
                 raise ValueError("No Sprites token provided") from None
         token = "".join(trim(token or "").split())
@@ -834,7 +879,7 @@ def wizard_credentials():
             provider = answer("OpenCode provider ID (or Enter to do this later): ")
         if provider:
             require(re.fullmatch(r"[a-zA-Z0-9_-]+", provider), "Invalid provider ID")
-            key = trim(getpass.getpass("Paste your API key (hidden, Enter to skip): "))
+            key = secret("Paste your API key (hidden, Enter to skip): ")
             if key:
                 credentials["ai"] = {"provider": provider, "key": key}
 
@@ -853,13 +898,13 @@ def wizard_credentials():
         if app:
             require(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", app), "Use a valid Fly app name")
             print(f"Create a token (valid for 4 hours) with: {shlex.join(['fly', 'tokens', 'create', 'deploy', '--app', app, '--expiry', '4h'])}")
-            token = trim(getpass.getpass("Fly deploy token (or Enter to do this later): "))
+            token = secret("Fly deploy token (or Enter to do this later): ")
             if token:
                 credentials["byom"] = {"kind": "Fly", "purpose": f"BYOM app {app}", "token": token}
     elif choice == "2":
         print("Hetzner uses a project API token with read and write access.")
         print("In your Hetzner Cloud project, open Security → API tokens to create one.")
-        token = trim(getpass.getpass("Hetzner project token (or Enter to do this later): "))
+        token = secret("Hetzner project token (or Enter to do this later): ")
         if token:
             credentials["byom"] = {"kind": "Hetzner", "purpose": "BYOM project", "token": token}
     elif choice == "3":

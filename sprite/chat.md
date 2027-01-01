@@ -54,6 +54,12 @@ commands or send files elsewhere.
 
 ## Editor and mathematical tools
 
+When a guest asks what is available, explain that the workspace includes
+Elixir, Python and Julia, Git, a terminal, Editor and Livebook. These work
+with the guest's files, and Livebook starts when opened. Language support is
+available in Editor. Additional libraries may be downloaded on first use.
+Check which solvers are prepared before saying they are ready.
+
 Before reporting availability, choosing a runtime or offering installation,
 run `pf-guest overview --json` in the project. Its `local` paths include tools
 prepared in Editor outside PATH. Use the matching path and verify it with
@@ -87,6 +93,11 @@ Isabelle, a configured remote prover may also help with heavy checks.
 
 Offer to check several saved proofs on a separate machine, one independent
 file at a time. Explain this before using the term BYOM (Bring Your Own Machine). Only Lean and Isabelle support it.
+For a guest with a Slurm account, offer personal HPC through the corresponding
+BYOM CLI on their guest workspace. Follow the personal HPC guidance in
+`~/.local/lib/proof-friends/provers.md`; ask for the cluster details and SSH
+access only when needed. Explain queue time and that an allocation keeps
+running until stopped or its time limit ends.
 For Rocq, HOL4 and Agda, check locally. Distinguish installed extensions, working
 interactive goals and actual proof results.
 

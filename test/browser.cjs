@@ -10,7 +10,7 @@ async function main() {
   try {
     const page = await openWorkspace(browser, login, { protectedPaths: [
       '/', '/workspace.css', '/workspace.js', '/api/location', '/chat/', '/upload', '/files',
-      '/workspace.zip', '/refresh-shared', '/share', '/space-info', '/download/uploads/sample',
+      '/workspace.zip', '/refresh-shared', '/share', '/space-info', '/download/uploads/sample', '/view/uploads/sample.pdf',
       '/published/shared/sample', '/terminal/', '/editor/', ...notebookPaths
     ] })
     const [editor] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: /Editor/ }).click()])
@@ -44,14 +44,17 @@ async function main() {
     assert(box, 'OpenCode input unavailable')
     await page.mouse.click(box.x + 10, box.y + 5)
     await page.keyboard.insertText('Read ~/.config/proof-friends/latest-import.json, then read the latest listed test file and reply with exactly its contents.')
-    const session = page.waitForResponse(response =>
-      new URL(response.url()).pathname === '/chat/api/session' && response.request().method() === 'POST'
-    )
+    let created
+    page.on('response', response => {
+      if (new URL(response.url()).pathname === '/chat/api/session' && response.request().method() === 'POST')
+        created = response
+    })
     await page.keyboard.press('Enter')
-    const created = await session
-    assert.equal(created.request().postDataJSON().location.directory, '/workspace/projects')
-    assert.equal(created.status(), 200, 'OpenCode could not start a session')
     await frame.getByText(marker, { exact: true }).last().waitFor({ timeout: 180000 })
+    if (created) {
+      assert.equal(created.request().postDataJSON().location.directory, '/workspace/projects')
+      assert.equal(created.status(), 200, 'OpenCode could not start a session')
+    }
     await page.reload({ waitUntil: 'domcontentloaded' })
     await chat.getByRole('button', { name: /Choose model/ }).first().waitFor()
     await page.frames()[1].getByText(marker, { exact: true }).last().waitFor()

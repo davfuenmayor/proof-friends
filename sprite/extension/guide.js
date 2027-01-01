@@ -63,6 +63,12 @@ function guidePanels(subscriptions) {
 exports.activate = async ({ subscriptions, globalState }) => {
   const open = () => commands.executeCommand("workbench.action.openWalkthrough", "prooffriends.guide#welcome");
   subscriptions.push(commands.registerCommand("prooffriends.welcome", open));
+  const welcome = window.createStatusBarItem(StatusBarAlignment.Right, 10);
+  welcome.text = "$(book) ProofFriends";
+  welcome.tooltip = "Open the ProofFriends welcome guide";
+  welcome.command = "prooffriends.welcome";
+  welcome.show();
+  subscriptions.push(welcome);
   subscriptions.push(commands.registerCommand("prooffriends.runSage", runSage));
   for (const name of ["Diagonal.lean", "FixedPoint.thy", "Trees.v", "ClassesScript.sml", "ExcludedMiddle.agda", "Groups.jl", "Fibonacci.ipynb"]) {
     subscriptions.push(commands.registerCommand("prooffriends." + name, () => example(name)));

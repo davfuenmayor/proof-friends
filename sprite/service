@@ -10,6 +10,8 @@ case "$1" in
     export OPENCODE_SERVER_PASSWORD
     exec opencode serve --hostname 127.0.0.1 --port 4096 ;;
   editor)
+    # Keep the Expert extension current; an offline registry must not block Editor.
+    timeout 10s code-server --install-extension expertlsp.expert --force >/dev/null 2>&1 || true
     exec code-server --auth none --disable-telemetry --disable-update-check \
       --bind-addr 127.0.0.1:4097 /workspace/projects ;;
   livebook)

@@ -7,6 +7,24 @@ whole-file checks, offer BYOM for Lean and Isabelle only. It can run a series
 of independent files without installing a local prover. It cannot provide
 the editor's live session or verify a multi-file build in one request.
 
+## Personal HPC
+
+For a guest's own Slurm account, run the matching BYOM CLI on the guest
+Sprite. Use the [Lean](https://github.com/davfuenmayor/lean-byom/blob/main/providers/hpc/README.md)
+or [Isabelle](https://github.com/davfuenmayor/isabelle-byom/blob/main/providers/hpc/README.md)
+HPC guide for prerequisites, SSH access, image and resource choices. Ask for
+the cluster details and the guest's key when needed. Explain that the host can
+administer this workspace. Keep the key and endpoint out of shared files.
+
+Let BYOM create and start the worker. Keep its start command and SSH tunnel
+running in a durable guest terminal session. The printed loopback URL is
+usable only on this Sprite. To check a file, put the URL and credential in a
+separate JSON file containing an entry with `engine`, `name`, `url`, `secret`
+and `provider` set to `hpc`. Set `PF_DESTINATIONS` to that file and use
+`pf-guest --via NAME` for the chosen check. This temporarily selects the
+personal worker without changing the host's shared destinations. A closed
+tunnel does not stop the job. Use BYOM to reconnect or stop and destroy it.
+
 ## Before installing
 
 1. Run `pf-guest overview --json` from the project. Check `local` against

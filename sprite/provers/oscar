@@ -23,7 +23,7 @@ def main():
             gb = available // 100_000_000 / 10
             sys.exit(f"OSCAR installation did not start. The guest Sprite has {gb:.1f} GB of RAM "
                      f"available out of {total / 1e9:.1f} GB total. Installation needs 6 GB available.")
-    stage(f"Preparing OSCAR and precompiling Julia packages. This can take several minutes. See {log}")
+    stage(f"Preparing OSCAR and precompiling Julia packages with one worker. This can take several minutes. See {log}")
     build_step(log, *julia, "-e", """
         using Pkg
         if !haskey(Pkg.project().dependencies, "Oscar")
@@ -31,7 +31,7 @@ def main():
         end
         Pkg.instantiate()
         Pkg.precompile()
-    """, env=dict(os.environ, JULIA_NUM_PRECOMPILE_TASKS="2", JULIA_PKG_PRECOMPILE_AUTO="0"))
+    """, env=dict(os.environ, JULIA_NUM_PRECOMPILE_TASKS="1", JULIA_PKG_PRECOMPILE_AUTO="0"))
     # The Julia extension uses this loader for both its REPL and its notebooks.
     loader = next((EDITOR / "extensions").glob(
         "julialang.language-julia-*/scripts/terminalserver/load_vscodeserver.jl"), None)

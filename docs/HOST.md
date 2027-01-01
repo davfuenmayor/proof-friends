@@ -393,7 +393,8 @@ To check the [mathematical tools guide](../sprite/tools.md), run
 SWI-Prolog and Rudof on first use. It runs four Elixir examples
 and both investigation scripts in temporary directories. Guest setup
 copies the guides and examples,
-including the [Loge notebooks](../examples/README.md#logic-engines).
+including the [Loge](https://github.com/jcschuster/loge)
+[notebooks](../examples/README.md#logic-engines).
 The notebooks fetch their dependencies on first use.
 
 To check the examples and their formal proofs on a guest with Isabelle, run
@@ -408,16 +409,23 @@ fly sprites exec -s GUEST --no-port-forward --stdin -- bash -c \
 With Playwright and Chromium, `node test/interface.cjs` checks both mobile
 and desktop layouts locally without credentials.
 
+With Caddy installed, `python3 test/caddy.py` checks browser authentication
+and access to Livebook Smart Cell assets using a local mock server.
+
 For a live space, `pf-host test USERNAME` checks its guest workspace and
 configured provers. This can wake workers; it does not send a chat message.
 The browser tests need Playwright and Chromium on the test computer. Supply
 private files containing the host login printed by bootstrap and the guest invitation. The first
 test emulates a mobile browser and uses the guest username; the second sends
 a model request and may incur charges. The third imports and evaluates a notebook
-and shuts down Livebook. Use a disposable guest for that test.
+and shuts down Livebook. The fourth checks Loge Smart Cells and downloads their
+dependencies on first use. The last publishes a test file shared between two
+guests. Use a disposable space for these tests.
 
 ```sh
 node test/mobile.cjs HOST_LOGIN_FILE GUEST_USERNAME
 node test/browser.cjs GUEST_INVITATION_FILE
 node test/livebook.cjs GUEST_INVITATION_FILE
+node test/smartcell.cjs GUEST_INVITATION_FILE
+node test/sharing.cjs HOST_LOGIN_FILE GUEST1_INVITATION_FILE GUEST2_INVITATION_FILE
 ```

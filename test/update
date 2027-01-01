@@ -28,7 +28,12 @@ if [[ $1 == escript.install ]]; then
 fi
 STUB
 chmod +x "$tmp/bin/mix"
-for tool in sudo curl code-server pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
+for tool in sudo curl pf-guest; do ln -s /bin/true "$tmp/bin/$tool"; done
+cat > "$tmp/bin/code-server" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >> "$HOME/editor-commands"
+STUB
+chmod +x "$tmp/bin/code-server"
 printf '#!/bin/sh\necho julia\n' > "$tmp/bin/julia"
 chmod +x "$tmp/bin/julia"
 chmod +x "$tmp/bin/fly" "$tmp/bin/caddy"
@@ -58,6 +63,7 @@ for role in guest host; do
   else
     target=$lib
     test -x "$lib/livebook"
+    rg -Fx -- '--install-extension expertlsp.expert --force' "$HOME/editor-commands" >/dev/null
     test -s sprite/notebook.html
     python3 -m zipfile -e guide.vsix "$HOME/guide"
     diff -r sprite/extension "$HOME/guide/extension"

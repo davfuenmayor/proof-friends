@@ -10,7 +10,7 @@ async function check(browser, role, width = 375) {
   page.setDefaultTimeout(5000)
   let html = readFileSync('sprite/index.html', 'utf8').replace('data-role="guest"', 'data-role="' + role + '"')
   html = html.replace('<body ', '<body data-workspace="first" ')
-  let ready = false, refreshed = false, chatRequests = 0
+  let ready = false, refreshed = false, chatRequests = 0, sessions = [{ id: 'ses_latest' }]
   const info = {
     space: 'math-friends', host: 'Katherine', guest: 'Ada',
     members: ['Ada', 'Chris'],
@@ -35,6 +35,15 @@ async function check(browser, role, width = 375) {
       case '/brand.png': return route.fulfill({ path: 'sprite/brand-' + role + '.png', contentType: 'image/png' })
       case '/welcome.png': return route.fulfill({ path: 'examples/assets/ProofFriends.png', contentType: 'image/png' })
       case '/api/location': chatRequests++; return route.fulfill({ status: ready ? 200 : 503, json: {} })
+      case '/api/session': {
+        const query = new URL(req.url()).searchParams
+        assert.equal(query.get('directory'), '/workspace/projects')
+        assert.equal(query.get('parentID'), 'null')
+        assert.equal(query.get('archived'), 'false')
+        assert.equal(query.get('order'), 'desc')
+        assert.equal(query.get('limit'), '1')
+        return route.fulfill({ json: { data: sessions } })
+      }
       case '/space-info': return route.fulfill({ json: info })
       case '/workspace.zip':
         assert.equal(req.method(), 'POST')
@@ -42,7 +51,7 @@ async function check(browser, role, width = 375) {
         return route.fulfill({ json: 'Workspace restored.' })
       case '/refresh-shared':
         refreshed = true
-        info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd'], edited: ['Edited.lean'],
+        info.sharing = { state: 'ready', files: ['Edited.lean', 'Proof notes.livemd', 'Paper.pdf'], edited: ['Edited.lean'],
           folders: { Foundations: { count: 240, edited: 2 }, Notes: { count: 1, edited: 0 } } }
         return route.fulfill({ status: 204 })
       case '/space/people.json': return route.fulfill({ json: ['ada', 'chris'] })
@@ -81,7 +90,7 @@ async function check(browser, role, width = 375) {
   assert.deepEqual(await page.locator('.capabilities dt').evaluateAll(labels =>
     labels.map(label => label.firstChild.textContent)), [
     'Lean 4', 'Isabelle', 'Rocq', 'HOL4', 'Agda', 'SageMath', 'OSCAR',
-    'Clingo', 'egglog', 'SWI-Prolog', 'Rudof', 'Isabelle'
+    'Clingo', 'egglog', 'SWI-Prolog', 'Rudof', 'Julia'
   ])
   assert.match(await page.innerText('.capabilities'), /BYOM.*Bring Your Own Machine/s)
   assert.equal(await page.locator('.capabilities a[href$="_elixir"]').count(), 5)
@@ -137,6 +146,7 @@ async function check(browser, role, width = 375) {
   ready = true
   await page.tap('#retry')
   await page.waitForSelector('iframe[src^="/chat/"]')
+  assert.equal(new URL(await page.getAttribute('iframe', 'src'), page.url()).searchParams.get('session'), 'ses_latest')
   assert(await page.isHidden('#startup'))
   const checks = chatRequests
   const chat = page.frames()[1]
@@ -173,6 +183,14 @@ async function check(browser, role, width = 375) {
     await page.getByText('View shared copy').first().waitFor()
     assert.equal(await page.locator('.share-confirm').count(), 0)
     assert.equal(await page.locator('#files-list .recent').count(), 2)
+    await page.setInputFiles('#files', { name: 'Paper.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') })
+    await page.locator('#recent-files').getByText('Imported 1 file').waitFor()
+    assert.equal(await page.locator('#files-list').getByText('Paper.pdf', { exact: true }).getAttribute('href'), '/view/uploads/Paper.pdf')
+    const paper = page.locator('#files-list li').filter({ hasText: 'Paper.pdf' })
+    await paper.getByRole('button', { name: 'Share', exact: true }).tap()
+    await page.getByText('Share with space').tap()
+    await page.getByText('Keep both', { exact: true }).tap()
+    assert.equal(await paper.getByText('View shared copy').getAttribute('href'), '/view/shared/Paper.pdf')
     await page.tap('#space-details')
     assert.deepEqual(await page.locator('iframe').boundingBox(), rect)
     assert.equal(await page.getAttribute('#space-details', 'aria-expanded'), 'true')
@@ -182,11 +200,13 @@ async function check(browser, role, width = 375) {
     await page.tap('#refresh')
     await page.waitForSelector('a[href="/published/shared/Edited.lean"]')
     const rows = await page.locator('#shared-files-list li').allTextContents()
-    assert.equal(rows.length, 4)
+    assert.equal(rows.length, 5)
     assert.deepEqual(rows.slice(0, 2), ['Foundations/ · 240 files · 2 changed locally', 'Notes/ · 1 file'])
     assert.match(rows[2], /Local changes/)
-    assert.match(await page.innerText('#shared-files-status'), /shared\/ in OpenCode/)
-    assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 0)
+    assert.match(await page.innerText('#shared-files-status'), /Published in this space/)
+    assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 3)
+    assert.equal(await page.locator('#shared-files-list').getByText('Paper.pdf', { exact: true }).getAttribute('href'), '/view/shared/Paper.pdf')
+    assert.equal(await page.locator('#shared-files-list').getByText('Open in Editor ↗').count(), 2)
     assert.equal(await page.locator('#shared-files-list').getByText('Open in Livebook').getAttribute('href'),
       '/notebook.html#shared/Proof%20notes.livemd')
     await page.getByText('Publish changes', { exact: true }).filter({ visible: true }).tap()
@@ -214,8 +234,10 @@ async function check(browser, role, width = 375) {
     assert(await page.isVisible('iframe'))
     return
   }
+  sessions = []
   await page.reload()
   await page.waitForSelector('iframe[src]')
+  assert.equal(new URL(await page.getAttribute('iframe', 'src'), page.url()).searchParams.get('session'), null)
   assert(await page.isHidden('#welcome'))
   const previous = chatRequests
   html = html.replace('data-workspace="first"', 'data-workspace="replacement"')
@@ -225,10 +247,12 @@ async function check(browser, role, width = 375) {
   await page.tap('#begin')
   await page.waitForSelector('iframe[src]')
   info.progress = 'Setting up a workspace…'
-  info.sharing = { state: 'ready', files: [], folders: { Notes: { count: 3, edited: 0 } } }
+  info.sharing = { state: 'ready', files: ['Paper.pdf'], folders: { Notes: { count: 3, edited: 0 } } }
   await page.tap('#space-details')
   await page.waitForSelector('#progress')
-  assert.equal(await page.innerText('#shared-files-list li'), 'Notes/ · 3 files')
+  assert.equal(await page.locator('#shared-files-list li').first().innerText(), 'Notes/ · 3 files')
+  assert.equal(await page.locator('#shared-files-list').getByText('Paper.pdf', { exact: true }).getAttribute('href'), '/view/shared/Paper.pdf')
+  assert.equal(await page.locator('#shared-files-list a[href^="/download/"]').count(), 1)
   assert.match(await page.innerText('#progress'), /Setting up/)
   assert.match(await page.innerText('#guests'), /Ada Lovelace.*configured/)
   await page.tap('#space')
