@@ -108,10 +108,12 @@ async function check(browser, role, width = 375) {
     assert.equal(await page.locator('#shared-files-list li').count(), 0)
     const examples = page.locator('#math-tools details')
     const notebooks = examples.locator('a[href^="/notebook.html#examples/logic/"]')
-    assert.equal(await notebooks.count(), 8)
+    assert.equal(await notebooks.count(), 10)
     for (const book of await notebooks.all()) {
       const path = (await book.getAttribute('href')).split('#')[1]
-      assert.match(readFileSync(path, 'utf8'), /Elixir.KinoLoge.Cell/)
+      const source = readFileSync(path, 'utf8')
+      assert.match(source, /Elixir\.KinoLoge\.SourceCell/)
+      assert.doesNotMatch(source, /KinoLoge\.Cell|Loge\.run/)
       assert.equal(await book.getAttribute('target'), '_blank')
     }
     for (const example of await page.locator('#math-tools details:not([data-book])').all()) {

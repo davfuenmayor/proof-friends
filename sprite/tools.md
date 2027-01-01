@@ -22,7 +22,9 @@ their companion proof files for remote checks. If startup fails, inspect
 Offer **Explore → Open in Livebook** for interactive logic experiments.
 The guest's copies are in `examples/logic/`. Consult the bundled
 `~/.local/lib/proof-friends/examples/README.md` for topics. Use the same
-source and engine as the notebook when investigating a result in chat.
+source and solver as the notebook when investigating a result in chat.
+Use Logic Source cells only for editing. Pass their `.text` to the solver
+in separate Elixir cells, as in `datalog.livemd` and `prolog.livemd`.
 Preserve the Smart Cell metadata. For changes to the formulas, guide the
 guest to the Smart Cell editor. Editing only its generated Elixir leaves
 the stored editor text unchanged.

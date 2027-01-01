@@ -18,23 +18,30 @@ choices =
   Loge.source(:asp, "{ a(1..3) }.\n:- not a(1), not a(2).\n:- not a(1), not a(3).\n#show a/1.\n")
 ```
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6ImNob2ljZXMiLCJsYW5ndWFnZSI6ImFzcCIsIm9wdGlvbnMiOnsibW9kZWxzIjowLCJ0aW1lX2xpbWl0IjoxMH0sInJvbGVzIjp7fSwic291cmNlIjoiIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
-
 ```elixir
-Loge.run!(Loge.Asp.Engines.Clingo, choices, models: 0, time_limit: 10)
+models = Clingo.solve!(choices.text, models: :all).models
+sets = Enum.map(models, &MapSet.new(&1.shown))
+
+for set <- sets do
+  minimal = not Enum.any?(sets, fn other -> other != set and MapSet.subset?(other, set) end)
+  %{selection: Enum.sort(set) |> Enum.join(", "), size: MapSet.size(set), minimal: minimal}
+end
+|> Kino.DataTable.new()
 ```
 
 ## Count the selected items
 
-Inspect the final model when the output reports OPTIMUM FOUND. Inclusion admits both {1} and {2,3}. Cardinality excludes the second. Why does the tuple in the objective include I?
+Compare the final cost with the sizes of the inclusion-minimal sets above. Inclusion admits both {1} and {2,3}. Cardinality excludes the second. Why does the tuple in the objective include I?
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGluZ28iLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJhc3AiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjEwfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIjaW5jbHVkZSBcImNob2ljZXNcIi5cbiNtaW5pbWl6ZSB7IDEsSSA6IGEoSSkgfS5cbiIsInZhcmlhYmxlIjoiIn0","livebook_object":"smart_cell"} -->
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImFzcCIsInNvdXJjZSI6IiNtaW5pbWl6ZSB7IDEsSSA6IGEoSSkgfS5cbiIsInZhcmlhYmxlIjoib2JqZWN0aXZlIn0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
 
 ```elixir
-Loge.run!(Loge.Asp.Engines.Clingo, "#include \"choices\".\n#minimize { 1,I : a(I) }.\n",
-  time_limit: 10,
-  includes: %{"choices" => choices}
-)
+objective = Loge.source(:asp, "#minimize { 1,I : a(I) }.\n")
+```
+
+```elixir
+result = Clingo.solve!(choices.text <> "\n" <> objective.text, models: :all)
+for model <- result.models, do: %{selection: model.shown, cost: model.cost}
 ```
 
 Replace the objective with `#minimize { 3 : a(1); 1,I : a(I), I > 1 }.` Which incomparable set now wins?

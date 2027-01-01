@@ -25,7 +25,8 @@ in the toolbar. Choose a question under **Logic solvers**.
 
 - **Open in Livebook** creates your own notebook in `examples/logic/`.
   Run the setup cell to reveal the [Loge](https://github.com/jcschuster/loge)
-  Smart Cells. Edit a formula, choose an engine and evaluate the cell.
+  Smart Cells. Edit and evaluate a Logic Source cell, then run the Elixir
+  cells below it to query the solver.
   Reopening the example keeps your saved changes.
 - **Ask assistant** copies the question and opens chat. Paste it, adjust it
   if you like and send it.

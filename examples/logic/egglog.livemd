@@ -1,4 +1,4 @@
-# Moving a scalar through a matrix product
+# Matrix optimization with equality saturation
 
 ```elixir
 Mix.install([
@@ -9,18 +9,80 @@ Mix.install([
 
 ## Where should the multiplication happen?
 
+**Equality saturation (EqSat)** explores alternative expressions by adding equalities to an e-graph until the rules have nothing left to add. Extraction chooses a representative from an equivalence class. The choice depends on the cost model.
+
 Adapted from the [egglog linear algebra compiler](https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd). Suppose A is m×k, B is k×n and C is m×n over a field. Compute αAB + βC. Find the three places where α can act in the e-graph.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJlZ2dsb2ciLCJpbnB1dCI6bnVsbCwibGFuZ3VhZ2UiOiJlZ2dsb2ciLCJvcHRpb25zIjp7ImdyYXBoIjp0cnVlfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIoZGF0YXR5cGUgU2NhbGFyIChTVmFyIFN0cmluZykpXG4oZGF0YXR5cGUgTWF0cml4IChNVmFyIFN0cmluZykgKFNjYWxlIFNjYWxhciBNYXRyaXgpXG4gIChNQWRkIE1hdHJpeCBNYXRyaXgpIChNTXVsIE1hdHJpeCBNYXRyaXgpKVxuKGJpcmV3cml0ZSAoTU11bCAoU2NhbGUgYSB4KSB5KSAoU2NhbGUgYSAoTU11bCB4IHkpKSlcbihiaXJld3JpdGUgKE1NdWwgeCAoU2NhbGUgYSB5KSkgKFNjYWxlIGEgKE1NdWwgeCB5KSkpXG4obGV0IGEgKFNWYXIgXCJhbHBoYVwiKSlcbihsZXQgeCAoTVZhciBcIkFcIikpXG4obGV0IHkgKE1WYXIgXCJCXCIpKVxuKGxldCBnZW1tIChNQWRkIChTY2FsZSBhIChNTXVsIHggeSkpIChTY2FsZSAoU1ZhciBcImJldGFcIikgKE1WYXIgXCJDXCIpKSkpXG4ocnVuIDQpXG4oY2hlY2sgKD0gKE1NdWwgKFNjYWxlIGEgeCkgeSkgKE1NdWwgeCAoU2NhbGUgYSB5KSkpKVxuKGV4dHJhY3QgZ2VtbSlcbiIsInZhcmlhYmxlIjoiIn0","livebook_object":"smart_cell"} -->
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihkYXRhdHlwZSBTY2FsYXIgKFNWYXIgU3RyaW5nKSlcbihkYXRhdHlwZSBNYXRyaXggKE1WYXIgU3RyaW5nKSAoU2NhbGUgU2NhbGFyIE1hdHJpeClcbiAgKE1BZGQgTWF0cml4IE1hdHJpeCkgKE1NdWwgTWF0cml4IE1hdHJpeCkpXG4oYmlyZXdyaXRlIChNTXVsIChTY2FsZSBhIHgpIHkpIChTY2FsZSBhIChNTXVsIHggeSkpKVxuKGJpcmV3cml0ZSAoTU11bCB4IChTY2FsZSBhIHkpKSAoU2NhbGUgYSAoTU11bCB4IHkpKSlcbihsZXQgYSAoU1ZhciBcImFscGhhXCIpKVxuKGxldCB4IChNVmFyIFwiQVwiKSlcbihsZXQgeSAoTVZhciBcIkJcIikpXG4obGV0IGdlbW0gKE1BZGQgKFNjYWxlIGEgKE1NdWwgeCB5KSkgKFNjYWxlIChTVmFyIFwiYmV0YVwiKSAoTVZhciBcIkNcIikpKSlcbihydW4tc2NoZWR1bGUgKHNhdHVyYXRlIChydW4pKSlcbihjaGVjayAoPSAoTU11bCAoU2NhbGUgYSB4KSB5KSAoTU11bCB4IChTY2FsZSBhIHkpKSkpXG4oZXh0cmFjdCAoU2NhbGUgYSAoTU11bCB4IHkpKSAzKVxuKGV4dHJhY3QgZ2VtbSlcbiIsInZhcmlhYmxlIjoibWF0cml4In0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
 
 ```elixir
-Loge.run!(
-  Loge.Egglog.Engines.Egglog,
-  "(datatype Scalar (SVar String))\n(datatype Matrix (MVar String) (Scale Scalar Matrix)\n  (MAdd Matrix Matrix) (MMul Matrix Matrix))\n(birewrite (MMul (Scale a x) y) (Scale a (MMul x y)))\n(birewrite (MMul x (Scale a y)) (Scale a (MMul x y)))\n(let a (SVar \"alpha\"))\n(let x (MVar \"A\"))\n(let y (MVar \"B\"))\n(let gemm (MAdd (Scale a (MMul x y)) (Scale (SVar \"beta\") (MVar \"C\"))))\n(run 4)\n(check (= (MMul (Scale a x) y) (MMul x (Scale a y))))\n(extract gemm)\n",
-  graph: true
-)
+matrix =
+  Loge.source(
+    :egglog,
+    "(datatype Scalar (SVar String))\n(datatype Matrix (MVar String) (Scale Scalar Matrix)\n  (MAdd Matrix Matrix) (MMul Matrix Matrix))\n(birewrite (MMul (Scale a x) y) (Scale a (MMul x y)))\n(birewrite (MMul x (Scale a y)) (Scale a (MMul x y)))\n(let a (SVar \"alpha\"))\n(let x (MVar \"A\"))\n(let y (MVar \"B\"))\n(let gemm (MAdd (Scale a (MMul x y)) (Scale (SVar \"beta\") (MVar \"C\"))))\n(run-schedule (saturate (run)))\n(check (= (MMul (Scale a x) y) (MMul x (Scale a y))))\n(extract (Scale a (MMul x y)) 3)\n(extract gemm)\n"
+  )
+```
+
+```elixir
+show_graph = fn source ->
+  step = Egglog.Program.Step.next(Egglog.Program.Step.new(), source, render: :mermaid)
+  output = Enum.map(Egglog.Output.texts(step.snapshot.result), &Kino.Text.new/1)
+  Kino.Layout.grid(output ++ [Kino.Mermaid.new(step.snapshot.mermaid)])
+end
+
+show_graph.(matrix.text)
 ```
 
 ## Compare extraction costs
 
 Scaling A, B or AB takes mk, kn or mn scalar multiplications respectively. For m = 1000, k = 2 and n = 20, which is cheapest? The default extractor cannot see the dimensions. What changes if minimising parallel depth matters more than work?
+
+The matrix product and βC cost the same in all three plans. Compare only the extra multiplications for α. Try changing the dimensions to make each plan win.
+
+```elixir
+{m, k, n} = {1000, 2, 20}
+
+for {operand, work} <- [{"A", m * k}, {"B", k * n}, {"AB", m * n}] do
+  %{scale: operand, multiplications: work}
+end
+|> Kino.DataTable.new()
+```
+
+## When may we cancel a matrix inverse?
+
+The [upstream e-class analysis tutorial](https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/03-analysis.livemd) guards division by a nonzero test. Apply the same idea to square matrices of a common dimension. Assume A and B are invertible. We know nothing about C.
+
+Can we simplify (AB)⁻¹((AB)X) and (AC)⁻¹((AC)X) equally far? The first rule infers invertibility for products already present in the e-graph. The second uses that fact to guard cancellation.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihkYXRhdHlwZSBNYXQgKE5hbWUgU3RyaW5nKSAoUHJvZHVjdCBNYXQgTWF0KSAoSW52ZXJzZSBNYXQpKVxuKHJlbGF0aW9uIGludmVydGlibGUgKE1hdCkpXG4ocnVsZSAoKD0gcCAoUHJvZHVjdCBhIGIpKSAoaW52ZXJ0aWJsZSBhKSAoaW52ZXJ0aWJsZSBiKSlcbiAgICAgICgoaW52ZXJ0aWJsZSBwKSkpXG4ocmV3cml0ZSAoUHJvZHVjdCAoSW52ZXJzZSBwKSAoUHJvZHVjdCBwIHgpKSB4XG4gICAgICAgICA6d2hlbiAoKGludmVydGlibGUgcCkpKVxuXG4obGV0IGEgKE5hbWUgXCJBXCIpKVxuKGxldCBiIChOYW1lIFwiQlwiKSlcbihsZXQgYyAoTmFtZSBcIkNcIikpXG4obGV0IHggKE5hbWUgXCJYXCIpKVxuKGludmVydGlibGUgYSlcbihpbnZlcnRpYmxlIGIpXG4obGV0IGFiIChQcm9kdWN0IGEgYikpXG4obGV0IGFjIChQcm9kdWN0IGEgYykpXG4obGV0IGtub3duIChQcm9kdWN0IChJbnZlcnNlIGFiKSAoUHJvZHVjdCBhYiB4KSkpXG4obGV0IHVua25vd24gKFByb2R1Y3QgKEludmVyc2UgYWMpIChQcm9kdWN0IGFjIHgpKSlcbiIsInZhcmlhYmxlIjoiaW52ZXJzZV9lZGl0b3IifQ","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+inverse_editor =
+  Loge.source(
+    :egglog,
+    "(datatype Mat (Name String) (Product Mat Mat) (Inverse Mat))\n(relation invertible (Mat))\n(rule ((= p (Product a b)) (invertible a) (invertible b))\n      ((invertible p)))\n(rewrite (Product (Inverse p) (Product p x)) x\n         :when ((invertible p)))\n\n(let a (Name \"A\"))\n(let b (Name \"B\"))\n(let c (Name \"C\"))\n(let x (Name \"X\"))\n(invertible a)\n(invertible b)\n(let ab (Product a b))\n(let ac (Product a c))\n(let known (Product (Inverse ab) (Product ab x)))\n(let unknown (Product (Inverse ac) (Product ac x)))\n"
+  )
+```
+
+Run the same optimizer twice. In the second run supply one extra hypothesis. Each run starts with a fresh e-graph.
+
+```elixir
+optimize = fn assumptions ->
+  show_graph.(inverse_editor.text <> "\n" <> assumptions <> """
+  (run-schedule (saturate (run)))
+  (check (= known x))
+  (extract known)
+  (extract unknown)
+  """)
+end
+
+optimize.("")
+```
+
+```elixir
+optimize.("(invertible c)\n")
+```
+
+The first run leaves the second expression symbolic. Failure to derive invertibility does not establish singularity. In the second run, find the class containing X and both products.
+
+**Try it.** Remove the guard and repeat the first run. What would the unconditional rewrite claim if C were the zero matrix? Why would a lower extraction cost fail to justify that transformation?

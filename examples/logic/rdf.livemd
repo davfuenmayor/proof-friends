@@ -35,14 +35,15 @@ old =
   )
 ```
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGV4IiwiaW5wdXQiOm51bGwsImxhbmd1YWdlIjoic2hhcGVtYXAiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjMwfSwicm9sZXMiOnsiZGF0YSI6InBlb3BsZSIsInNjaGVtYSI6Im9sZCJ9LCJzb3VyY2UiOiI6YWRhQDpQZXJzb24sIDpiZWFAOlBlcnNvblxuIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InNoYXBlbWFwIiwic291cmNlIjoiOmFkYUA6UGVyc29uLCA6YmVhQDpQZXJzb25cbiIsInZhcmlhYmxlIjoidGFyZ2V0cyJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
 
 ```elixir
-Loge.run!(Loge.Shex.Engines.Validate, ":ada@:Person, :bea@:Person\n",
-  schema: old,
-  data: people,
-  time_limit: 30
-)
+targets = Loge.source(:shapemap, ":ada@:Person, :bea@:Person\n")
+```
+
+```elixir
+{:ok, old_result} = Rudof.validate_shex(people.text, old.text, targets.text)
+Kino.DataTable.new(old_result.entries)
 ```
 
 ## Test the new shape
@@ -57,27 +58,31 @@ new =
   )
 ```
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGV4IiwiaW5wdXQiOm51bGwsImxhbmd1YWdlIjoic2hhcGVtYXAiLCJvcHRpb25zIjp7InRpbWVfbGltaXQiOjMwfSwicm9sZXMiOnsiZGF0YSI6InBlb3BsZSIsInNjaGVtYSI6Im5ldyJ9LCJzb3VyY2UiOiI6YWRhQDpQZXJzb24sIDpiZWFAOlBlcnNvblxuIiwidmFyaWFibGUiOiIifQ","livebook_object":"smart_cell"} -->
-
 ```elixir
-Loge.run!(Loge.Shex.Engines.Validate, ":ada@:Person, :bea@:Person\n",
-  schema: new,
-  data: people,
-  time_limit: 30
-)
+{:ok, new_result} = Rudof.validate_shex(people.text, new.text, targets.text)
+previous = Map.new(old_result.entries, &{&1.node, &1.status})
+
+for entry <- new_result.entries do
+  %{node: entry.node, before: previous[entry.node], after: entry.status, details: entry.details}
+end
+|> Kino.DataTable.new()
 ```
 
 ## Check the new requirements with SHACL
 
 Target both employees. Expect a violation for Ada. Add a birth date for Ada and rerun. Can both ShEx shapes now hold simultaneously? Compare open shapes with closed ones.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJzaGFjbCIsImlucHV0IjpudWxsLCJsYW5ndWFnZSI6InR1cnRsZSIsIm9wdGlvbnMiOnsidGltZV9saW1pdCI6MzB9LCJyb2xlcyI6eyJkYXRhIjoicGVvcGxlIn0sInNvdXJjZSI6IkBwcmVmaXggOiA8aHR0cDovL2V4YW1wbGUub3JnLz4gLlxuQHByZWZpeCBzaDogPGh0dHA6Ly93d3cudzMub3JnL25zL3NoYWNsIz4gLlxuQHByZWZpeCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+IC5cbjpQZXJzb24gYSBzaDpOb2RlU2hhcGUgOyBzaDp0YXJnZXRTdWJqZWN0c09mIDp3b3Jrc0ZvciA7XG4gc2g6cHJvcGVydHkgWyBzaDpwYXRoIDpuYW1lIDsgc2g6ZGF0YXR5cGUgeHNkOnN0cmluZyA7IHNoOm1pbkNvdW50IDEgOyBzaDptYXhDb3VudCAxIF0gO1xuIHNoOnByb3BlcnR5IFsgc2g6cGF0aCA6YmlydGhEYXRlIDsgc2g6ZGF0YXR5cGUgeHNkOmRhdGUgOyBzaDptaW5Db3VudCAxIDsgc2g6bWF4Q291bnQgMSBdIDtcbiBzaDpwcm9wZXJ0eSBbIHNoOnBhdGggOndvcmtzRm9yIDsgc2g6bWluQ291bnQgMSA7IHNoOm1heENvdW50IDEgXSAuXG4iLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InR1cnRsZSIsInNvdXJjZSI6IkBwcmVmaXggOiA8aHR0cDovL2V4YW1wbGUub3JnLz4gLlxuQHByZWZpeCBzaDogPGh0dHA6Ly93d3cudzMub3JnL25zL3NoYWNsIz4gLlxuQHByZWZpeCB4c2Q6IDxodHRwOi8vd3d3LnczLm9yZy8yMDAxL1hNTFNjaGVtYSM+IC5cbjpQZXJzb24gYSBzaDpOb2RlU2hhcGUgOyBzaDp0YXJnZXRTdWJqZWN0c09mIDp3b3Jrc0ZvciA7XG4gc2g6cHJvcGVydHkgWyBzaDpwYXRoIDpuYW1lIDsgc2g6ZGF0YXR5cGUgeHNkOnN0cmluZyA7IHNoOm1pbkNvdW50IDEgOyBzaDptYXhDb3VudCAxIF0gO1xuIHNoOnByb3BlcnR5IFsgc2g6cGF0aCA6YmlydGhEYXRlIDsgc2g6ZGF0YXR5cGUgeHNkOmRhdGUgOyBzaDptaW5Db3VudCAxIDsgc2g6bWF4Q291bnQgMSBdIDtcbiBzaDpwcm9wZXJ0eSBbIHNoOnBhdGggOndvcmtzRm9yIDsgc2g6bWluQ291bnQgMSA7IHNoOm1heENvdW50IDEgXSAuXG4iLCJ2YXJpYWJsZSI6InNoYXBlcyJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
 
 ```elixir
-Loge.run!(
-  Loge.Turtle.Engines.Shacl,
-  "@prefix : <http://example.org/> .\n@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n:Person a sh:NodeShape ; sh:targetSubjectsOf :worksFor ;\n sh:property [ sh:path :name ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :birthDate ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :worksFor ; sh:minCount 1 ; sh:maxCount 1 ] .\n",
-  data: people,
-  time_limit: 30
-)
+shapes =
+  Loge.source(
+    :turtle,
+    "@prefix : <http://example.org/> .\n@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n:Person a sh:NodeShape ; sh:targetSubjectsOf :worksFor ;\n sh:property [ sh:path :name ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :birthDate ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] ;\n sh:property [ sh:path :worksFor ; sh:minCount 1 ; sh:maxCount 1 ] .\n"
+  )
+```
+
+```elixir
+{:ok, report} = Rudof.validate_shacl(people.text, shapes.text)
+report
 ```

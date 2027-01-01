@@ -1,0 +1,412 @@
+# Datalog and equality saturation with egglog
+
+```elixir
+Mix.install(
+  [
+    {:egglog_elixir, "0.3.0", override: true},
+    {:loge,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "loge",
+     override: true},
+    {:loge_egglog,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "loge_egglog"},
+    {:kino_loge,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "kino_loge"}
+  ],
+  consolidate_protocols: false
+)
+
+# Keep each step for later queries without drawing its graph.
+defimpl Kino.Render, for: Egglog.Program.Step do
+  def to_livebook(_step), do: %{type: :ignored}
+end
+
+step_00 = Egglog.Program.Step.new()
+next = fn previous, source ->
+  Egglog.Program.Step.next(previous, source, render: :json)
+end
+
+Kino.nothing()
+```
+
+## From Datalog to egglog
+
+A Datalog database starts with facts. Rules derive further facts, and queries ask which substitutions satisfy a conjunction of conditions. We will use the relational fragment of egglog to see exactly when each tuple appears. Then we will use equality saturation to simplify a query before running it.
+
+| Datalog | egglog |
+| --- | --- |
+| `enrolled(28106,5041).` | `(enrolled 28106 5041)` |
+| `carnap` | `"carnap"` |
+| Variables `S` and `T` | Pattern variables `student` and `title` |
+| `head(...) :- body1(...), body2(...).` | `(rule ((body1 ...) (body2 ...)) ((head ...)))` |
+| An anonymous variable `_` | A fresh name omitted from the output columns |
+| `attends(carnap,T)` | `(attends "carnap" title)` |
+
+For example, translate `lectures(V,ethics,_,_)` to `(lectures id "ethics" hours professor)` and request only `[id: "i64"]`. The two hidden fields need distinct names. Reusing one would impose equality.
+
+Shared variables join the body relations. The head selects the columns to retain. Relations have set semantics, so two derivations of a tuple produce one row.
+
+## Using this notebook
+
+Edit and evaluate each [LOGE](https://github.com/jcschuster/loge) **Logic Source** cell. In the Elixir cell below, `next.(previous, editor.text)` extends the previous egglog program. Query it with native patterns and explicitly typed output variables. Strings and numbers are constants. Unquoted names in argument positions are variables.
+
+Setup downloads the dependencies and requires Elixir 1.20 or later on a supported 64-bit runtime. The facts are adapted from the [TUM Datalog Interface](https://datalog.db.in.tum.de/).
+
+## 1. A university database
+
+Start with the base relations and facts. Each subsequent editor introduces a derived view.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBhc3Npc3RhbnRzIChpNjQgU3RyaW5nIFN0cmluZyBpNjQpKVxuKHJlbGF0aW9uIGVucm9sbGVkIChpNjQgaTY0KSlcbihyZWxhdGlvbiBleGFtcyAoaTY0IGk2NCBpNjQgaTY0KSlcbihyZWxhdGlvbiBsZWN0dXJlcyAoaTY0IFN0cmluZyBpNjQgaTY0KSlcbihyZWxhdGlvbiBwcm9mZXNzb3JzIChpNjQgU3RyaW5nIFN0cmluZyBpNjQpKVxuKHJlbGF0aW9uIHJlcXVpcmVzX2JlZm9yZSAoaTY0IGk2NCkpXG4ocmVsYXRpb24gc3R1ZGVudHMgKGk2NCBTdHJpbmcgaTY0KSlcbihhc3Npc3RhbnRzIDMwMDIgXCJwbGF0b1wiIFwidGhlb3J5X29mX2Zvcm1zXCIgMjEyNSlcbihhc3Npc3RhbnRzIDMwMDMgXCJhcmlzdG90bGVcIiBcInN5bGxvZ2lzdGljc1wiIDIxMjUpXG4oYXNzaXN0YW50cyAzMDA0IFwid2l0dGdlbnN0ZWluXCIgXCJ0aGVvcnlfb2ZfbGFuZ3VhZ2VcIiAyMTI2KVxuKGFzc2lzdGFudHMgMzAwNSBcInJoZXRpa3VzXCIgXCJwbGFuZXRhcnlfbW90aW9uXCIgMjEyNylcbihhc3Npc3RhbnRzIDMwMDYgXCJuZXd0b25cIiBcImtlcGxlcnNfbGF3c1wiIDIxMjcpXG4oYXNzaXN0YW50cyAzMDA3IFwic3Bpbm96YVwiIFwiZ29kX2FuZF9uYXR1cmVcIiAyMTM0KVxuKGVucm9sbGVkIDI2MTIwIDUwMDEpXG4oZW5yb2xsZWQgMjc1NTAgNTAwMSlcbihlbnJvbGxlZCAyNzU1MCA0MDUyKVxuKGVucm9sbGVkIDI4MTA2IDUwNDEpXG4oZW5yb2xsZWQgMjgxMDYgNTA1MilcbihlbnJvbGxlZCAyODEwNiA1MjE2KVxuKGVucm9sbGVkIDI4MTA2IDUyNTkpXG4oZW5yb2xsZWQgMjkxMjAgNTAwMSlcbihlbnJvbGxlZCAyOTEyMCA1MDQxKVxuKGVucm9sbGVkIDI5MTIwIDUwNDkpXG4oZW5yb2xsZWQgMjk1NTUgNTAyMilcbihlbnJvbGxlZCAyNTQwMyA1MDIyKVxuKGVucm9sbGVkIDI5NTU1IDUwMDEpXG4oZXhhbXMgMjgxMDYgNTAwMSAyMTI2IDEpXG4oZXhhbXMgMjU0MDMgNTA0MSAyMTI1IDIpXG4oZXhhbXMgMjc1NTAgNDYzMCAyMTM3IDIpXG4obGVjdHVyZXMgNTAwMSBcImZvdW5kYXRpb25zXCIgNCAyMTM3KVxuKGxlY3R1cmVzIDUwNDEgXCJldGhpY3NcIiA0IDIxMjUpXG4obGVjdHVyZXMgNTA0MyBcImVwaXN0ZW1vbG9neVwiIDMgMjEyNilcbihsZWN0dXJlcyA1MDQ5IFwibWFpZXV0aWNzXCIgMiAyMTI1KVxuKGxlY3R1cmVzIDQwNTIgXCJsb2dpY1wiIDQgMjEyNSlcbihsZWN0dXJlcyA1MDUyIFwicGhpbG9zb3BoeV9vZl9zY2llbmNlXCIgMyAyMTI2KVxuKGxlY3R1cmVzIDUyMTYgXCJiaW9ldGhpY3NcIiAyIDIxMjYpXG4obGVjdHVyZXMgNTI1OSBcInZpZW5uYV9jaXJjbGVcIiAyIDIxMzMpXG4obGVjdHVyZXMgNTAyMiBcImZhaXRoX2FuZF9rbm93bGVkZ2VcIiAyIDIxMzQpXG4obGVjdHVyZXMgNDYzMCBcInRocmVlX2NyaXRpcXVlc1wiIDQgMjEzNylcbihwcm9mZXNzb3JzIDIxMjUgXCJzb2NyYXRlc1wiIFwiYzRcIiAyMjYpXG4ocHJvZmVzc29ycyAyMTI2IFwicnVzc2VsbFwiIFwiYzRcIiAyMzIpXG4ocHJvZmVzc29ycyAyMTI3IFwiY29wZXJuaWN1c1wiIFwiYzNcIiAzMTApXG4ocHJvZmVzc29ycyAyMTMzIFwicG9wcGVyXCIgXCJjM1wiIDUyKVxuKHByb2Zlc3NvcnMgMjEzNCBcImF1Z3VzdGluZVwiIFwiYzNcIiAzMDkpXG4ocHJvZmVzc29ycyAyMTM2IFwiY3VyaWVcIiBcImM0XCIgMzYpXG4ocHJvZmVzc29ycyAyMTM3IFwia2FudFwiIFwiYzRcIiA3KVxuKHJlcXVpcmVzX2JlZm9yZSA1MDAxIDUwNDEpXG4ocmVxdWlyZXNfYmVmb3JlIDUwMDEgNTA0MylcbihyZXF1aXJlc19iZWZvcmUgNTAwMSA1MDQ5KVxuKHJlcXVpcmVzX2JlZm9yZSA1MDQxIDUyMTYpXG4ocmVxdWlyZXNfYmVmb3JlIDUwNDMgNTA1MilcbihyZXF1aXJlc19iZWZvcmUgNTA0MSA1MDUyKVxuKHJlcXVpcmVzX2JlZm9yZSA1MDUyIDUyNTkpXG4oc3R1ZGVudHMgMjQwMDIgXCJ4ZW5vY3JhdGVzXCIgMTgpXG4oc3R1ZGVudHMgMjU0MDMgXCJqb25hc1wiIDEyKVxuKHN0dWRlbnRzIDI2MTIwIFwiZmljaHRlXCIgMTApXG4oc3R1ZGVudHMgMjY4MzAgXCJhcmlzdG94ZW5vc1wiIDgpXG4oc3R1ZGVudHMgMjc1NTAgXCJzY2hvcGVuaGF1ZXJcIiA2KVxuKHN0dWRlbnRzIDI4MTA2IFwiY2FybmFwXCIgMylcbihzdHVkZW50cyAyOTEyMCBcInRoZW9waHJhc3Rvc1wiIDIpXG4oc3R1ZGVudHMgMjk1NTUgXCJmZXVlcmJhY2hcIiAyKVxuIiwidmFyaWFibGUiOiJ1bml2ZXJzaXR5X2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+university_editor =
+  Loge.source(
+    :egglog,
+    "(relation assistants (i64 String String i64))\n(relation enrolled (i64 i64))\n(relation exams (i64 i64 i64 i64))\n(relation lectures (i64 String i64 i64))\n(relation professors (i64 String String i64))\n(relation requires_before (i64 i64))\n(relation students (i64 String i64))\n(assistants 3002 \"plato\" \"theory_of_forms\" 2125)\n(assistants 3003 \"aristotle\" \"syllogistics\" 2125)\n(assistants 3004 \"wittgenstein\" \"theory_of_language\" 2126)\n(assistants 3005 \"rhetikus\" \"planetary_motion\" 2127)\n(assistants 3006 \"newton\" \"keplers_laws\" 2127)\n(assistants 3007 \"spinoza\" \"god_and_nature\" 2134)\n(enrolled 26120 5001)\n(enrolled 27550 5001)\n(enrolled 27550 4052)\n(enrolled 28106 5041)\n(enrolled 28106 5052)\n(enrolled 28106 5216)\n(enrolled 28106 5259)\n(enrolled 29120 5001)\n(enrolled 29120 5041)\n(enrolled 29120 5049)\n(enrolled 29555 5022)\n(enrolled 25403 5022)\n(enrolled 29555 5001)\n(exams 28106 5001 2126 1)\n(exams 25403 5041 2125 2)\n(exams 27550 4630 2137 2)\n(lectures 5001 \"foundations\" 4 2137)\n(lectures 5041 \"ethics\" 4 2125)\n(lectures 5043 \"epistemology\" 3 2126)\n(lectures 5049 \"maieutics\" 2 2125)\n(lectures 4052 \"logic\" 4 2125)\n(lectures 5052 \"philosophy_of_science\" 3 2126)\n(lectures 5216 \"bioethics\" 2 2126)\n(lectures 5259 \"vienna_circle\" 2 2133)\n(lectures 5022 \"faith_and_knowledge\" 2 2134)\n(lectures 4630 \"three_critiques\" 4 2137)\n(professors 2125 \"socrates\" \"c4\" 226)\n(professors 2126 \"russell\" \"c4\" 232)\n(professors 2127 \"copernicus\" \"c3\" 310)\n(professors 2133 \"popper\" \"c3\" 52)\n(professors 2134 \"augustine\" \"c3\" 309)\n(professors 2136 \"curie\" \"c4\" 36)\n(professors 2137 \"kant\" \"c4\" 7)\n(requires_before 5001 5041)\n(requires_before 5001 5043)\n(requires_before 5001 5049)\n(requires_before 5041 5216)\n(requires_before 5043 5052)\n(requires_before 5041 5052)\n(requires_before 5052 5259)\n(students 24002 \"xenocrates\" 18)\n(students 25403 \"jonas\" 12)\n(students 26120 \"fichte\" 10)\n(students 26830 \"aristoxenos\" 8)\n(students 27550 \"schopenhauer\" 6)\n(students 28106 \"carnap\" 3)\n(students 29120 \"theophrastos\" 2)\n(students 29555 \"feuerbach\" 2)\n"
+  )
+```
+
+```elixir
+university_01 = next.(step_00, university_editor.text)
+```
+
+### Asking questions
+
+The function `answers` replays a step and returns the raw values from `Egglog.Program.query!`. The function `query` displays them as a table.
+
+```elixir
+answers = fn step, variables, patterns ->
+  Egglog.Program.with_program(step.source, fn program ->
+    Egglog.Program.query!(program, "", variables, List.wrap(patterns))
+    |> Enum.map(fn row ->
+      Map.new(row, fn {name, binding} -> {name, binding.value} end)
+    end)
+  end)
+end
+
+query = fn step, variables, patterns ->
+  case answers.(step, variables, patterns) do
+    [] -> Kino.Markdown.new("No matches.")
+    rows -> Kino.DataTable.new(rows)
+  end
+end
+```
+
+### Selection
+
+What are Carnap’s student ID and semester? Fix the name and project the other two columns.
+
+```elixir
+query.(university_01, [id: "i64", semester: "i64"], ~s{(students id "carnap" semester)})
+```
+
+### Deriving attendance with a join
+
+```datalog
+attends(S,T) :- students(M,S,_), enrolled(M,V), lectures(V,T,_,_).
+```
+
+Join students to enrolments by student ID and enrolments to lectures by lecture ID. Keep the student’s name and the lecture title. Declare the new relation and its rule together.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBhdHRlbmRzIChTdHJpbmcgU3RyaW5nKSlcbihydWxlICgoc3R1ZGVudHMgbSBzdHVkZW50IHNlbWVzdGVyKVxuICAgICAgIChlbnJvbGxlZCBtIGxlY3R1cmUpXG4gICAgICAgKGxlY3R1cmVzIGxlY3R1cmUgdGl0bGUgaG91cnMgcHJvZmVzc29yKSlcbiAgICAgICgoYXR0ZW5kcyBzdHVkZW50IHRpdGxlKSkpXG4iLCJ2YXJpYWJsZSI6ImF0dGVuZGFuY2VfZWRpdG9yIn0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+attendance_editor =
+  Loge.source(
+    :egglog,
+    "(relation attends (String String))\n(rule ((students m student semester)\n       (enrolled m lecture)\n       (lectures lecture title hours professor))\n      ((attends student title)))\n"
+  )
+```
+
+```elixir
+university_02 = next.(university_01, attendance_editor.text)
+```
+
+Registering the rule does not fire it. Query the relation before running the rule.
+
+```elixir
+query.(university_02, [student: "String", title: "String"], ~s{(attends student title)})
+```
+
+A **fixed point** is a state in which no rule derives anything new. Here one round over all matches suffices to populate the view because its only inputs are base facts.
+
+```elixir
+university_03 = next.(university_02, "(run 1)")
+```
+
+```elixir
+query.(university_03, [student: "String", title: "String"], ~s{(attends student title)})
+```
+
+For example, `students(28106,carnap,3)`, `enrolled(28106,5041)` and `lectures(5041,ethics,4,2125)` yield `attends(carnap,ethics)`.
+
+### Which lectures does Carnap attend?
+
+Fix the student and return the titles.
+
+```elixir
+query.(university_03, [title: "String"], ~s{(attends "carnap" title)})
+```
+
+### Who attends Ethics? Who also attends Foundations?
+
+Fix the lecture title instead.
+
+```elixir
+query.(university_03, [student: "String"], ~s{(attends student "ethics")})
+```
+
+To require **both** lectures, share the student variable between the two patterns.
+
+```elixir
+query.(university_03, [student: "String"], [
+  ~s{(attends student "ethics")},
+  ~s{(attends student "foundations")}
+])
+```
+
+### Which professors does Carnap know? Which students know Kant?
+
+A student knows a professor who teaches one of their lectures **or** examines them. The examiner may differ from the lecturer. Each rule supplies an independent way to derive a pair.
+
+```datalog
+knows(S,P) :- students(M,S,_), enrolled(M,V),
+              lectures(V,_,_,I), professors(I,P,_,_).
+knows(S,P) :- students(M,S,_), exams(M,_,I,_), professors(I,P,_,_).
+```
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBrbm93cyAoU3RyaW5nIFN0cmluZykpXG4ocnVsZSAoKHN0dWRlbnRzIG0gc3R1ZGVudCBzZW1lc3RlcilcbiAgICAgICAoZW5yb2xsZWQgbSBsZWN0dXJlKVxuICAgICAgIChsZWN0dXJlcyBsZWN0dXJlIHRpdGxlIGhvdXJzIHApXG4gICAgICAgKHByb2Zlc3NvcnMgcCBwcm9mZXNzb3IgcmFuayByb29tKSlcbiAgICAgICgoa25vd3Mgc3R1ZGVudCBwcm9mZXNzb3IpKSlcbihydWxlICgoc3R1ZGVudHMgbSBzdHVkZW50IHNlbWVzdGVyKVxuICAgICAgIChleGFtcyBtIGxlY3R1cmUgcCBncmFkZSlcbiAgICAgICAocHJvZmVzc29ycyBwIHByb2Zlc3NvciByYW5rIHJvb20pKVxuICAgICAgKChrbm93cyBzdHVkZW50IHByb2Zlc3NvcikpKVxuIiwidmFyaWFibGUiOiJrbm93bGVkZ2VfZWRpdG9yIn0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+knowledge_editor =
+  Loge.source(
+    :egglog,
+    "(relation knows (String String))\n(rule ((students m student semester)\n       (enrolled m lecture)\n       (lectures lecture title hours p)\n       (professors p professor rank room))\n      ((knows student professor)))\n(rule ((students m student semester)\n       (exams m lecture p grade)\n       (professors p professor rank room))\n      ((knows student professor)))\n"
+  )
+```
+
+```elixir
+university_04 = next.(university_03, knowledge_editor.text)
+```
+
+```elixir
+university_05 = next.(university_04, "(run 1)")
+```
+
+Ask first for `knows(carnap,P)`, then for `knows(S,kant)`. Both queries use the same view.
+
+```elixir
+query.(university_05, [professor: "String"], ~s{(knows "carnap" professor)})
+```
+
+```elixir
+query.(university_05, [student: "String"], ~s{(knows student "kant")})
+```
+
+### Who shares a lecture?
+
+Join two enrolments by lecture ID. Require distinct student IDs with `(!= m1 m2)`. The semester variables remain independent.
+
+```datalog
+classmates(S1,S2) :- students(M1,S1,_), students(M2,S2,_),
+                     enrolled(M1,V), enrolled(M2,V), M1 != M2.
+```
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBjbGFzc21hdGVzIChTdHJpbmcgU3RyaW5nKSlcbihydWxlICgoc3R1ZGVudHMgbTEgc3R1ZGVudDEgc2VtZXN0ZXIxKVxuICAgICAgIChzdHVkZW50cyBtMiBzdHVkZW50MiBzZW1lc3RlcjIpXG4gICAgICAgKGVucm9sbGVkIG0xIGxlY3R1cmUpXG4gICAgICAgKGVucm9sbGVkIG0yIGxlY3R1cmUpXG4gICAgICAgKCE9IG0xIG0yKSlcbiAgICAgICgoY2xhc3NtYXRlcyBzdHVkZW50MSBzdHVkZW50MikpKVxuIiwidmFyaWFibGUiOiJjbGFzc21hdGVzX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+classmates_editor =
+  Loge.source(
+    :egglog,
+    "(relation classmates (String String))\n(rule ((students m1 student1 semester1)\n       (students m2 student2 semester2)\n       (enrolled m1 lecture)\n       (enrolled m2 lecture)\n       (!= m1 m2))\n      ((classmates student1 student2)))\n"
+  )
+```
+
+```elixir
+university_06 = next.(university_05, classmates_editor.text)
+```
+
+```elixir
+university_07 = next.(university_06, "(run 1)")
+```
+
+Who shares **at least one** lecture with Carnap? Their full timetables may differ.
+
+```elixir
+query.(university_07, [student: "String"], ~s{(classmates "carnap" student)})
+```
+
+### Which lectures depend directly or indirectly on Foundations?
+
+An edge points from a prerequisite to the lecture that requires it. Copy each edge, then prepend an edge to an existing path. Together the rules compute the **transitive closure** on lecture IDs.
+
+```datalog
+precedes(V,N) :- requires_before(V,N).
+precedes(V,N) :- requires_before(V,Z), precedes(Z,N).
+```
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBwcmVjZWRlcyAoaTY0IGk2NCkpXG4ocnVsZSAoKHJlcXVpcmVzX2JlZm9yZSBlYXJsaWVyIGxhdGVyKSkgKChwcmVjZWRlcyBlYXJsaWVyIGxhdGVyKSkpXG4ocnVsZSAoKHJlcXVpcmVzX2JlZm9yZSBlYXJsaWVyIG1pZGRsZSkgKHByZWNlZGVzIG1pZGRsZSBsYXRlcikpXG4gICAgICAoKHByZWNlZGVzIGVhcmxpZXIgbGF0ZXIpKSlcbiIsInZhcmlhYmxlIjoiZGVwZW5kZW5jaWVzX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+dependencies_editor =
+  Loge.source(
+    :egglog,
+    "(relation precedes (i64 i64))\n(rule ((requires_before earlier later)) ((precedes earlier later)))\n(rule ((requires_before earlier middle) (precedes middle later))\n      ((precedes earlier later)))\n"
+  )
+```
+
+```elixir
+university_08 = next.(university_07, dependencies_editor.text)
+```
+
+The first round copies the direct dependencies. To query by title, look up the ID of Foundations, follow the relation and join each resulting ID to its title. Use independent variables for hours and professors.
+
+```elixir
+university_09 = next.(university_08, "(run 1)")
+```
+
+The corresponding Datalog query is
+
+```datalog
+lectures(V,foundations,_,_), precedes(V,N), lectures(N,Title,_,_)
+```
+
+```elixir
+query.(university_09, [lecture: "String"], [
+  ~s{(lectures required "foundations" hours1 professor1)},
+  ~s{(precedes required later)},
+  ~s{(lectures later lecture hours2 professor2)}
+])
+```
+
+The first table contains Ethics, Epistemology and Maieutics. The second round adds Philosophy of Science and Bioethics. Why is the Vienna Circle still missing?
+
+```elixir
+university_10 = next.(university_09, "(run 1)")
+```
+
+```elixir
+query.(university_10, [lecture: "String"], [
+  ~s{(lectures required "foundations" hours1 professor1)},
+  ~s{(precedes required later)},
+  ~s{(lectures later lecture hours2 professor2)}
+])
+```
+
+**Saturation** repeats the rules until nothing changes. A fixed bound like `(run 5)` might stop too soon on a larger graph. Here there are only finitely many pairs of lecture IDs and the rules only add facts, so saturation terminates.
+
+```elixir
+university_11 = next.(university_10, "(run-schedule (saturate (run)))")
+```
+
+At the fixed point we also find the Vienna Circle, for six lectures in total. Which lecture can be reached along two paths but appears just once?
+
+```elixir
+query.(university_11, [lecture: "String"], [
+  ~s{(lectures required "foundations" hours1 professor1)},
+  ~s{(precedes required later)},
+  ~s{(lectures later lecture hours2 professor2)}
+])
+```
+
+### What should I study before the Vienna Circle?
+
+Reverse the query by fixing the dependent lecture. The joins stay the same.
+
+```datalog
+lectures(V,Title,_,_), precedes(V,N), lectures(N,vienna_circle,_,_)
+```
+
+```elixir
+query.(university_11, [prerequisite: "String"], [
+  ~s{(lectures earlier prerequisite hours1 professor1)},
+  ~s{(precedes earlier later)},
+  ~s{(lectures later "vienna_circle" hours2 professor2)}
+])
+```
+
+The prerequisites are Foundations, Ethics, Epistemology and Philosophy of Science. The result gives dependencies without imposing a timetable. A positive-length path from a lecture to itself would indicate a cycle.
+
+## 2. Sailors, boats and reservations
+
+Start again from the empty program. The sailors’ columns are ID, name, rating and age. Each reservation records a sailor ID, boat ID and date. Two sailors can have the same name.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihyZWxhdGlvbiBzYWlsb3JzIChpNjQgU3RyaW5nIGk2NCBpNjQpKVxuKHJlbGF0aW9uIGJvYXRzIChpNjQgU3RyaW5nIFN0cmluZykpXG4ocmVsYXRpb24gcmVzZXJ2YXRpb25zIChpNjQgaTY0IGk2NCkpXG4oc2FpbG9ycyAwIFwiYWxleFwiIDEwIDM5KVxuKHNhaWxvcnMgMSBcImFsZXhcIiAxMCAyOClcbihzYWlsb3JzIDIgXCJtYXhcIiA2IDM1KVxuKHNhaWxvcnMgMyBcImNvcmlubmFcIiAxMCAyOClcbihzYWlsb3JzIDQgXCJqb3NlZlwiIDEwIDI4KVxuKHNhaWxvcnMgNSBcImRlbm5pc1wiIDEwIDI4KVxuKHNhaWxvcnMgNiBcIm1pY2hhZWxcIiAxMCAyOClcbihzYWlsb3JzIDcgXCJtb3JpdHpcIiAxMCAyOClcbihzYWlsb3JzIDggXCJzZXJnaXVcIiAxMCAyOClcbihzYWlsb3JzIDkgXCJMdWJiZXJcIiA3IDE5KVxuKHNhaWxvcnMgMTAgXCJIb3JhdGlvXCIgOCAxNClcbihzYWlsb3JzIDExIFwiSG9yYXRpb1wiIDEgMTApXG4oYm9hdHMgMTAwIFwiZmVycnlcIiBcInJlZFwiKVxuKGJvYXRzIDEwMSBcInN1blwiIFwicmVkXCIpXG4oYm9hdHMgMTAyIFwicml2ZXJcIiBcImJsdWVcIilcbihib2F0cyAxMDMgXCJvY2VhblwiIFwiYmx1ZVwiKVxuKGJvYXRzIDEwNCBcInN1Ym1hcmluZVwiIFwieWVsbG93XCIpXG4oYm9hdHMgMTA1IFwiYmVhY2hcIiBcInllbGxvd1wiKVxuKGJvYXRzIDEwNiBcInN3YW5cIiBcImJsYWNrXCIpXG4oYm9hdHMgMTA3IFwibmlnaHR5XCIgXCJibGFja1wiKVxuKGJvYXRzIDEwOCBcImJyaWRlXCIgXCJ3aGl0ZVwiKVxuKGJvYXRzIDEwOSBcImR1Y2tcIiBcIndoaXRlXCIpXG4oYm9hdHMgMTEwIFwiZ29sZlwiIFwiZ3JlZW5cIilcbihib2F0cyAxMTEgXCJmcm9nXCIgXCJncmVlblwiKVxuKHJlc2VydmF0aW9ucyAyIDEwMCAyMDE4MDQzMClcbihyZXNlcnZhdGlvbnMgMiAxMDMgMjAxODA0MjgpXG4ocmVzZXJ2YXRpb25zIDEgMTAxIDIwMTgwNDMwKVxuKHJlc2VydmF0aW9ucyA0IDEwMiAyMDE4MDQzMClcbihyZXNlcnZhdGlvbnMgMyAxMDMgMjAxODA0MzApXG4ocmVzZXJ2YXRpb25zIDUgMTA0IDIwMTgwNDMwKVxuKHJlc2VydmF0aW9ucyA2IDEwNSAyMDE4MDQzMClcbihyZXNlcnZhdGlvbnMgNyAxMDYgMjAxODA0MzApXG4ocmVzZXJ2YXRpb25zIDggMTA3IDIwMTgwNDMwKVxuKHJlc2VydmF0aW9ucyAyIDEwOCAyMDE4MDQyOSlcbihyZXNlcnZhdGlvbnMgOSAxMTAgMjAxODA0MjkpXG4ocmVzZXJ2YXRpb25zIDkgMTExIDIwMTgwNDMwKVxuKHJlc2VydmF0aW9ucyAxMCAxMTEgMjAxODA0MjkpXG4iLCJ2YXJpYWJsZSI6InNhaWxvcnNfZWRpdG9yIn0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+sailors_editor =
+  Loge.source(
+    :egglog,
+    "(relation sailors (i64 String i64 i64))\n(relation boats (i64 String String))\n(relation reservations (i64 i64 i64))\n(sailors 0 \"alex\" 10 39)\n(sailors 1 \"alex\" 10 28)\n(sailors 2 \"max\" 6 35)\n(sailors 3 \"corinna\" 10 28)\n(sailors 4 \"josef\" 10 28)\n(sailors 5 \"dennis\" 10 28)\n(sailors 6 \"michael\" 10 28)\n(sailors 7 \"moritz\" 10 28)\n(sailors 8 \"sergiu\" 10 28)\n(sailors 9 \"Lubber\" 7 19)\n(sailors 10 \"Horatio\" 8 14)\n(sailors 11 \"Horatio\" 1 10)\n(boats 100 \"ferry\" \"red\")\n(boats 101 \"sun\" \"red\")\n(boats 102 \"river\" \"blue\")\n(boats 103 \"ocean\" \"blue\")\n(boats 104 \"submarine\" \"yellow\")\n(boats 105 \"beach\" \"yellow\")\n(boats 106 \"swan\" \"black\")\n(boats 107 \"nighty\" \"black\")\n(boats 108 \"bride\" \"white\")\n(boats 109 \"duck\" \"white\")\n(boats 110 \"golf\" \"green\")\n(boats 111 \"frog\" \"green\")\n(reservations 2 100 20180430)\n(reservations 2 103 20180428)\n(reservations 1 101 20180430)\n(reservations 4 102 20180430)\n(reservations 3 103 20180430)\n(reservations 5 104 20180430)\n(reservations 6 105 20180430)\n(reservations 7 106 20180430)\n(reservations 8 107 20180430)\n(reservations 2 108 20180429)\n(reservations 9 110 20180429)\n(reservations 9 111 20180430)\n(reservations 10 111 20180429)\n"
+  )
+```
+
+```elixir
+sailors_01 = next.(step_00, sailors_editor.text)
+```
+
+### Exercise on reservations
+
+Write each rule in Datalog, then put its egglog translation and view declaration into a **Logic Source** cell. Pass its `.text` to a new step. Run the rules and queries in separate Elixir cells.
+
+| University example | Reservation task |
+| --- | --- |
+| Select Carnap’s record | Return only the IDs of sailors named Alex. |
+| Define attendance | Declare a view `reserved` with sailor ID, boat name and colour. Join reservations and boats by boat ID. Query it before firing the rule. |
+| Run one round | Fire the rule and inspect the resulting tuples. |
+| Fix the student | Fix the colour to red and return sailor IDs and boat names. |
+| Require both Ethics and Foundations | Find sailors who reserved both a red and a blue boat. |
+
+Which variables should the patterns share? Identify sailors by ID, then join with `sailors` to include their names. Select the columns using the typed output list.
+
+## 3. Equality saturation (EqSat) · Can we skip a join?
+
+Let R and B be the sets of sailors who reserved a red boat and a blue boat respectively. A report asks for everyone who reserved red **and** blue, together with everyone who reserved red **but no** blue. Do we need to look up blue reservations at all?
+
+The universe for complements is the set of sailor IDs. This time we reason about a query plan symbolically, independently of the current reservations. Start with the plan and three set identities.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6ImVnZ2xvZyIsInNvdXJjZSI6IihkYXRhdHlwZSBQbGFuIChSZWQpIChCbHVlKSAoQWxsKVxuICAoTWVldCBQbGFuIFBsYW4pIChVbmlvbiBQbGFuIFBsYW4pIChDb21wbGVtZW50IFBsYW4pKVxuKGxldCByZXBvcnQgKFVuaW9uIChNZWV0IChSZWQpIChCbHVlKSlcbiAgICAgICAgICAgICAgICAgIChNZWV0IChSZWQpIChDb21wbGVtZW50IChCbHVlKSkpKSlcblxuKHJld3JpdGUgKFVuaW9uIChNZWV0IHggeSkgKE1lZXQgeCB6KSkgKE1lZXQgeCAoVW5pb24geSB6KSkpXG4ocmV3cml0ZSAoVW5pb24geCAoQ29tcGxlbWVudCB4KSkgKEFsbCkpXG4ocmV3cml0ZSAoTWVldCB4IChBbGwpKSB4KVxuIiwidmFyaWFibGUiOiJwbGFuX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+plan_editor =
+  Loge.source(
+    :egglog,
+    "(datatype Plan (Red) (Blue) (All)\n  (Meet Plan Plan) (Union Plan Plan) (Complement Plan))\n(let report (Union (Meet (Red) (Blue))\n                  (Meet (Red) (Complement (Blue)))))\n\n(rewrite (Union (Meet x y) (Meet x z)) (Meet x (Union y z)))\n(rewrite (Union x (Complement x)) (All))\n(rewrite (Meet x (All)) x)\n"
+  )
+```
+
+Each rewrite adds an equality. The e-graph keeps the old expression alongside its alternatives. Extract a cheapest representative before rewriting, after each round and at saturation. Each row starts from the same plan.
+
+```elixir
+plans = Egglog.Program.with_program(plan_editor.text, fn program ->
+  for {stage, schedule} <- [{"Initial", ""}, {"Round 1", "(run 1)"}, {"Round 2", "(run 2)"},
+                            {"Fixed point", "(run-schedule (saturate (run)))"}] do
+    %{stage: stage, plan: Egglog.Program.extract!(program, schedule, "report")}
+  end
+end)
+
+Kino.DataTable.new(plans, sorting_enabled: false)
+```
+
+Factoring out R exposes B ∪ Bᶜ. Once that class contains the universe, the identity for intersection applies. Check the equality and inspect the class containing both the original report and the red-only plan.
+
+```elixir
+saturated = next.(step_00, plan_editor.text <> "\n(run-schedule (saturate (run)))\n(check (= report (Red)))")
+Kino.Mermaid.new(Egglog.Snapshot.to_mermaid!(saturated.snapshot))
+```
+
+Run the simplified query against the original data. Which reservation dates and boat names would be lost if we projected to sailor IDs too early?
+
+```elixir
+query.(sailors_01, [id: "i64"], [
+  ~s{(reservations id boat date)},
+  ~s{(boats boat name "red")}
+])
+```
+
+**Try it.** Remove the factoring rule and rerun. The equality check should fail. Does that give you a counterexample to the identity, or tell you something about the reach of this particular rule set?

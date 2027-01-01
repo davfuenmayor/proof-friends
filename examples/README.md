@@ -26,16 +26,19 @@ In `examples/`, open [Remote proof checks](Checks.livemd) or
 
 In **Explore**, choose **Open in Livebook** for a personal copy. Run setup
 to load [Loge](https://github.com/jcschuster/loge) and its Smart Cells.
-Change the input or engine, then rerun the dependent cells.
+Edit and evaluate a Logic Source cell. The Elixir cells below it pass
+its `.text` directly to the solver and display the results.
 
 | Question | Experiment |
 | --- | --- |
+| [Datalog and equality saturation with egglog](logic/datalog.livemd) | Compute transitive closure and simplify a boat reservation query by equality saturation. |
+| [Prolog with SWI-Prolog](logic/prolog.livemd) | Trace unification and backtracking, construct paths and reason about inherited permissions. |
 | [Which feasible sets are preferable?](logic/preferences.livemd) | Compare inclusion and cardinality in ASP. |
-| [Where should a scalar multiplication happen?](logic/egglog.livemd) | Inspect equivalent matrix expressions in an e-graph. |
+| [How can egglog optimize matrix expressions?](logic/egglog.livemd) | Compare scaling costs and use inferred invertibility to guard inverse cancellation. |
 | [Which Kripke frames distinguish two principles?](logic/provers.livemd) | Search for countermodels to excluded middle and prelinearity in Prolog. |
 | [Does a schema migration preserve conformance?](logic/rdf.livemd) | Validate Turtle data with ShEx and SHACL. |
 | [How many colours does an odd wheel need?](logic/colouring.livemd) | Compare ASP and Prolog with SMT-LIB when Z3 is installed. |
-| [Why does exponent two imply commutativity?](logic/groups.livemd) | Derive the identity using egglog. The optional E and GDV steps send data to external services. |
+| [Why does exponent two imply commutativity?](logic/groups.livemd) | Derive the identity using egglog. Compare with a local proof when E is installed. |
 | [Can an involution lose information?](logic/involutions.livemd) | Move from finite ASP models to equational reasoning. |
 | [Which prerequisites are entailed?](logic/prerequisites.livemd) | Ground first-order clauses and check the negated conclusion with SAT. |
 

@@ -68,14 +68,17 @@ with TemporaryDirectory() as root:
         assert send("../escape") == 400
         assert send("Proof.lean", batch="../escape") == 400
         home = Path(root) / "proof-friends"
+        home.mkdir()
         assert request("GET", "/pf-livebook") == (200, b'"stopped"')
         assert request("POST", "/pf-livebook")[0] == 403
         def open_example(name):
             return request("POST", "/pf-livebook", {"X-PF-Start": "1", "X-PF-Example": name})[0]
         assert open_example("../groups.livemd") == 400
-        assert open_example("groups.livemd") == 200
+        for name in ("datalog.livemd", "prolog.livemd", "groups.livemd"):
+            assert open_example(name) == 200
+            copy = Path(root) / "examples/logic" / name
+            assert copy.read_bytes() == (examples / "logic" / name).read_bytes()
         copy = Path(root) / "examples/logic/groups.livemd"
-        assert copy.read_bytes() == (examples / "logic/groups.livemd").read_bytes()
         copy.write_text("# My edits")
         assert open_example("groups.livemd") == 200
         assert copy.read_text() == "# My edits"
@@ -83,7 +86,6 @@ with TemporaryDirectory() as root:
         assert request("GET", "/tokens")[0] == 404
         assert request("DELETE", "/tokens/aaaaaaaa", {"X-PF-Token": "1"})[0] == 404
         assert json.loads(request("GET", "/files")[1]) == []
-        home.mkdir()
         (home / "destinations.json").write_text(json.dumps([dict(engine="lean", version="4.26.0",
             name="lab", provider="fly", url="https://private.example", secret="private-key")]))
         (home / "space-context.json").write_text(json.dumps({"space": "logic-club", "guest": "Ada", "host": "Chris", "members": ["Zoe", "Ada"], "about": "private"}))

@@ -134,9 +134,18 @@
           <button data-close="math-tools" aria-label="Close Explore">×</button>
         </div>
         <p>Try a question in chat or open a notebook in your workspace.</p>
-        <h3>Logic solvers · <a href="https://github.com/jcschuster/loge" target="_blank" rel="noopener">Loge</a></h3>
-        <p>Run the setup cell, then edit formulas and solver options in Livebook Smart Cells.
-          Your first run downloads packages. Reopening a notebook keeps your saved edits.</p>
+        <h3>Logic solvers in Livebook</h3>
+        <p>Run setup to download the packages. Edit and evaluate a
+          <a href="https://github.com/jcschuster/loge" target="_blank" rel="noopener">LOGE Logic Source cell</a>,
+          then run the Elixir cells below it to query the solver. Reopening a notebook keeps your saved edits.</p>
+        <details data-book="datalog">
+          <summary><strong>egglog</strong> · From Datalog to equality saturation</summary>
+          <p>Use egglog to compute course prerequisites to a fixed point. Then simplify a boat reservation query by equality saturation. Why can we skip the join with blue boats?</p>
+        </details>
+        <details data-book="prolog">
+          <summary><strong>SWI-Prolog</strong> · Unification, recursion and negation</summary>
+          <p>Use SWI-Prolog to reconstruct a family tree. Can a query return the path between two relatives? How can adding a fact remove an answer under negation as failure?</p>
+        </details>
         <details data-book="groups">
           <summary><strong>Group theory</strong> · Why does exponent two imply commutativity?</summary>
           <p>Use the groups notebook to prove that a group of exponent two is abelian. Compare the egglog derivation with the first-order TPTP formulation.</p>
@@ -151,8 +160,8 @@
           <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd">View notebook</a>
         </details>
         <details data-book="egglog">
-          <summary><strong>egglog</strong> · Optimizing matrix expressions</summary>
-          <p>Use egglog to optimize αAB + βC. Which rewrites preserve matrix dimensions? Compare extraction by operation count and by parallel depth. Can they select different expressions?</p>
+          <summary><strong>egglog</strong> · Matrix optimization with EqSat</summary>
+          <p>Use egglog to compare three ways to compute αAB + βC. How do matrix dimensions affect the cheapest plan? When can a Datalog rule justify cancelling a matrix inverse?</p>
           <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd">View notebook</a>
         </details>
         <details data-book="provers">
@@ -316,16 +325,19 @@
           </dl>
 
           <h2>Logic solvers in Livebook</h2>
-          <p>Guest workspaces include <a href="https://github.com/jcschuster/loge" target="_blank" rel="noopener">Loge Smart Cells</a> in Explore. Edit logic programs, compare solvers and inspect their results. The links below open the original library examples.</p>
+          <p>In <strong>Explore</strong>, guests can edit programs in
+            <a href="https://github.com/jcschuster/loge" target="_blank" rel="noopener">LOGE Smart Cells</a>.
+            Separate Elixir cells show exactly how each solver runs and how to inspect its answers.
+            The links below open the original library examples.</p>
           <dl>
             <dt>Clingo<a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a></dt>
             <dd>An answer set programming (ASP) solver. Encode constraints, enumerate stable models and optimize over feasible solutions.
               <a href="https://github.com/davfuenmayor/clingo_elixir/blob/main/livebooks/extensions/04-preference-solving.livemd" target="_blank" rel="noopener">Subset preferences in ASP ↗</a></dd>
             <dt>egglog<a href="https://github.com/davfuenmayor/egglog_elixir" target="_blank" rel="noopener">egglog_elixir</a></dt>
-            <dd>Combine Datalog inference with equality saturation. Derive equivalent expressions in an e-graph and extract a low-cost representative.
+            <dd>Compute course prerequisites by iterating Datalog rules to a fixed point. Use equality saturation (EqSat) to simplify relational queries and explore equivalent matrix expressions in an e-graph. See how invertibility assumptions enable new rewrites.
               <a href="https://github.com/davfuenmayor/egglog_elixir/blob/main/livebooks/egglog-tutorial/06-case-study.livemd" target="_blank" rel="noopener">Optimizing matrix expressions ↗</a></dd>
             <dt>SWI-Prolog<a href="https://github.com/davfuenmayor/swi_elixir" target="_blank" rel="noopener">swi_elixir</a></dt>
-            <dd>Define recursive relations with Horn clauses and enumerate answers by unification and backtracking.
+            <dd>Trace family relationships by unification and backtracking, explore negation as failure and solve a logic puzzle. Use the same search mechanism to find Kripke countermodels.
               <a href="https://github.com/davfuenmayor/swi_elixir/blob/main/livebooks/02_provers.livemd" target="_blank" rel="noopener">Proof search in three logics ↗</a></dd>
             <dt>Rudof<a href="https://github.com/davfuenmayor/rudof_elixir" target="_blank" rel="noopener">rudof_elixir</a></dt>
             <dd>Query RDF graphs with SPARQL and validate their structure against ShEx or SHACL shapes.

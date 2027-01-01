@@ -2,7 +2,7 @@
 
 ```elixir
 Mix.install([
-  {:loge_dimacs, "~> 0.1.1"},
+  {:clingo_elixir, "0.1.0"},
   {:loge_tptp, "~> 0.1.1"},
   {:kino_loge, "~> 0.1.1"}
 ])
@@ -12,46 +12,68 @@ Mix.install([
 
 In ProofFriends’ prerequisites investigation, a course can depend on the same foundation through several routes. Here we axiomatise a transitive relation containing the direct edges. Must topology depend on sets in **every** model?
 
-We start in clausal form. The last clause negates the proposed consequence. Run all cells, then inspect each intermediate source in the Result tab.
+Enter one ground TPTP fact per line over the four courses below. We will add transitivity and the negated conclusion in Elixir so that we can inspect the SAT encoding.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.SourceCell","attrs":"eyJsYW5ndWFnZSI6InRwdHAiLCJzb3VyY2UiOiJjbmYodG9wX2EsIGF4aW9tLCBuZWVkcyh0b3BvbG9neSxhbmFseXNpcykpLlxuY25mKHRvcF9iLCBheGlvbSwgbmVlZHModG9wb2xvZ3ksYWxnZWJyYSkpLlxuY25mKGEsIGF4aW9tLCBuZWVkcyhhbmFseXNpcyxzZXRzKSkuXG5jbmYoYiwgYXhpb20sIG5lZWRzKGFsZ2VicmEsc2V0cykpLlxuY25mKHRyYW5zLCBheGlvbSwgKH5uZWVkcyhYLFkpIHwgfm5lZWRzKFksWikgfCBuZWVkcyhYLFopKSkuXG5jbmYoZ29hbCwgbmVnYXRlZF9jb25qZWN0dXJlLCB+bmVlZHModG9wb2xvZ3ksc2V0cykpLlxuIiwidmFyaWFibGUiOiJjb3Vyc2VzIn0","livebook_object":"smart_cell"} -->
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InRwdHAiLCJzb3VyY2UiOiJjbmYodG9wX2EsIGF4aW9tLCBuZWVkcyh0b3BvbG9neSxhbmFseXNpcykpLlxuY25mKHRvcF9iLCBheGlvbSwgbmVlZHModG9wb2xvZ3ksYWxnZWJyYSkpLlxuY25mKGEsIGF4aW9tLCBuZWVkcyhhbmFseXNpcyxzZXRzKSkuXG5jbmYoYiwgYXhpb20sIG5lZWRzKGFsZ2VicmEsc2V0cykpLlxuIiwidmFyaWFibGUiOiJlZGdlcyJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
 
 ```elixir
-courses =
+edges =
   Loge.source(
     :tptp,
-    "cnf(top_a, axiom, needs(topology,analysis)).\ncnf(top_b, axiom, needs(topology,algebra)).\ncnf(a, axiom, needs(analysis,sets)).\ncnf(b, axiom, needs(algebra,sets)).\ncnf(trans, axiom, (~needs(X,Y) | ~needs(Y,Z) | needs(X,Z))).\ncnf(goal, negated_conjecture, ~needs(topology,sets)).\n"
+    "cnf(top_a, axiom, needs(topology,analysis)).\ncnf(top_b, axiom, needs(topology,algebra)).\ncnf(a, axiom, needs(analysis,sets)).\ncnf(b, axiom, needs(algebra,sets)).\n"
   )
 ```
 
-## Eliminate the variables
+## Ground the rule and number the atoms
+
+Each ordered pair gets a positive integer. Negation reverses its sign, so the implication from needs(x,y) and needs(y,z) to needs(x,z) becomes a clause with two negative literals and one positive literal.
 
 Four constants and three variables give 64 instances of transitivity. With no positive-arity function symbols, this finite grounding preserves satisfiability. Adding a constructor such as `next(X)` would invalidate this step.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJncm91bmQiLCJpbnB1dCI6ImNvdXJzZXMiLCJsYW5ndWFnZSI6InRwdHAiLCJvcHRpb25zIjp7fSwicm9sZXMiOnt9LCJzb3VyY2UiOiIiLCJ2YXJpYWJsZSI6Imluc3RhbmNlcyJ9","livebook_object":"smart_cell"} -->
-
 ```elixir
-instances = Loge.run!(Loge.Tptp.Engines.Ground, courses, [])
+courses = ~w(topology analysis algebra sets)
+pairs = for x <- courses, y <- courses, do: {x, y}
+ids = Map.new(Enum.with_index(pairs, 1))
+needs = fn x, y -> Map.fetch!(ids, {x, y}) end
+
+facts = for line <- String.split(edges.text, "\n", trim: true) do
+  {:ok, statement, _} = Tptp.Parser.statement_from_string(line)
+  [%{text: "needs"}, %{children: [x, y]}] = statement.formula.children
+  [needs.(x.text, y.text)]
+end
+
+transitivity = for x <- courses, y <- courses, z <- courses do
+  [-needs.(x, y), -needs.(y, z), needs.(x, z)]
+end
+
+clauses = facts ++ transitivity ++ [[-needs.("topology", "sets")]]
+ids
 ```
 
-## Give each ground atom a propositional variable
+## Write the clauses in DIMACS
 
 Inspect the DIMACS header. How many different ordered pairs of courses occur? The relation includes potential loops, even though no loop occurs among the facts.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJ0cHRwX2RpbWFjcyIsImlucHV0IjoiaW5zdGFuY2VzIiwibGFuZ3VhZ2UiOiJ0cHRwIiwib3B0aW9ucyI6e30sInJvbGVzIjp7fSwic291cmNlIjoiIiwidmFyaWFibGUiOiJjbGF1c2VzIn0","livebook_object":"smart_cell"} -->
-
 ```elixir
-clauses = Loge.run!(Loge.Tptp.Engines.Dimacs, instances, [])
+header = "p cnf #{map_size(ids)} #{length(clauses)}\n"
+dimacs = header <> Enum.map_join(clauses, fn clause -> Enum.join(clause, " ") <> " 0\n" end)
+Kino.Text.new(dimacs)
 ```
 
 ## Search for a countermodel
 
 **Unsatisfiable** rules out a model of the premises together with the negated conclusion. This is a consequence of transitivity, even without requiring the relation to be the *least* transitive extension.
 
-<!-- livebook:{"chunks":null,"kind":"Elixir.KinoLoge.Cell","attrs":"eyJlbmdpbmUiOiJjbGFzcCIsImlucHV0IjoiY2xhdXNlcyIsImxhbmd1YWdlIjoiZGltYWNzIiwib3B0aW9ucyI6eyJtb2RlbHMiOjEsInRpbWVfbGltaXQiOjEwfSwicm9sZXMiOnt9LCJzb3VyY2UiOiIiLCJ2YXJpYWJsZSI6IiJ9","livebook_object":"smart_cell"} -->
-
 ```elixir
-Loge.run!(Loge.Dimacs.Engines.Clasp, clauses, models: 1, time_limit: 10)
+path = Path.join(System.tmp_dir!(), "courses-#{System.pid()}-#{System.unique_integer([:positive])}.cnf")
+
+try do
+  File.write!(path, dimacs)
+  result = Clingo.CLI.run!(["--mode=clasp", "--time-limit=10", path])
+  Kino.Text.new(result.output)
+after
+  File.rm(path)
+end
 ```
 
 Delete the fact named `a` and rerun. Now delete `b` too. Why is the first deletion insufficient? Inspect a satisfying assignment in the second case. Which pairs can still be true without a path in the original graph?

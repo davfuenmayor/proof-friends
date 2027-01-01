@@ -1,0 +1,416 @@
+# Prolog with SWI-Prolog
+
+```elixir
+Mix.install(
+  [
+    {:swi_elixir, github: "davfuenmayor/swi_elixir", tag: "v0.1.2", override: true},
+    {:loge,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "loge",
+     override: true},
+    {:loge_prolog,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "loge_prolog"},
+    {:kino_loge,
+     git: "https://github.com/jcschuster/loge.git",
+     ref: "99c236ca847f2a6dd569836b2646e58b4f13004d",
+     sparse: "kino_loge"}
+  ],
+  consolidate_protocols: false
+)
+
+Kino.nothing()
+```
+
+## From Datalog to Prolog
+
+Both languages let us state facts, add rules and ask questions. What changes when we start with a goal and search for a proof? We will also use structured terms to recover the proof itself.
+
+| Datalog in egglog | Prolog |
+| --- | --- |
+| `(father "tom" child)` | `father(tom, Child)` |
+| `"tom"` is a string constant | `tom` is an atom |
+| `child` is a pattern variable | `Child` is a variable |
+| A rule adds facts when it fires | A rule replaces a goal with subgoals |
+| Saturation computes a fixed point | Ordinary evaluation proceeds top-down from the query |
+
+Prolog variables start with an uppercase letter or an underscore. Each bare `_` is fresh. Repeated occurrences of `Child` in one clause or query refer to the same variable. Variables in separate clauses are independent.
+
+## Using this notebook
+
+Edit and evaluate a [LOGE](https://github.com/jcschuster/loge) **Logic Source** cell. The Elixir cells below it use its `.text` to build the program and query SWI-Prolog. Write `query.(program, "goal(X)")` for the interactive query `?- goal(X).`
+
+Setup downloads [swi_elixir](https://github.com/davfuenmayor/swi_elixir/tree/v0.1.2/livebooks) and its SWI-Prolog runtime on supported 64-bit platforms. Use Elixir 1.20 or later.
+
+## How queries work
+
+Each query starts a fresh session so that rerunning a cell cannot accumulate old facts. `SWI.load` takes a filename. We write the source to a temporary file, collect the stream of answer substitutions and close the session and remove the file even if the query fails.
+
+```elixir
+answers = fn program, goal ->
+  {:ok, session} = SWI.start_link(backend: :port)
+  path = Path.join(System.tmp_dir!(), "prolog-#{System.pid()}-#{System.unique_integer([:positive])}.pl")
+
+  try do
+    File.write!(path, program)
+    :ok = SWI.load(session, path)
+    SWI.query(session, goal) |> Enum.to_list()
+  after
+    SWI.stop(session)
+    File.rm(path)
+  end
+end
+```
+
+The library represents the atom `tom` as `{:atom, "tom"}` and the term `h(blue, cat, anna)` as a compound. This display helper preserves the order and multiplicity of the answers.
+
+```elixir
+defmodule PrologText do
+  def format({:atom, name}), do: name
+  def format({:compound, name, args}), do: name <> "(" <> Enum.map_join(args, ", ", &format/1) <> ")"
+  def format({:var, id}), do: "_#{id}"
+  def format({:cons, head, tail}), do: "[#{format(head)} | #{format(tail)}]"
+  def format({:prolog, text}), do: text
+  def format(list) when is_list(list), do: "[" <> Enum.map_join(list, ", ", &format/1) <> "]"
+  def format(value), do: inspect(value)
+end
+
+query = fn program, goal ->
+  case answers.(program, goal) do
+    [] -> Kino.Markdown.new("`false` — no solutions.")
+    [row | _] when map_size(row) == 0 -> Kino.Markdown.new("`true`")
+    rows ->
+      Kino.DataTable.new(
+        Enum.map(rows, fn row ->
+          Map.new(row, fn {name, value} -> {name, PrologText.format(value)} end)
+        end),
+        sorting_enabled: false
+      )
+  end
+end
+```
+
+An empty list means the search finished without a solution. A single empty substitution means a ground query succeeded. Several derivations may yield the same substitution.
+
+## 1. Facts and unification
+
+### Who are Tom’s children?
+
+The notation `father/2` names a predicate of arity two. Each fact or rule ends with a full stop.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6Im1vdGhlcihpZGEsIGJlcnQpLlxubW90aGVyKGlkYSwgbGl6KS5cbmZhdGhlcih0b20sIGJlcnQpLlxuZmF0aGVyKHRvbSwgbGl6KS5cbmZhdGhlcihiZXJ0LCBjYXJsYSkuXG5mYXRoZXIobGl6LCBkb3JhKS5cbiIsInZhcmlhYmxlIjoiZmFtaWx5X2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+family_editor =
+  Loge.source(
+    :prolog,
+    "mother(ida, bert).\nmother(ida, liz).\nfather(tom, bert).\nfather(tom, liz).\nfather(bert, carla).\nfather(liz, dora).\n"
+  )
+```
+
+```elixir
+query.(family_editor.text, "father(tom, Child)")
+```
+
+Matching two different facts gives `Child = bert` and then `Child = liz`. Try the relation in reverse.
+
+```elixir
+query.(family_editor.text, "father(Father, carla)")
+```
+
+A ground goal asks only whether the relation holds.
+
+```elixir
+query.(family_editor.text, "father(tom, bert)")
+```
+
+```elixir
+query.(family_editor.text, "father(bert, tom)")
+```
+
+Failure here means the program did not establish the fact. It does not establish its classical negation.
+
+### Nested terms and shared variables
+
+Unification with `=` seeks a most general substitution making two terms identical. Variables can occur on either side and stand for whole subtrees. Here `add` and `mul` are symbolic constructors. No arithmetic takes place.
+
+```elixir
+query.("", ~s{
+  add(mul(X, a), mul(X, Y)) =
+  add(mul(2, Z), mul(Y, 2))
+})
+```
+
+The first subtree forces `X = 2` and `Z = a`. The second then equates `mul(2, Y)` with `mul(Y, 2)`, forcing `Y = 2`. Change the final 2 to 5. Can both constraints on Y hold?
+
+```elixir
+query.("", ~s{
+  add(mul(X, a), mul(X, Y)) =
+  add(mul(2, Z), mul(Y, 5))
+})
+```
+
+Unification respects the functor, arity and argument order. It cannot appeal to commutativity. The first equation has a most general unifier and the second has none.
+
+### Cyclic terms and the occurs check
+
+SWI-Prolog’s ordinary unification even permits cyclic terms.
+
+```elixir
+query.("", "X = f(X)")
+```
+
+A finite tree cannot equal a tree with one more layer of `f`. SWI-Prolog can instead let the argument point back to the same node. A display such as `@(S_1, [S_1 = f(S_1)])` names the node and records the back edge. Unfolding it gives `f(f(f(…)))`.
+
+Use [unify_with_occurs_check/2](https://www.swi-prolog.org/pldoc/man?predicate=unify_with_occurs_check/2) to prevent the creation of a cycle.
+
+```elixir
+query.("", "unify_with_occurs_check(X, f(X))")
+```
+
+The query fails because a finite term cannot contain itself as a proper subterm.
+
+## 2. Joins, rules and recursion
+
+### Deriving parents and grandparents
+
+Read `:-` as “if” and a comma as “and”. Two clauses give alternative ways to establish parenthood. The shared variable Y joins two parent edges in the grandparent rule. Prolog needs no separate relation declaration.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6InBhcmVudChYLCBZKSA6LSBmYXRoZXIoWCwgWSkuXG5wYXJlbnQoWCwgWSkgOi0gbW90aGVyKFgsIFkpLlxuXG5ncmFuZHBhcmVudChYLCBaKSA6LSBwYXJlbnQoWCwgWSksIHBhcmVudChZLCBaKS5cbiIsInZhcmlhYmxlIjoicGFyZW50c19lZGl0b3IifQ","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+parents_editor =
+  Loge.source(
+    :prolog,
+    "parent(X, Y) :- father(X, Y).\nparent(X, Y) :- mother(X, Y).\n\ngrandparent(X, Z) :- parent(X, Y), parent(Y, Z).\n"
+  )
+```
+
+```elixir
+family_01 = family_editor.text <> "\n" <> parents_editor.text
+```
+
+```elixir
+query.(family_01, "grandparent(tom, Grandchild)")
+```
+
+```elixir
+query.(family_01, "grandparent(Who, dora)")
+```
+
+The first query returns Carla and Dora. The second returns Tom and Ida.
+
+### How does Prolog find an answer?
+
+Follow one successful SLD derivation.
+
+| Remaining goals | Resolution step |
+| --- | --- |
+| `grandparent(tom, Grandchild)` | Match the head with X = tom and Z = Grandchild |
+| `parent(tom, Y), parent(Y, Grandchild)` | Choose the first parent clause |
+| `father(tom, Y), parent(Y, Grandchild)` | Bind Y to bert |
+| `parent(bert, Grandchild)` | Choose the first parent clause again |
+| `father(bert, Grandchild)` | Bind Grandchild to carla |
+| None | Success |
+
+At each step Prolog unifies the leftmost goal with the head of a freshly renamed clause and substitutes its body. **Backtracking** undoes bindings up to a previous choice and tries another clause. Choosing `father(tom, liz)` gives the second route through Liz to Dora.
+
+### Who are Dora’s ancestors?
+
+The base case follows a single parent edge. The recursive case follows an edge and solves the same problem from there.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6ImFuY2VzdG9yKFgsIFkpIDotIHBhcmVudChYLCBZKS5cbmFuY2VzdG9yKFgsIFkpIDotIHBhcmVudChYLCBaKSwgYW5jZXN0b3IoWiwgWSkuXG4iLCJ2YXJpYWJsZSI6ImFuY2VzdG9yX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+ancestor_editor =
+  Loge.source(
+    :prolog,
+    "ancestor(X, Y) :- parent(X, Y).\nancestor(X, Y) :- parent(X, Z), ancestor(Z, Y).\n"
+  )
+```
+
+```elixir
+family_02 = family_01 <> "\n" <> ancestor_editor.text
+```
+
+```elixir
+query.(family_02, "ancestor(Who, dora)")
+```
+
+```elixir
+query.(family_02, "ancestor(tom, Who)")
+```
+
+The last query returns Bert and Liz before Carla and Dora. Why does the order of the clauses matter?
+
+**Try it.** Enumerate all grandparent pairs. Define `sibling(X, Y)` via a common parent and use `dif(X, Y)` to exclude self-pairs. What happens when two siblings share both parents?
+
+### Returning the path as a term
+
+The goal `ancestor(tom, dora)` succeeds without telling us how. Add a third argument to record a path. Unlike pure Datalog, Prolog can construct new terms of arbitrary depth.
+
+| Path | Meaning |
+| --- | --- |
+| `direct(tom, bert)` | One parent edge |
+| `via(tom, liz, direct(liz, dora))` | Follow the edge to Liz and then the path from Liz to Dora |
+
+The constructors `direct` and `via` represent data. Each recursive step wraps the remaining path in a new term.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6ImxpbmVhZ2UoWCwgWSwgZGlyZWN0KFgsIFkpKSA6LSBwYXJlbnQoWCwgWSkuXG5saW5lYWdlKFgsIFksIHZpYShYLCBaLCBSZXN0KSkgOi1cbiAgICBwYXJlbnQoWCwgWiksIGxpbmVhZ2UoWiwgWSwgUmVzdCkuIiwidmFyaWFibGUiOiJsaW5lYWdlX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+lineage_editor =
+  Loge.source(
+    :prolog,
+    "lineage(X, Y, direct(X, Y)) :- parent(X, Y).\nlineage(X, Y, via(X, Z, Rest)) :-\n    parent(X, Z), lineage(Z, Y, Rest)."
+  )
+```
+
+```elixir
+family_terms = family_02 <> "\n" <> lineage_editor.text
+```
+
+```elixir
+query.(family_terms, "lineage(tom, dora, Path)")
+```
+
+The recursive clause chooses Liz. The base case returns `Rest = direct(liz, dora)`, yielding `Path = via(tom, liz, direct(liz, dora))`.
+
+### Finding grandparents by matching the path
+
+A pattern of the form `via(…, direct(…))` selects paths of exactly two edges. Who are Dora’s grandparents and which child connects each of them to Dora?
+
+```elixir
+query.(family_terms, ~s{
+  lineage(Who, dora, via(Who, Middle, direct(Middle, dora)))
+})
+```
+
+Both Tom and Ida appear with `Middle = liz`. Repeated variables force the endpoints in the path to agree with the people in the query.
+
+**Try it.** Enumerate all paths from Tom. Add another generation to the facts and match paths containing two nested `via` constructors.
+
+## 3. Negation as failure
+
+### Who has no known children?
+
+[Prolog negation](https://www.swi-prolog.org/pldoc/man?predicate=%5C%2B/1) succeeds when its goal **finitely fails**. A divergent search never establishes failure. Generate each known person first, then test whether the database contains a child for that person.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6InBlcnNvbihYKSA6LSBwYXJlbnQoWCwgXykuXG5wZXJzb24oWCkgOi0gcGFyZW50KF8sIFgpLlxuXG5jaGlsZGxlc3MoWCkgOi0gcGVyc29uKFgpLCBcXCsgcGFyZW50KFgsIF8pLlxuIiwidmFyaWFibGUiOiJuZWdhdGlvbl9lZGl0b3IifQ","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+negation_editor =
+  Loge.source(
+    :prolog,
+    "person(X) :- parent(X, _).\nperson(X) :- parent(_, X).\n\nchildless(X) :- person(X), \\+ parent(X, _).\n"
+  )
+```
+
+```elixir
+family_03 = family_02 <> "\n" <> negation_editor.text
+```
+
+```elixir
+query.(family_03, "childless(Who)")
+```
+
+Carla and Dora have no recorded children. The closed-world assumption lets us treat the absence of a derivation as falsity within this database.
+
+### Bind before negating
+
+With X unbound, `parent(X, _)` asks whether **any** parent exists. The negation fails immediately.
+
+```elixir
+query.(family_03, ~s{\\+ parent(X, _), person(X)})
+```
+
+Reversing the goals tests each person separately.
+
+```elixir
+query.(family_03, ~s{person(X), \\+ parent(X, _)})
+```
+
+### Can a new fact remove an answer?
+
+Add a child for Carla and keep all the rules.
+
+```elixir
+family_04 =
+  Enum.join(
+    [family_editor.text, "father(carla, emil).", parents_editor.text,
+     ancestor_editor.text, negation_editor.text],
+    "\n"
+  )
+```
+
+```elixir
+query.(family_04, "childless(Who)")
+```
+
+Now Dora and Emil appear and Carla disappears. Negation makes the inference nonmonotonic. Positive rules alone preserve previously derived answers when facts are added.
+
+**Try it.** Define `leaf(X)` for a directed graph by enumerating known vertices and testing for the absence of outgoing edges.
+
+## 4. A puzzle about three houses
+
+Each house has a different colour, pet and resident. Read the houses from left to right.
+
+* Anna lives in the blue house.
+* The dog lives in the red house.
+* Ben lives immediately to the left of the green house.
+* The cat lives in the leftmost house.
+
+Represent a house by `h(Colour, Pet, Person)`. The pattern `[h(_, cat, _) | _]` constrains the head of the list. The predicate `member/2` tries successive elements by unification and `nextto/3` requires consecutive elements in order. With three positions, requiring each of three values to appear forces uniqueness.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6InB1enpsZShIb3VzZXMpIDotXG4gICAgSG91c2VzID0gW2goXywgXywgXyksIGgoXywgXywgXyksIGgoXywgXywgXyldLFxuICAgIG1lbWJlcihoKGJsdWUsIF8sIGFubmEpLCBIb3VzZXMpLFxuICAgIG1lbWJlcihoKHJlZCwgZG9nLCBfKSwgSG91c2VzKSxcbiAgICBuZXh0dG8oaChfLCBfLCBiZW4pLCBoKGdyZWVuLCBfLCBfKSwgSG91c2VzKSxcbiAgICBIb3VzZXMgPSBbaChfLCBjYXQsIF8pIHwgX10sXG4gICAgbWVtYmVyKGgocmVkLCBfLCBfKSwgSG91c2VzKSxcbiAgICBtZW1iZXIoaChncmVlbiwgXywgXyksIEhvdXNlcyksXG4gICAgbWVtYmVyKGgoXywgZmlzaCwgXyksIEhvdXNlcyksXG4gICAgbWVtYmVyKGgoXywgXywgY2VtKSwgSG91c2VzKS5cbiIsInZhcmlhYmxlIjoicHV6emxlX2VkaXRvciJ9","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+puzzle_editor =
+  Loge.source(
+    :prolog,
+    "puzzle(Houses) :-\n    Houses = [h(_, _, _), h(_, _, _), h(_, _, _)],\n    member(h(blue, _, anna), Houses),\n    member(h(red, dog, _), Houses),\n    nextto(h(_, _, ben), h(green, _, _), Houses),\n    Houses = [h(_, cat, _) | _],\n    member(h(red, _, _), Houses),\n    member(h(green, _, _), Houses),\n    member(h(_, fish, _), Houses),\n    member(h(_, _, cem), Houses).\n"
+  )
+```
+
+```elixir
+query.(puzzle_editor.text, "puzzle(Houses)")
+```
+
+Each clue constrains the same list. Add a pattern to ask who owns the fish.
+
+```elixir
+query.(puzzle_editor.text, "puzzle(Houses), member(h(Colour, fish, Who), Houses)")
+```
+
+The unique arrangement is Anna with the cat in blue, Ben with the dog in red and Cem with the fish in green.
+
+**Try it.** Swap the first two arguments of `nextto` to put Ben immediately to the right of the green house. Which arrangements survive? Restore the clue and require the first house to be red. Which clues now contradict one another?
+
+## 5. Exercise on inherited permissions
+
+The fact `subgroup(admins, editors)` means that admins inherit all permissions of editors. Start with the facts alone.
+
+<!-- livebook:{"attrs":"eyJsYW5ndWFnZSI6InByb2xvZyIsInNvdXJjZSI6ImJlbG9uZ3MoYW5uYSwgYWRtaW5zKS5cbmJlbG9uZ3MoYmVuLCBlZGl0b3JzKS5cbmJlbG9uZ3MoY2VtLCBndWVzdHMpLlxuXG5zdWJncm91cChhZG1pbnMsIGVkaXRvcnMpLlxuc3ViZ3JvdXAoZWRpdG9ycywgZ3Vlc3RzKS5cblxucmlnaHQoZ3Vlc3RzLCByZWFkLCBob21lKS5cbnJpZ2h0KGVkaXRvcnMsIHdyaXRlLCBhcnRpY2xlcykuXG5yaWdodChhZG1pbnMsIGRlbGV0ZSwgYXJ0aWNsZXMpLlxuIiwidmFyaWFibGUiOiJyaWdodHNfZWRpdG9yIn0","chunks":null,"kind":"Elixir.KinoLoge.SourceCell","livebook_object":"smart_cell"} -->
+
+```elixir
+rights_editor =
+  Loge.source(
+    :prolog,
+    "belongs(anna, admins).\nbelongs(ben, editors).\nbelongs(cem, guests).\n\nsubgroup(admins, editors).\nsubgroup(editors, guests).\n\nright(guests, read, home).\nright(editors, write, articles).\nright(admins, delete, articles).\n"
+  )
+```
+
+For each new view, add a **Logic Source** cell, append its `.text` to the program and put your queries in separate Elixir cells.
+
+| Technique | Task |
+| --- | --- |
+| Selection | Which group does Ben belong to? Which group has explicit permission to write articles? |
+| Join | Define `direct_permission(U, A, D)` using membership and an explicit group right. |
+| Recursion | Define `inherits(G1, G2)` for direct and indirect inheritance. |
+| Alternative clauses | Define `allowed(U, A, D)` using direct permission or a join of membership, inheritance and group rights. |
+| Query in both directions | What may Anna do? Who may write articles? May Cem delete articles? |
+| Negation after binding | Define `cannot_write(U)` by enumerating members and excluding those allowed to write articles. |
+
+The hierarchy is acyclic. The positive rules also admit a Datalog formulation. Denial means the rules grant no permission, a deliberate closed-world interpretation.
