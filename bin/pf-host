@@ -808,11 +808,6 @@ def bootstrap_context(token_file):
 def bootstrap_dir(org, name):
     require(re.fullmatch(SPACE_NAME, name), "Use the space name")
     state = ROOT / "output" / name
-    # Move an existing setup once, without leaving a second login behind.
-    old = HOME / "bootstrap" / org / hashlib.sha256(name.encode()).hexdigest()[:16]
-    if not state.exists() and (old / "manifest.json").is_file():
-        state.parent.mkdir(exist_ok=True)
-        shutil.move(old, state)
     if (state / "manifest.json").exists():
         space = Space(state)
         require(space.data["name"] == name and space.plan["org"] == org,

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Exercise the space CLI on fresh processes with isolated provider inventories."""
-import hashlib
 import json
 import os
 import runpy
@@ -202,14 +201,10 @@ esac
     assert f"Host login saved to: {login}" in bootstrap
     assert "Username: chriss" in login.read_text() and "Password:" in login.read_text()
     assert (state_record / "manifest.json").is_file()
-    assert not (base / "proof-friends/bootstrap").exists()
-    legacy = base / "proof-friends/bootstrap/org" / hashlib.sha256(b"lab").hexdigest()[:16]
-    legacy.parent.mkdir(parents=True)
-    state_record.rename(legacy)
     assert "Recovery password:" not in bootstrap
     assert "ProofFriends chat:" not in bootstrap
     assert "Username: chriss" in pf("bootstrap", " lab\r\n", "--host-name", " Chris Smith\\n ")
-    assert login.exists() and not legacy.exists()
+    assert login.exists()
     record = state_record / "manifest.json"
     original = record.read_text()
     foreign = json.loads(original)

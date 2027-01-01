@@ -127,11 +127,3 @@ sudo install -m644 "sprite/brand-$PF_ROLE.png" /usr/local/share/proof-friends/br
 sudo install -m644 examples/assets/ProofFriends.png /usr/local/share/proof-friends/welcome.png
 sudo install -m644 sprite/{upload.py,workspace.py,workspace.css,workspace.js} /usr/local/share/proof-friends/
 cp sprite/Caddyfile "$lib/Caddyfile"
-# Retire only the unchanged prompts shipped in the previous beta.
-legacy=/workspace/projects/AGENTS.md
-if [[ ${PF_UPDATE:-0} == 1 && -f $legacy && ! -L $legacy ]]; then
-  case $(sha256sum "$legacy") in
-    e585b21b52e658254eefa95ca36e1b4d96f2e22541d4ee217521db8ad672278b*|384f52b2539b82da4f3707276d8057652145cf8b55056dff7644951505f8a5b3*)
-      mv "$legacy" "$lib/previous-prompt.md" ;;
-  esac
-fi

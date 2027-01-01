@@ -96,8 +96,7 @@ personal HPC access.
 
 Bootstrap saves your login in `output/<space-name>/host/login` and the setup
 record in `output/<space-name>/manifest.json` inside the checkout. If interrupted,
-repeat the command from this checkout with the same space name. The first
-use of an older setup moves its record and login here automatically.
+repeat the command from this checkout with the same space name.
 
 Git ignores `output/`. **Deleting the checkout deletes your local login and
 setup record.** To move to another computer, copy the space’s folder into
@@ -338,8 +337,8 @@ Each guest downloads their own ZIP before removal.
 
 **Save access details separately.** The ZIP excludes the token inbox,
 Sprites and cloud tokens, SSH keys, saved provider logins, worker credentials
-and guest invitations. Keep copies of any keys you cannot reissue. Older
-ZIPs with credential files are rejected on restore.
+and guest invitations. Keep copies of any keys you cannot reissue. ZIPs containing credential files
+are rejected on restore.
 
 **Help → Restore workspace** accepts the same role's ZIP. Matching top-level
 project folders are replaced as a whole. Other top-level projects remain.
