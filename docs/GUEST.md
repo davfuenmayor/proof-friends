@@ -18,10 +18,10 @@ If you have no key, chat starts with Big Pickle when available.
 For a host-provided key, ProofFriends suggests the latest available GPT Terra
 on OpenRouter or OpenAI, or Claude Sonnet on Anthropic.
 
-## Explore mathematical tools
+## Explore solvers
 
-Choose **Explore mathematical tools** on the welcome page or open **Explore**
-in the toolbar. Choose a question under **Logic engines**.
+Choose **Explore solvers** on the welcome page or open **Explore**
+in the toolbar. Choose a question under **Logic solvers**.
 
 - **Open in Livebook** creates your own notebook in `examples/logic/`.
   Run the setup cell to reveal the [Loge](https://github.com/jcschuster/loge)
@@ -50,15 +50,21 @@ Cells run on your guest workspace with access to your files. Review unfamiliar
 code before running it. Save your notebooks, then choose **Shut Down** on
 Livebook’s home page to end all your notebook sessions.
 
-## Try a proof
+## Try a mathematical tool
 
-Your workspace starts empty. If Lean is available, ask in chat.
+Your workspace supports solvers including Isabelle, Lean, Agda, Rocq, HOL4,
+OSCAR and SageMath. Ask your assistant which are ready or request a solver
+you need. Open **Editor** and choose one in its welcome guide to try an
+example. **Explore** offers further solvers for logic experiments in Livebook.
+
+For example, if Lean is available, ask in chat.
 
 > Bring in the broken Lean example and check it. Explain the error,
 > fix a copy and show me both results.
 
 For Isabelle, ask for the broken Isabelle example. Ask to see the saved
-verdict to confirm what was checked. You can also [try more examples](../examples/README.md).
+verdict to confirm what was checked. The [examples](../examples/README.md)
+also include logic experiments and remote proof checks.
 
 ## Work with your files
 
@@ -156,8 +162,8 @@ To bring your work back, choose **Help → Restore workspace** and select
 your ZIP. Use your own guest ZIP. Matching
 project folders, settings and chat will be replaced. Reload your tabs
 afterwards. Your current browser login stays the same. The ZIP does not
-include installed proof assistants or computer algebra systems. On a new workspace, ask your assistant to
-prepare the ones your projects need.
+include installed solvers. On a new workspace, ask your assistant to prepare
+the ones your projects need.
 
 If something fails, tell your host what you tried and what appeared.
 Leave passwords and keys out of screenshots.

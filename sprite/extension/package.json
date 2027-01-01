@@ -26,12 +26,12 @@
       {
         "id": "welcome",
         "title": "Welcome to ProofFriends",
-        "description": "Choose a proof assistant or a computer algebra system to try an example.",
+        "description": "Choose a solver to try an example.",
         "steps": [
           {
             "id": "start",
             "title": "Start with an example or your own file",
-            "description": "Choose a tool below to open an example. Editor saves a copy in examples and keeps your edits. If a tool is missing, ask your assistant to prepare it, then reload Editor.\n\nEditor and chat share your files. To bring in your own work, choose Files → Import files in ProofFriends and open uploads here in Explorer.",
+            "description": "Choose a solver below to open an example. Editor saves a copy in examples and keeps your edits. If a solver is missing, ask your assistant to prepare it, then reload Editor.\n\nEditor and chat share your files. To bring in your own work, choose Files → Import files in ProofFriends and open uploads here in Explorer.",
             "media": {
               "image": "ProofFriends.png",
               "altText": "ProofFriends mathematical mascots"

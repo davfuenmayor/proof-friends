@@ -57,11 +57,10 @@
         </div>
         <div id="guest-help" class="help-grid">
           <section class="help-card">
-            <h3>Proofs and computer algebra</h3>
+            <h3>Solvers</h3>
             <p>
-              Ask your assistant to set up live goals in <strong>Editor</strong>
-              for Lean, Isabelle, Rocq, HOL4 or Agda, or to prepare SageMath or OSCAR
-              for calculations. Your host can also connect a separate
+              Ask your assistant to prepare solvers for proofs or calculations
+              in <strong>Editor</strong>. Your host can also connect a separate
               machine to check Lean or Isabelle files in batches (BYOM).
             </p>
           </section>
@@ -86,7 +85,7 @@
           <section class="help-card">
             <h3>Manage the space</h3>
             <p>
-              Ask your assistant to invite guests, prepare their tools or connect
+              Ask your assistant to invite guests, prepare their solvers or connect
               remote provers. It can suggest RAM, vCPU and disk limits for each
               guest. Resource changes take effect at the next cold start.
             </p>
@@ -131,11 +130,11 @@
       </aside>
       <aside id="math-tools" hidden aria-labelledby="math-title">
         <div class="panel-title">
-          <h2 id="math-title">Explore mathematical tools</h2>
+          <h2 id="math-title">Explore solvers</h2>
           <button data-close="math-tools" aria-label="Close Explore">×</button>
         </div>
         <p>Try a question in chat or open a notebook in your workspace.</p>
-        <h3>Logic engines · Loge</h3>
+        <h3>Logic solvers · Loge</h3>
         <p>Run the setup cell, then edit formulas and solver options in Livebook Smart Cells.
           Your first run downloads packages. Reopening a notebook keeps your saved edits.</p>
         <details data-book="groups">
@@ -286,10 +285,10 @@
         <p id="available"></p>
         <p id="welcome-hint">Tell your assistant what you’d like to work on.</p>
         <button class="primary" id="begin">Open chat</button>
-        <button id="explore" aria-controls="math-tools" hidden>Explore mathematical tools</button>
+        <button id="explore" aria-controls="math-tools" hidden>Explore solvers</button>
         <section class="capabilities">
-          <h2>Interactive proof in Editor</h2>
-          <p id="editor-hint">Ask your assistant to prepare a tool, then open <strong>Editor</strong>
+          <h2>Proof solvers in Editor</h2>
+          <p id="editor-hint">Ask your assistant to prepare a solver, then open <strong>Editor</strong>
             and choose an example in <strong>ProofFriends: Welcome</strong>.</p>
           <dl>
             <dt>Lean 4</dt>
@@ -303,11 +302,11 @@
             <dt>Agda</dt>
             <dd>Construct proofs as dependently typed programs. Refine holes interactively by inspecting goals and splitting cases.</dd>
           </dl>
-          <p>All five run locally in the guest workspace. For batches of <strong>Lean or Isabelle</strong>
+          <p>These solvers can run locally in the guest workspace. For batches of <strong>Lean or Isabelle</strong>
             files, the host can also connect a remote machine. We call this
             <strong>BYOM</strong> (Bring Your Own Machine).</p>
 
-          <h2>Computer algebra in Editor</h2>
+          <h2>Computer algebra solvers in Editor</h2>
           <p>Work in a source file or keep intermediate results across cells in a Jupyter notebook.</p>
           <dl>
             <dt>SageMath</dt>
@@ -316,7 +315,7 @@
             <dd>Explore groups, number fields, polynomial ideals and polyhedra in Julia using GAP, Hecke, Singular and polymake.</dd>
           </dl>
 
-          <h2>Logic and automated reasoning in Livebook</h2>
+          <h2>Logic solvers in Livebook</h2>
           <p>Guest workspaces include Loge Smart Cells in Explore. Edit logic programs, compare solvers and inspect their results. The links below open the original library examples.</p>
           <dl>
             <dt>Clingo<a href="https://github.com/davfuenmayor/clingo_elixir" target="_blank" rel="noopener">clingo_elixir</a></dt>

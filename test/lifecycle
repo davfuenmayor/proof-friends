@@ -299,7 +299,7 @@ esac
     invitation = pf("invite", "Gottlob Frege", "--prepare", "lean", "isabelle")
     assert invitation.endswith("lab-gottlobf lean\nlab-gottlobf isabelle\n")
     assert "backup" not in invitation.lower()
-    assert "16 GiB RAM" in pf("status", "gottlobf")
+    assert "8 GiB RAM, 4 vCPUs" in pf("status", "gottlobf")
     entries = json.loads((base / "lab-gottlobf.destinations").read_text())
     assert {e["engine"]: e["version"] for e in entries} == {"lean": "4.26.0", "isabelle": "Isabelle2026"}
     assert (base / "grants").exists()

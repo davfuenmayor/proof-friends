@@ -55,7 +55,7 @@ document.addEventListener("keydown", (event) => {
 if (host) {
   $("begin").textContent = "Open administration chat";
   $("welcome-hint").textContent = "Tell your assistant who you’d like to invite and what they’d like to work on.";
-  $("editor-hint").textContent = "Ask your assistant to prepare each guest’s tools before you send their invitation. Guests can add tools later in chat.";
+  $("editor-hint").textContent = "Ask your assistant to prepare each guest’s solvers before you send their invitation. Guests can add solvers later in chat.";
   $("editor-link").hidden = $("livebook-link").hidden = $("share-hint").hidden = true;
   $("prover-note").hidden = false;
   $("role").textContent = "Host";

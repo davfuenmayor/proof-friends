@@ -2,8 +2,13 @@
 
 <img src="assets/ProofFriends.png" alt="ProofFriends logo with illustrated mathematical symbols" width="360">
 
+For interactive solver examples, open **Editor** and choose a tool in its
+welcome guide. These include Isabelle, Lean, Agda, Rocq, HOL4, OSCAR and
+SageMath. **Explore** offers more solvers in Livebook.
+
 Ask your assistant to copy the starter project into your workspace for
-the terminal and Livebook exercises. For a single example, try this in chat.
+the terminal and Livebook exercises below. The proof-checking examples use
+remote Isabelle and Lean workers. For a single example, try this in chat.
 
 > Bring in `examples/lean/Broken.lean`. Explain why it fails. Ask Lean to
 > check it, then change the statement on a copy and show me both verdicts.

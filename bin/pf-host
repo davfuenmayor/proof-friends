@@ -27,7 +27,8 @@ SPACE = HOME / "space"
 HOST = HOME / "host.json"
 ENGINES = ("lean", "isabelle")
 LOCAL_TOOLS = ("lean", "isabelle", "rocq", "hol4", "agda", "oscar", "sage")
-GUEST_RAM = 16
+GUEST_RAM = 8
+GUEST_CPUS = 4
 LIMITS = {"ram": "max_ram_gb", "cpus": "max_cpus", "disk": "max_disk_gb"}
 PROVIDERS = {"fly": {"app", "image", "token"}, "hetzner": {"image", "token"}}
 BYOM_REVISIONS = {
@@ -254,7 +255,8 @@ class Sprite:
                         print(line, file=sys.stderr)
                 result.check_returncode()
             else:
-                limits = {"max_ram_gb": GUEST_RAM, **self.data.get("initial_limits", {})}
+                limits = {"max_ram_gb": GUEST_RAM, "max_cpus": GUEST_CPUS,
+                          **self.data.get("initial_limits", {})}
                 fly(*args, *limit_flags(limits))
             require(self.inspect() != "destroyed", "Sprite creation pending. Retry.")
 
@@ -1035,7 +1037,8 @@ def main():
     for command in (invite, resize):
         command.add_argument("--ram", type=positive_int, metavar="GiB",
                              help="RAM limit" + (f" (default {GUEST_RAM} GiB)" if command is invite else ""))
-        command.add_argument("--cpus", type=positive_int, metavar="N", help="vCPU limit")
+        command.add_argument("--cpus", type=positive_int, metavar="N",
+                             help="vCPU limit" + (f" (default {GUEST_CPUS})" if command is invite else ""))
         command.add_argument("--disk", type=positive_int, metavar="GiB", help="Disk size (can only grow)")
     invite.add_argument("--prepare", dest="tools", nargs="+", choices=LOCAL_TOOLS,
                         help="Prepare these local tools before handing over the invitation")

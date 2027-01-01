@@ -22,8 +22,8 @@ provider. Try this in chat, replacing Ada with your name.
    name and username. Copy the full invitation or just the link, username
    or password. Try the guest link in a private browser window to stay
    signed in as host.
-2. [Try chat and upload a file](GUEST.md). If you want
-   proof checks, [add a prover](#add-a-prover) and [try a proof](GUEST.md#try-a-proof).
+2. [Try chat and upload a file](GUEST.md). Ask your assistant to prepare
+   the solvers you want and try them in Editor or Explore.
 3. Ask the host assistant to invite your friends. Send each person only
    their own invitation. It includes their password.
 
@@ -31,13 +31,15 @@ For a guest who uses several tools, ask for a [resource recommendation](#guest-r
 when inviting them. For example, *“Chris uses Isabelle and OSCAR. Suggest RAM
 and CPU limits before creating the workspace.”*
 
-### Add a prover
+### Prepare solvers
 
-Guests can set up Lean, Isabelle, Rocq, HOL4 and Agda in Editor,
-plus SageMath and OSCAR for computer algebra.
+Guests can use solvers in Editor, including Isabelle, Lean, Agda, Rocq,
+HOL4, OSCAR and SageMath. Explore also offers logic solvers in Livebook.
 Tell the host assistant which ones to prepare before you send the invitation.
 Guests can add others later. Allow a few GiB for Lean or Isabelle and
 extra time for the Isabelle download and the HOL4 and Rocq builds.
+
+### Add a remote prover
 
 For Lean and Isabelle, you can also share a separate machine for checking proof files.
 This is called Bring Your Own Machine (BYOM). Ask the host assistant to set
@@ -170,9 +172,10 @@ an unfinished one. Without a worker, proof checks are skipped.
 ### Guest resources
 
 Tell the host assistant what your guest works on. It can suggest tools
-and resources in the same conversation. New guests get a **16 GiB RAM
-limit** and Fly’s default CPU and disk limits. For concurrent builds,
-consider 4 vCPUs. The host Sprite and remote provers are sized separately.
+and resources in the same conversation. New guests get an **8 GiB RAM
+limit and 4 vCPUs**. Fly sets the disk default. Increase resources when
+the guest’s workload needs them. The host Sprite and remote provers are
+sized separately.
 
 Use `--ram` (GiB), `--cpus` (vCPUs) and `--disk` (GiB) with `invite` or
 `resize`. Omitted limits stay unchanged on resize. Disk can only grow.
@@ -190,8 +193,8 @@ not a reading of free RAM. If the limit is adequate, let other heavy tasks
 finish. An installation failure leaves the invitation valid. Retry only
 the affected tool with `pf-host prepare ada oscar`.
 
-Editor includes extensions for all five provers. The guest can ask chat
-to [install a tool](../sprite/provers.md) later. Editor and chat share
+Editor includes support for the solvers listed above. The guest can ask chat to
+[install a tool](../sprite/provers.md) later. Editor and chat share
 `/workspace/projects` on the guest Sprite and use the same browser login.
 
 New workspaces start empty. Guests can open examples in Editor, import

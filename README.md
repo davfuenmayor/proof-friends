@@ -2,12 +2,15 @@
 
 <img src="examples/assets/ProofFriends.png" alt="ProofFriends" width="320">
 
-Explore mathematics with an AI assistant in your browser. Share projects
-with friends and work with Lean, Isabelle, Rocq, HOL4 or Agda. For Lean and
-Isabelle, hosts can also connect a separate machine to check proof files
-remotely (BYOM, short for Bring Your Own Machine).
+Explore mathematics with an AI assistant in your browser and share projects
+with friends. Work with solvers, including the interactive theorem provers
+Isabelle, Lean, Agda, Rocq and HOL4, the computer algebra systems OSCAR and
+SageMath, and tools for logic programming and constraint solving.
+Your host can prepare solvers for you, and you can also request them later.
+For Isabelle and Lean, hosts can connect a separate machine to check proof
+files remotely (BYOM, short for Bring Your Own Machine).
 
-A **space** brings friends together around shared files and mathematical tools.
+A **space** brings friends together around shared files and solvers.
 Each guest has a private workspace.
 
 | Role | What you do | What you need |
@@ -21,8 +24,9 @@ Each guest has a private workspace.
 Open the link in your invitation, sign in with the username and password
 provided, and choose **Open chat**. Tell your assistant what you'd like to do.
 
-Open **Explore** to try logic experiments in Livebook or work with SageMath
-and OSCAR in Editor. Use **Files** to import and share your work.
+Open **Editor** to work with your proof assistants and computer algebra systems,
+or **Explore** to try logic experiments in Livebook. Use **Files** to import
+and share your work.
 If needed, connect your own AI provider in chat.
 
 [**Guest guide**](docs/GUEST.md) · [Examples](examples/README.md)

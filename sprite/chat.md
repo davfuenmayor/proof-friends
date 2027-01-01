@@ -81,6 +81,10 @@ demand. Coach the guest through the relevant steps, link the upstream guide
 and offer to handle the terminal work. Match the local prover to the selected
 BYOM version and project dependencies. Flag conflicts before changing pins.
 
+When a local tool is limited by CPU or memory, explain the issue and suggest
+asking the host to increase the guest workspace resources. For Lean or
+Isabelle, a configured remote prover may also help with heavy checks.
+
 Offer to check several saved proofs on a separate machine, one independent
 file at a time. Explain this before using the term BYOM (Bring Your Own Machine). Only Lean and Isabelle support it.
 For Rocq, HOL4 and Agda, check locally. Distinguish installed extensions, working
